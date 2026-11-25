@@ -3,126 +3,214 @@
 {% block title %}Portal Apoderado - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container">
-    <div class="mb-4">
-        <h2><i class="bi bi-house-heart text-primary me-2"></i>Portal del Apoderado</h2>
-        <p class="text-muted mb-0">Información diaria y acceso a su código QR de retiro</p>
+<div class="container-fluid">
+    <!-- Cabecera: identidad clara del usuario y acceso rápido al QR. -->
+    <div class="card border-0 shadow-sm mb-4 overflow-hidden">
+        <div class="card-body p-4 p-lg-5 bg-primary-subtle">
+            <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-4">
+                <div class="d-flex align-items-center gap-4">
+                    {% if apoderado and apoderado.foto %}
+                        <img src="{{ apoderado.foto.url }}" alt="Foto de perfil"
+                             class="rounded-circle border border-3 border-white shadow"
+                             style="width: 104px; height: 104px; object-fit: cover;">
+                    {% else %}
+                        <div class="rounded-circle bg-white shadow d-flex align-items-center justify-content-center"
+                             style="width: 104px; height: 104px;">
+                            <i class="bi bi-person-circle text-primary" style="font-size: 4.5rem;"></i>
+                        </div>
+                    {% endif %}
+                    <div>
+                        <p class="text-primary fw-bold small text-uppercase mb-1">Portal del apoderado</p>
+                        <h2 class="fw-bold mb-2">
+                            Hola, {% if apoderado %}{{ apoderado.nombres }}{% else %}usuario{% endif %}
+                        </h2>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            {% if apoderado %}
+                                <span class="badge {% if apoderado.es_titular %}bg-primary{% else %}bg-info text-dark{% endif %} px-3 py-2">
+                                    <i class="bi bi-patch-check me-1"></i>
+                                    {% if apoderado.es_titular %}Apoderado Titular{% else %}Autorizado para retiro{% endif %}
+                                </span>
+                            {% endif %}
+                            <span class="text-muted small">RUN {{ apoderado.rut|default:"No registrado" }}</span>
+                        </div>
+                    </div>
+                </div>
+                {% if apoderado and apoderado.foto %}
+                    <a href="{% url 'apoderado:generar_qr' %}" class="btn btn-primary btn-lg shadow-sm">
+                        <i class="bi bi-qr-code me-2"></i>Generar mi QR
+                    </a>
+                {% else %}
+                    <button type="button" class="btn btn-secondary btn-lg" disabled>
+                        <i class="bi bi-lock me-2"></i>QR disponible con foto
+                    </button>
+                {% endif %}
+            </div>
+        </div>
     </div>
 
     {% if not apoderado %}
-        <div class="alert alert-warning">
+        <div class="alert alert-warning shadow-sm">
             <i class="bi bi-exclamation-triangle me-2"></i>
             Tu usuario no tiene un perfil de apoderado asociado. Contacta a administración.
         </div>
     {% elif not apoderado.foto %}
-        <div class="alert alert-warning">
+        <div class="alert alert-warning shadow-sm">
             <i class="bi bi-camera-fill me-2"></i>
-            Aún no tienes foto de perfil registrada. Es <strong>obligatoria</strong> para generar
-            tu código QR de retiro. Contacta a administración para registrar tu foto.
+            Aún no tienes foto de perfil registrada. Es <strong>obligatoria</strong> para generar tu código QR de retiro.
+            Contacta a administración para registrar tu foto.
         </div>
     {% endif %}
 
-    <div class="row g-4">
-        <!-- Tarjeta del Apoderado -->
-        <div class="col-md-4">
-            <div class="card shadow-sm text-center p-3 h-100">
-                <div class="my-3">
-                    {% if apoderado.foto %}
-                        <img src="{{ apoderado.foto.url }}" alt="Foto de perfil"
-                             class="rounded-circle border shadow-sm"
-                             style="width: 120px; height: 120px; object-fit: cover;">
-                    {% else %}
-                        <i class="bi bi-person-circle text-primary" style="font-size: 5rem;"></i>
-                    {% endif %}
-                </div>
-                <h4 class="fw-bold mb-1">
-                    {% if apoderado %}{{ apoderado.nombres }} {{ apoderado.apellidos }}{% else %}Sin perfil{% endif %}
-                </h4>
-                <p class="text-muted mb-2">{{ apoderado.rut|default:"RUN no registrado" }}</p>
-                {% if apoderado %}
-                    {% if apoderado.es_titular %}
-                        <span class="badge bg-primary py-2 px-3 align-self-center mb-3">Apoderado Titular</span>
-                    {% else %}
-                        <span class="badge bg-secondary py-2 px-3 align-self-center mb-3">Tercero Autorizado</span>
-                    {% endif %}
-                {% endif %}
-                <hr>
-                <div class="text-start small">
-                    <p class="mb-1"><strong>Teléfono:</strong> {{ apoderado.telefono_contacto|default:"No registrado" }}</p>
+    <!-- Tarjetas de resumen del portal. -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small text-uppercase fw-bold">Párvulos</div>
+                        <h3 class="fw-bold mb-0">{{ parvulos|length }}</h3>
+                    </div>
+                    <i class="bi bi-people-fill fs-2 text-primary opacity-75"></i>
                 </div>
             </div>
         </div>
-
-        <!-- Generar QR -->
-        <div class="col-md-8">
-            <div class="card shadow-sm mb-4">
-                <div class="card-body d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-                    <div class="d-flex align-items-center gap-3">
-                        <i class="bi bi-qr-code text-primary" style="font-size: 3.5rem;"></i>
-                        <div>
-                            <h4 class="fw-bold mb-1">Mi Código QR de Retiro</h4>
-                            <p class="text-muted mb-0">
-                                Genera un código temporal para que recepción valide el retiro de tu párvulo.
-                            </p>
-                        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small text-uppercase fw-bold">QR de retiro</div>
+                        <h3 class="fw-bold mb-0">
+                            {% if qr_vigente %}<span class="text-success">Vigente</span>{% else %}<span class="text-secondary">Inactivo</span>{% endif %}
+                        </h3>
                     </div>
-                    {% if apoderado and apoderado.foto %}
-                        <a href="{% url 'apoderado:generar_qr' %}" class="btn btn-primary btn-lg text-nowrap">
-                            <i class="bi bi-arrow-repeat me-2"></i>Generar QR
-                        </a>
-                    {% else %}
-                        <button type="button" class="btn btn-secondary btn-lg text-nowrap" disabled
-                                title="Requiere foto de perfil">
-                            <i class="bi bi-lock me-2"></i>Generar QR
-                        </button>
-                    {% endif %}
+                    <i class="bi bi-qr-code fs-2 text-success opacity-75"></i>
                 </div>
-                {% if qr_vigente %}
-                    <div class="card-footer bg-success-subtle border-0 py-2">
-                        <i class="bi bi-check-circle-fill text-success me-1"></i>
-                        Tienes un QR vigente. Genera uno nuevo para reemplazarlo.
-                    </div>
-                {% else %}
-                    <div class="card-footer bg-body-tertiary border-0 py-2 text-muted small">
-                        <i class="bi bi-info-circle me-1"></i>
-                        Actualmente no tienes un QR vigente.
-                    </div>
-                {% endif %}
             </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small text-uppercase fw-bold">Retiros recientes</div>
+                        <h3 class="fw-bold mb-0">{{ retiros_recientes|length }}</h3>
+                    </div>
+                    <i class="bi bi-clock-history fs-2 text-warning opacity-75"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100 border-0">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted small text-uppercase fw-bold">
+                            {% if apoderado and apoderado.es_titular %}Autorizados{% else %}Información{% endif %}
+                        </div>
+                        <h3 class="fw-bold mb-0">
+                            {% if apoderado and apoderado.es_titular %}
+                                {% with primer_parvulo=hijos.0 %}
+                                    {% if primer_parvulo %}{{ primer_parvulo.terceros_autorizados.count }}{% else %}0{% endif %}
+                                {% endwith %}
+                            {% else %}
+                                {{ informaciones_count }}
+                            {% endif %}
+                        </h3>
+                    </div>
+                    <i class="bi bi-person-check fs-2 text-info opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
 
-            <!-- Párvulos asociados -->
-            <div class="card shadow-sm">
+    <div class="row g-4">
+        <!-- Párvulos a cargo y párvulos donde el usuario es autorizado. -->
+        <div class="col-lg-8" id="mis-parvulos">
+            <div class="card shadow-sm h-100">
                 <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>Párvulos Asociados</h5>
+                    <h5 class="fw-bold mb-0"><i class="bi bi-people me-2 text-primary"></i>Mis párvulos</h5>
                 </div>
                 <div class="card-body p-0">
                     <ul class="list-group list-group-flush">
                         {% for parvulo in parvulos %}
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3 py-3">
                             <div class="d-flex align-items-center gap-3">
                                 {% if parvulo.foto %}
                                     <img src="{{ parvulo.foto.url }}" alt="Foto del párvulo"
-                                         class="rounded-circle border" style="width: 48px; height: 48px; object-fit: cover;">
+                                         class="rounded-circle border" style="width: 52px; height: 52px; object-fit: cover;">
                                 {% else %}
-                                    <i class="bi bi-person-circle text-secondary" style="font-size: 2.6rem;"></i>
+                                    <i class="bi bi-person-circle text-secondary" style="font-size: 2.8rem;"></i>
                                 {% endif %}
                                 <div>
                                     <strong>{{ parvulo.nombre }} {{ parvulo.apellido }}</strong><br>
-                                    <span class="text-muted small">{{ parvulo.get_sala_nivel_display }} · {{ parvulo.rut }}</span>
+                                    <span class="text-muted small">
+                                        {{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }}
+                                        {% if parvulo in parvulos_autorizados %}
+                                            · <span class="badge bg-info text-dark">Como autorizado</span>
+                                        {% endif %}
+                                    </span>
                                 </div>
                             </div>
-                            <span class="badge
-                                {% if parvulo.estado_actual == 'PRESENTE' %}bg-success
-                                {% elif parvulo.estado_actual == 'RETIRADO' %}bg-secondary
-                                {% elif parvulo.estado_actual == 'EN_VERIFICACION' %}bg-warning text-dark
-                                {% else %}bg-danger{% endif %}">
-                                {{ parvulo.get_estado_actual_display }}
-                            </span>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge
+                                    {% if parvulo.estado_actual == 'PRESENTE' %}bg-success
+                                    {% elif parvulo.estado_actual == 'RETIRADO' %}bg-secondary
+                                    {% elif parvulo.estado_actual == 'EN_VERIFICACION' %}bg-warning text-dark
+                                    {% else %}bg-danger{% endif %}">
+                                    {{ parvulo.get_estado_actual_display }}
+                                </span>
+                                <a href="{% url 'apoderado:ficha_parvulo' parvulo.id %}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye me-1"></i>Ver ficha
+                                </a>
+                            </div>
                         </li>
                         {% empty %}
-                        <li class="list-group-item text-center text-muted py-4">
-                            <i class="bi bi-info-circle fs-4 d-block mb-2"></i>
+                        <li class="list-group-item text-center text-muted py-5">
+                            <i class="bi bi-info-circle fs-3 d-block mb-2"></i>
                             No hay párvulos asociados a tu perfil.
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Accesos rápidos a gestiones y novedades de retiro. -->
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-body border-0 pt-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-lightning-charge me-2 text-warning"></i>Accesos rápidos</h5>
+                </div>
+                <div class="card-body d-grid gap-2">
+                    <a href="{% url 'apoderado:historial_retiros' %}" class="btn btn-outline-secondary text-start">
+                        <i class="bi bi-clock-history me-2"></i>Historial de retiros
+                    </a>
+                    {% if apoderado and apoderado.es_titular %}
+                        <a href="{% url 'apoderado:informacion_importante' %}" class="btn btn-outline-primary text-start">
+                            <i class="bi bi-megaphone me-2"></i>Información importante
+                        </a>
+                        <a href="{% url 'apoderado:autorizados' %}" class="btn btn-outline-primary text-start">
+                            <i class="bi bi-person-check me-2"></i>Autorizados para retiro
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header bg-body border-0 pt-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Últimos retiros</h5>
+                </div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for retiro in retiros_recientes %}
+                        <li class="list-group-item py-3">
+                            <div class="fw-bold small">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</div>
+                            <div class="text-muted small">
+                                {{ retiro.fecha_hora|date:"d/m/Y H:i" }} ·
+                                {% if retiro.retirado_por.es_titular %}Titular{% else %}Autorizado{% endif %}
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-4 small">
+                            Aún no hay retiros registrados.
                         </li>
                         {% endfor %}
                     </ul>

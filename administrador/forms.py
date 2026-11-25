@@ -37,7 +37,7 @@ class UsuarioBaseForm(forms.ModelForm):
 
     class Meta:
         model = Usuario
-        fields = ['rut', 'first_name', 'last_name', 'email', 'telefono', 'rol', 'sala_nivel']
+        fields = ['rut', 'first_name', 'last_name', 'email', 'telefono', 'rol', 'sala_nivel', 'sala']
         widgets = {
             'rut': forms.TextInput(attrs={'placeholder': '12345678-9', 'class': 'form-control'}),
             'first_name': forms.TextInput(attrs={'class': 'form-control'}),
@@ -46,6 +46,7 @@ class UsuarioBaseForm(forms.ModelForm):
             'telefono': forms.TextInput(attrs={'placeholder': '+56912345678', 'class': 'form-control'}),
             'rol': forms.Select(attrs={'class': 'form-select'}),
             'sala_nivel': forms.Select(attrs={'class': 'form-select'}),
+            'sala': forms.Select(attrs={'class': 'form-select'}),
         }
     
     def clean(self):
@@ -64,6 +65,11 @@ class UsuarioBaseForm(forms.ModelForm):
                     'sala_nivel',
                     'Asigna un nivel/sala a los docentes para que puedan ver sus párvulos.',
                 )
+        if 'sala' in self.fields:
+            if rol != Usuario.Roles.DOCENTE:
+                cleaned_data['sala'] = ''
+            elif cleaned_data.get('sala') not in Usuario.Salas.values:
+                cleaned_data['sala'] = ''
         return cleaned_data
 
     def clean_rut(self):
@@ -199,9 +205,16 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         help_text="Obligatoria para apoderados: se usará para validar el retiro.",
     )
+    es_titular = forms.BooleanField(
+        label="Es apoderado titular",
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        help_text="Desmarca para registrar un tercero habilitado para retiro.",
+    )
 
     class Meta(UsuarioBaseForm.Meta):
-        fields = ['rut', 'first_name', 'last_name', 'email', 'telefono', 'rol', 'sala_nivel']
+        fields = ['rut', 'first_name', 'last_name', 'email', 'telefono', 'rol', 'sala_nivel', 'sala']
         labels = {
             'rut': 'RUN',
             'first_name': 'Nombres',
@@ -210,6 +223,7 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
             'telefono': 'Teléfono',
             'rol': 'Rol',
             'sala_nivel': 'Nivel / Sala (docentes)',
+            'sala': 'Sala asignada (docentes)',
         }
 
     def __init__(self, *args, **kwargs):
@@ -265,7 +279,7 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
                         nombres=user.first_name,
                         apellidos=user.last_name,
                         telefono_contacto=user.telefono or '',
-                        es_titular=True,
+                        es_titular=self.cleaned_data.get('es_titular', True),
                         foto=self.cleaned_data.get('foto_apoderado'),
                     )
         return user
@@ -283,6 +297,13 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         help_text="Obligatoria si el apoderado aún no tiene foto registrada.",
     )
+    es_titular = forms.BooleanField(
+        label="Es apoderado titular",
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        help_text="Desmarca para registrar un tercero habilitado para retiro.",
+    )
 
     password1 = forms.CharField(
         label="Nueva contraseña",
@@ -297,7 +318,7 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
     )
 
     class Meta(UsuarioBaseForm.Meta):
-        fields = ['rut', 'first_name', 'last_name', 'email', 'telefono', 'rol', 'sala_nivel']
+        fields = ['rut', 'first_name', 'last_name', 'email', 'telefono', 'rol', 'sala_nivel', 'sala']
         labels = {
             'rut': 'RUN',
             'first_name': 'Nombres',
@@ -306,6 +327,7 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
             'telefono': 'Teléfono',
             'rol': 'Rol',
             'sala_nivel': 'Nivel / Sala (docentes)',
+            'sala': 'Sala asignada (docentes)',
         }
 
     def __init__(self, *args, **kwargs):
@@ -317,6 +339,9 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
         ]
         self.fields['first_name'].required = True
         self.fields['last_name'].required = True
+        perfil = getattr(self.instance, 'perfil_apoderado', None)
+        if perfil is not None:
+            self.fields['es_titular'].initial = perfil.es_titular
 
     def clean_rut(self):
         rut = super().clean_rut()
@@ -355,6 +380,12 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
                     'foto_apoderado',
                     'La foto de perfil es obligatoria para los apoderados.',
                 )
+            if not cleaned_data.get('es_titular') and perfil and perfil.hijos_a_cargo.exists():
+                self.add_error(
+                    'es_titular',
+                    'No se puede marcar como autorizado: es titular de párvulos. '
+                    'Reasigna primero esos párvulos.',
+                )
         return cleaned_data
 
     def clean_password1(self):
@@ -390,7 +421,7 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
                     perfil.nombres = user.first_name
                     perfil.apellidos = user.last_name
                     perfil.telefono_contacto = user.telefono or ''
-                    perfil.es_titular = True
+                    perfil.es_titular = self.cleaned_data.get('es_titular', True)
                     nueva_foto = self.cleaned_data.get('foto_apoderado')
                     if nueva_foto:
                         perfil.foto = nueva_foto
@@ -412,6 +443,7 @@ class ParvuloAdminForm(forms.ModelForm):
             'apellido',
             'fecha_nacimiento',
             'sala_nivel',
+            'sala',
             'estado_actual',
             'foto',
             'detalles_medicos',
@@ -427,6 +459,7 @@ class ParvuloAdminForm(forms.ModelForm):
             'apellido': forms.TextInput(attrs={'class': 'form-control'}),
             'fecha_nacimiento': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'sala_nivel': forms.Select(attrs={'class': 'form-select'}),
+            'sala': forms.Select(attrs={'class': 'form-select'}),
             'estado_actual': forms.Select(attrs={'class': 'form-select'}),
             'foto': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
             'detalles_medicos': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
@@ -441,7 +474,8 @@ class ParvuloAdminForm(forms.ModelForm):
             'nombre': 'Nombres',
             'apellido': 'Apellidos',
             'fecha_nacimiento': 'Fecha de nacimiento',
-            'sala_nivel': 'Nivel / Sala',
+            'sala_nivel': 'Nivel',
+            'sala': 'Sala (1 a 10)',
             'estado_actual': 'Estado actual',
             'foto': 'Foto del párvulo',
             'detalles_medicos': 'Alergias / condiciones de salud',
@@ -457,10 +491,26 @@ class ParvuloAdminForm(forms.ModelForm):
         self.fields['apoderado_titular'].queryset = Apoderado.objects.filter(
             es_titular=True
         ).order_by('nombres', 'apellidos')
-        self.fields['terceros_autorizados'].queryset = Apoderado.objects.order_by(
-            'nombres', 'apellidos'
-        )
+        self.fields['terceros_autorizados'].queryset = Apoderado.objects.filter(
+            es_titular=False,
+            usuario__isnull=False,
+            usuario__rol=Usuario.Roles.APODERADO,
+            usuario__is_active=True,
+        ).exclude(foto='').order_by('nombres', 'apellidos')
         self.fields['apoderado_titular'].empty_label = 'Selecciona un titular principal'
+
+    def clean_rut(self):
+        """Normaliza y valida el RUN del párvulo con módulo 11."""
+        rut = formatear_rut(self.cleaned_data.get('rut', ''))
+        validar_rut_chileno(rut)
+        return rut
+
+    def clean_terceros_autorizados(self):
+        """Aplica el límite normativo de hasta tres terceros autorizados."""
+        terceros = self.cleaned_data.get('terceros_autorizados')
+        if terceros and terceros.count() > 3:
+            raise ValidationError('Se pueden registrar hasta 3 terceros autorizados.')
+        return terceros
 
     def clean_apoderado_titular(self):
         titular = self.cleaned_data.get('apoderado_titular')

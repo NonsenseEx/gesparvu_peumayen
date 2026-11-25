@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}Historial de Retiros - GESPARVU{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">
+                <i class="bi bi-clock-history text-primary me-2"></i>Historial de retiros
+            </h2>
+            <p class="text-muted mb-0">
+                Retiros de tus párvulos, ya sea que los hayas realizado tú o un autorizado.
+                {% if sin_leer %}<span class="badge bg-danger ms-1">{{ sin_leer }} sin leer</span>{% endif %}
+            </p>
+        </div>
+        {% if sin_leer %}
+            <form method="post">
+                {% csrf_token %}
+                <button type="submit" name="marcar_leidos" value="1" class="btn btn-outline-primary">
+                    <i class="bi bi-check2-all me-2"></i>Marcar todo como leído
+                </button>
+            </form>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="tipo" class="form-label fw-bold">Filtrar por</label>
+                    <select name="tipo" id="tipo" class="form-select">
+                        <option value="todos" {% if tipo_seleccionado == 'todos' %}selected{% endif %}>Todos los retiros</option>
+                        <option value="titular" {% if tipo_seleccionado == 'titular' %}selected{% endif %}>Retiros del titular</option>
+                        <option value="autorizado" {% if tipo_seleccionado == 'autorizado' %}selected{% endif %}>Retiros del autorizado</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">
+                        <i class="bi bi-funnel me-1"></i>Filtrar
+                    </button>
+                    <a href="{% url 'apoderado:historial_retiros' %}" class="btn btn-outline-secondary" title="Limpiar filtro">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-body border-0 pt-3 d-flex justify-content-between align-items-center">
+            <h5 class="card-title fw-bold mb-0">Movimientos registrados</h5>
+            <span class="badge bg-secondary">{{ retiros|length }} resultado{{ retiros|pluralize:"s" }}</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Párvulo</th>
+                            <th>Fecha</th>
+                            <th>Hora</th>
+                            <th>Retirado por</th>
+                            <th>Tipo</th>
+                            <th>Recepcionista</th>
+                            <th>Validación</th>
+                            <th>Firma</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for retiro in retiros %}
+                        <tr>
+                            <td>
+                                <div class="fw-bold">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</div>
+                                <span class="text-muted small">RUN {{ retiro.parvulo.rut }}</span>
+                            </td>
+                            <td>{{ retiro.fecha_hora|date:"d/m/Y" }}</td>
+                            <td>{{ retiro.fecha_hora|date:"H:i" }}</td>
+                            <td>
+                                <div>{{ retiro.retirado_por.nombres }} {{ retiro.retirado_por.apellidos }}</div>
+                                <span class="text-muted small">RUN {{ retiro.retirado_por.rut }}</span>
+                            </td>
+                            <td>
+                                <span class="badge {% if retiro.retiro_del_titular %}bg-primary{% else %}bg-info text-dark{% endif %}">
+                                    {% if retiro.retiro_del_titular %}Titular{% else %}Autorizado{% endif %}
+                                </span>
+                                {% if retiro.aviso and not retiro.aviso.leido and not retiro.retiro_del_titular %}
+                                    <span class="badge bg-danger">Nuevo</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ retiro.recepcionista.get_full_name|default:retiro.recepcionista.username }}</td>
+                            <td>{{ retiro.get_metodo_validacion_display }}</td>
+                            <td>
+                                {% if retiro.firma_digital %}
+                                    <a href="{{ retiro.firma_digital.url }}" target="_blank" rel="noopener"
+                                       class="btn btn-sm btn-outline-secondary" title="Ver firma">
+                                        <i class="bi bi-pen"></i>
+                                    </a>
+                                    <span class="text-muted small" title="{{ retiro.hash_firma }}">
+                                        {{ retiro.hash_firma|slice:":10" }}…
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">Sin firma</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+                                No hay retiros que coincidan con el filtro.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

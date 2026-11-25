@@ -1,0 +1,120 @@
+GESPARVU - Usuarios de prueba
+Contraseña para TODOS los usuarios: PruebaGesparvu2026!
+El usuario de acceso es el RUN indicado (sin puntos, con guion).
+
+ADMINISTRADOR Y RECEPCIÓN
+Administrador: 90000001-4 | María Administradora | PruebaGesparvu2026!
+Recepción: 90000002-2 | Carlos Recepción | PruebaGesparvu2026!
+
+DOCENTES (uno por nivel; pueden elegir cualquiera de las 10 salas)
+Salas 1-2: Sala Cuna | Salas 3-6: Nivel Medio | Salas 7-10: Transición
+Sala Cuna: 91000001-2 | Docente Sala Cuna | PruebaGesparvu2026!
+Nivel Medio: 91000002-0 | Docente Nivel Medio | PruebaGesparvu2026!
+Transición: 91000003-9 | Docente Transición | PruebaGesparvu2026!
+
+APODERADOS (uno por párvulo; 10 por sala)
+Sala | Nivel | Párvulo (RUN) | Apoderado | Usuario/RUN | Contraseña
+Sala 1 · Sala Cuna | Sala Cuna | Amalia Aguirre (92000001-0) | Ignacia Morales | 93000001-9 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Benjamín Bustos (92000002-9) | Juan Navarro | 93000002-7 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Camila Cárdenas (92000003-7) | Karina Ortega | 93000003-5 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Domingo Díaz (92000004-5) | Luis Pérez | 93000004-3 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Elena Escobar (92000005-3) | Maite Quiroga | 93000005-1 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Félix Fuentes (92000006-1) | Nicolás Ríos | 93000006-K | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Gabriela García (92000007-K) | Olivia Soto | 93000007-8 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Hugo Herrera (92000008-8) | Pablo Tapia | 93000008-6 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Ignacia Ibarra (92000009-6) | Quintín Ulloa | 93000009-4 | PruebaGesparvu2026!
+Sala 1 · Sala Cuna | Sala Cuna | Juan Jiménez (92000010-K) | Rocío Vargas | 93000010-8 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Karina Klein (92000011-8) | Santiago Wagner | 93000011-6 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Luis López (92000012-6) | Trinidad Yáñez | 93000012-4 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Maite Morales (92000013-4) | Ursula Zamora | 93000013-2 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Nicolás Navarro (92000014-2) | Vicente Araya | 93000014-0 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Olivia Ortega (92000015-0) | Wenceslao Castro | 93000015-9 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Pablo Pérez (92000016-9) | Ximena Durán | 93000016-7 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Quintín Quiroga (92000017-7) | Yago Farías | 93000017-5 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Rocío Ríos (92000018-5) | Zoe Gómez | 93000018-3 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Santiago Soto (92000019-3) | Antonia Aguirre | 93000019-1 | PruebaGesparvu2026!
+Sala 2 · Sala Cuna | Sala Cuna | Trinidad Tapia (92000020-7) | Bruno Bustos | 93000020-5 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Ursula Ulloa (92000021-5) | Clara Cárdenas | 93000021-3 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Vicente Vargas (92000022-3) | Diego Díaz | 93000022-1 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Wenceslao Wagner (92000023-1) | Amalia Escobar | 93000023-K | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Ximena Yáñez (92000024-K) | Benjamín Fuentes | 93000024-8 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Yago Zamora (92000025-8) | Camila García | 93000025-6 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Zoe Araya (92000026-6) | Domingo Herrera | 93000026-4 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Antonia Castro (92000027-4) | Elena Ibarra | 93000027-2 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Bruno Durán (92000028-2) | Félix Jiménez | 93000028-0 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Clara Farías (92000029-0) | Gabriela Klein | 93000029-9 | PruebaGesparvu2026!
+Sala 3 · Nivel Medio | Nivel Medio | Diego Gómez (92000030-4) | Hugo López | 93000030-2 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Amalia Aguirre (92000031-2) | Ignacia Morales | 93000031-0 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Benjamín Bustos (92000032-0) | Juan Navarro | 93000032-9 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Camila Cárdenas (92000033-9) | Karina Ortega | 93000033-7 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Domingo Díaz (92000034-7) | Luis Pérez | 93000034-5 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Elena Escobar (92000035-5) | Maite Quiroga | 93000035-3 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Félix Fuentes (92000036-3) | Nicolás Ríos | 93000036-1 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Gabriela García (92000037-1) | Olivia Soto | 93000037-K | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Hugo Herrera (92000038-K) | Pablo Tapia | 93000038-8 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Ignacia Ibarra (92000039-8) | Quintín Ulloa | 93000039-6 | PruebaGesparvu2026!
+Sala 4 · Nivel Medio | Nivel Medio | Juan Jiménez (92000040-1) | Rocío Vargas | 93000040-K | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Karina Klein (92000041-K) | Santiago Wagner | 93000041-8 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Luis López (92000042-8) | Trinidad Yáñez | 93000042-6 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Maite Morales (92000043-6) | Ursula Zamora | 93000043-4 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Nicolás Navarro (92000044-4) | Vicente Araya | 93000044-2 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Olivia Ortega (92000045-2) | Wenceslao Castro | 93000045-0 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Pablo Pérez (92000046-0) | Ximena Durán | 93000046-9 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Quintín Quiroga (92000047-9) | Yago Farías | 93000047-7 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Rocío Ríos (92000048-7) | Zoe Gómez | 93000048-5 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Santiago Soto (92000049-5) | Antonia Aguirre | 93000049-3 | PruebaGesparvu2026!
+Sala 5 · Nivel Medio | Nivel Medio | Trinidad Tapia (92000050-9) | Bruno Bustos | 93000050-7 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Ursula Ulloa (92000051-7) | Clara Cárdenas | 93000051-5 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Vicente Vargas (92000052-5) | Diego Díaz | 93000052-3 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Wenceslao Wagner (92000053-3) | Amalia Escobar | 93000053-1 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Ximena Yáñez (92000054-1) | Benjamín Fuentes | 93000054-K | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Yago Zamora (92000055-K) | Camila García | 93000055-8 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Zoe Araya (92000056-8) | Domingo Herrera | 93000056-6 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Antonia Castro (92000057-6) | Elena Ibarra | 93000057-4 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Bruno Durán (92000058-4) | Félix Jiménez | 93000058-2 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Clara Farías (92000059-2) | Gabriela Klein | 93000059-0 | PruebaGesparvu2026!
+Sala 6 · Nivel Medio | Nivel Medio | Diego Gómez (92000060-6) | Hugo López | 93000060-4 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Amalia Aguirre (92000061-4) | Ignacia Morales | 93000061-2 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Benjamín Bustos (92000062-2) | Juan Navarro | 93000062-0 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Camila Cárdenas (92000063-0) | Karina Ortega | 93000063-9 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Domingo Díaz (92000064-9) | Luis Pérez | 93000064-7 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Elena Escobar (92000065-7) | Maite Quiroga | 93000065-5 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Félix Fuentes (92000066-5) | Nicolás Ríos | 93000066-3 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Gabriela García (92000067-3) | Olivia Soto | 93000067-1 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Hugo Herrera (92000068-1) | Pablo Tapia | 93000068-K | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Ignacia Ibarra (92000069-K) | Quintín Ulloa | 93000069-8 | PruebaGesparvu2026!
+Sala 7 · Transición | Transición | Juan Jiménez (92000070-3) | Rocío Vargas | 93000070-1 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Karina Klein (92000071-1) | Santiago Wagner | 93000071-K | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Luis López (92000072-K) | Trinidad Yáñez | 93000072-8 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Maite Morales (92000073-8) | Ursula Zamora | 93000073-6 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Nicolás Navarro (92000074-6) | Vicente Araya | 93000074-4 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Olivia Ortega (92000075-4) | Wenceslao Castro | 93000075-2 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Pablo Pérez (92000076-2) | Ximena Durán | 93000076-0 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Quintín Quiroga (92000077-0) | Yago Farías | 93000077-9 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Rocío Ríos (92000078-9) | Zoe Gómez | 93000078-7 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Santiago Soto (92000079-7) | Antonia Aguirre | 93000079-5 | PruebaGesparvu2026!
+Sala 8 · Transición | Transición | Trinidad Tapia (92000080-0) | Bruno Bustos | 93000080-9 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Ursula Ulloa (92000081-9) | Clara Cárdenas | 93000081-7 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Vicente Vargas (92000082-7) | Diego Díaz | 93000082-5 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Wenceslao Wagner (92000083-5) | Amalia Escobar | 93000083-3 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Ximena Yáñez (92000084-3) | Benjamín Fuentes | 93000084-1 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Yago Zamora (92000085-1) | Camila García | 93000085-K | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Zoe Araya (92000086-K) | Domingo Herrera | 93000086-8 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Antonia Castro (92000087-8) | Elena Ibarra | 93000087-6 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Bruno Durán (92000088-6) | Félix Jiménez | 93000088-4 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Clara Farías (92000089-4) | Gabriela Klein | 93000089-2 | PruebaGesparvu2026!
+Sala 9 · Transición | Transición | Diego Gómez (92000090-8) | Hugo López | 93000090-6 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Amalia Aguirre (92000091-6) | Ignacia Morales | 93000091-4 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Benjamín Bustos (92000092-4) | Juan Navarro | 93000092-2 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Camila Cárdenas (92000093-2) | Karina Ortega | 93000093-0 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Domingo Díaz (92000094-0) | Luis Pérez | 93000094-9 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Elena Escobar (92000095-9) | Maite Quiroga | 93000095-7 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Félix Fuentes (92000096-7) | Nicolás Ríos | 93000096-5 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Gabriela García (92000097-5) | Olivia Soto | 93000097-3 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Hugo Herrera (92000098-3) | Pablo Tapia | 93000098-1 | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Ignacia Ibarra (92000099-1) | Quintín Ulloa | 93000099-K | PruebaGesparvu2026!
+Sala 10 · Transición | Transición | Juan Jiménez (92000100-9) | Rocío Vargas | 93000100-7 | PruebaGesparvu2026!
+
+APODERADO AUTORIZADO DE EJEMPLO
+Autorizado: 94000001-7 | Renata Autorizada | PruebaGesparvu2026!
+Asignado al primer párvulo de Sala 1, con un retiro histórico en su historial.

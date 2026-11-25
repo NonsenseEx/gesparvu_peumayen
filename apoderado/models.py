@@ -34,3 +34,25 @@ class Apoderado(models.Model):
     def __str__(self):
         tipo = "Titular" if self.es_titular else "Tercero Autorizado"
         return f"{self.nombres} {self.apellidos} ({self.rut}) - {tipo}"
+
+
+class AvisoRetiro(models.Model):
+    """Aviso interno para el titular cuando se concreta un retiro de su párvulo."""
+
+    retiro = models.OneToOneField(
+        'recepcion.Retiro', on_delete=models.CASCADE, related_name='aviso'
+    )
+    destinatario = models.ForeignKey(
+        Apoderado, on_delete=models.CASCADE, related_name='avisos_recibidos'
+    )
+    leido = models.BooleanField(default=False)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Aviso de retiro"
+        verbose_name_plural = "Avisos de retiro"
+        ordering = ['-creado']
+
+    def __str__(self):
+        estado = "leído" if self.leido else "sin leer"
+        return f"Aviso de retiro de {self.destinatario} ({estado})"

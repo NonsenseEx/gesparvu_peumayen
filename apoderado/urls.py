@@ -1,3 +1,4 @@
+"""Rutas del portal del apoderado."""
 from django.urls import path
 from . import views
 
@@ -7,4 +8,22 @@ urlpatterns = [
     path('dashboard/', views.dashboard_view, name='dashboard'),
     path('qr/', views.generar_qr_view, name='generar_qr'),
     path('ficha/<int:parvulo_id>/', views.ficha_parvulo_view, name='ficha_parvulo'),
+    path('ficha/<int:parvulo_id>/editar/', views.editar_parvulo_view, name='editar_parvulo'),
+    path(
+        'informacion-importante/',
+        views.informacion_importante_view,
+        name='informacion_importante',
+    ),
+    path(
+        'informacion-importante/<int:parvulo_id>/',
+        views.informacion_importante_view,
+        name='informacion_importante_parvulo',
+    ),
+    path('autorizados/', views.autorizados_view, name='autorizados'),
+    path(
+        'autorizados/<int:parvulo_id>/',
+        views.autorizados_view,
+        name='autorizados_parvulo',
+    ),
+    path('historial-retiros/', views.historial_retiros_view, name='historial_retiros'),
 ]

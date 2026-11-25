@@ -1,3 +1,4 @@
+{% load apoderado_tags %}
 <!DOCTYPE html>
 <html lang="es" data-bs-theme="light">
 <head>
@@ -22,7 +23,7 @@
     <!-- Navbar Principal -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container-fluid">
-            <a class="navbar-brand fw-bold" href="{% if user.is_authenticated %}{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:dashboard' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}{% else %}{% url 'administrador:landing' %}{% endif %}">
+            <a class="navbar-brand fw-bold" href="{% if user.is_authenticated %}{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:mi_sala' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}{% else %}{% url 'administrador:landing' %}{% endif %}">
                 <i class="bi bi-heart-fill me-2"></i>GESPARVU Peumayén
             </a>
             <div class="d-flex align-items-center">
@@ -35,10 +36,15 @@
                     <button class="btn btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown">
                         <i class="bi bi-person-circle me-1"></i> {{ user.get_full_name|default:user.username }}
                         {% if user.rol %}<span class="badge bg-secondary ms-1">{% if user.is_superuser %}Administrador{% else %}{{ user.get_rol_display }}{% endif %}</span>{% endif %}
+                        {% if user.perfil_apoderado %}
+                            <span class="badge {% if user.perfil_apoderado.es_titular %}bg-primary{% else %}bg-info text-dark{% endif %} ms-1">
+                                {% if user.perfil_apoderado.es_titular %}Titular{% else %}Autorizado{% endif %}
+                            </span>
+                        {% endif %}
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li>
-                            <a class="dropdown-item" href="{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:dashboard' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
+                            <a class="dropdown-item" href="{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:mi_sala' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
                                 <i class="bi bi-speedometer2 me-2"></i>Mi Panel
                             </a>
                         </li>
@@ -58,37 +64,63 @@
     <div class="wrapper">
         <!-- Sidebar según el rol del usuario -->
         {% if user.is_authenticated %}
+            {% avisos_sin_leer user as avisos_pendientes %}
             <nav id="sidebar" class="bg-body-tertiary border-end p-3">
                 <ul class="nav nav-pills flex-column mb-auto">
                     {% if user.is_superuser or user.rol == 'ADMIN' %}
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard Admin</a>
+                            <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:dashboard' %}#chat-docente" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat Docente</a>
+                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:usuarios' %}" class="nav-link link-body-emphasis"><i class="bi bi-people me-2"></i>Gestión de Usuarios</a>
+                            <a href="{% url 'administrador:docentes' %}" class="nav-link link-body-emphasis"><i class="bi bi-person-badge me-2"></i>Docentes</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:parvulos' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-person me-2"></i>Párvulos / Fichas</a>
+                            <a href="{% url 'administrador:apoderados' %}" class="nav-link link-body-emphasis"><i class="bi bi-people me-2"></i>Apoderados</a>
+                        </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'administrador:parvulos' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-person me-2"></i>Párvulos</a>
+                        </li>
+                        <li class="nav-item ms-3">
+                            <a href="{% url 'administrador:parvulos' %}?nivel=SALA_CUNA" class="nav-link link-body-emphasis nav-link-sm py-0"><i class="bi bi-circle me-2"></i>Sala Cuna</a>
+                            <a href="{% url 'administrador:parvulos' %}?nivel=NIVEL_MEDIO" class="nav-link link-body-emphasis nav-link-sm py-0"><i class="bi bi-circle me-2"></i>Nivel Medio</a>
+                            <a href="{% url 'administrador:parvulos' %}?nivel=TRANSICION" class="nav-link link-body-emphasis nav-link-sm py-0"><i class="bi bi-circle me-2"></i>Transición</a>
                         </li>
                     {% elif user.perfil_apoderado or user.rol == 'APODERADO' %}
                         <li class="nav-item mb-1">
                             <a href="{% url 'apoderado:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-house-heart me-2"></i>Portal Apoderado</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'apoderado:generar_qr' %}" class="nav-link link-body-emphasis"><i class="bi bi-qr-code me-2"></i>Generar mi QR</a>
+                            <a href="{% url 'apoderado:generar_qr' %}" class="nav-link link-body-emphasis"><i class="bi bi-qr-code me-2"></i>Mi QR</a>
+                        </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'apoderado:dashboard' %}#mis-parvulos" class="nav-link link-body-emphasis"><i class="bi bi-file-person me-2"></i>Mis párvulos</a>
+                        </li>
+                        {% if user.perfil_apoderado.es_titular %}
+                            <li class="nav-item mb-1">
+                                <a href="{% url 'apoderado:informacion_importante' %}" class="nav-link link-body-emphasis"><i class="bi bi-megaphone me-2"></i>Información importante</a>
+                            </li>
+                            <li class="nav-item mb-1">
+                                <a href="{% url 'apoderado:autorizados' %}" class="nav-link link-body-emphasis"><i class="bi bi-person-check me-2"></i>Autorizados para retiro</a>
+                            </li>
+                        {% endif %}
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'apoderado:historial_retiros' %}" class="nav-link link-body-emphasis">
+                                <i class="bi bi-clock-history me-2"></i>Historial de retiros
+                                {% if avisos_pendientes %}<span class="badge bg-danger ms-1">{{ avisos_pendientes }}</span>{% endif %}
+                            </a>
                         </li>
                     {% elif user.rol == 'DOCENTE' %}
                         <li class="nav-item mb-1">
-                            <a href="{% url 'docente:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Panel y Chat Docente</a>
+                            <a href="{% url 'docente:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-exclamation-triangle me-2"></i>Chat de Emergencia</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'docente:registrar_actividad' %}" class="nav-link link-body-emphasis"><i class="bi bi-journal-plus me-2"></i>Registrar Actividad</a>
+                            <a href="{% url 'docente:mi_sala' %}" class="nav-link link-body-emphasis"><i class="bi bi-house-door me-2"></i>Mi sala de clases</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'docente:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-person me-2"></i>Fichas de mi Sala</a>
+                            <a href="{% url 'docente:perfil' %}" class="nav-link link-body-emphasis"><i class="bi bi-person-gear me-2"></i>Mi Perfil</a>
                         </li>
                     {% elif user.rol == 'RECEPCION' %}
                         <li class="nav-item mb-1">
@@ -99,10 +131,10 @@
                         </li>
                     {% else %}
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard Admin</a>
+                            <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:dashboard' %}#chat-docente" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat Docente</a>
+                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat</a>
                         </li>
                     {% endif %}
                 </ul>

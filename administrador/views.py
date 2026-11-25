@@ -3,7 +3,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -16,9 +16,8 @@ from .forms import (
 )
 from .mixins import rol_requerido
 from .validators import formatear_rut
-from docente.models import Parvulo, Asistencia
-# Importa tus modelos reales si los necesitas en otras vistas:
-# from .models import Parvulo, Sala, Personal
+from apoderado.models import Apoderado
+from docente.models import Parvulo, Asistencia, Novedad
 
 
 ROLES_GESTIONADOS = [
@@ -26,6 +25,19 @@ ROLES_GESTIONADOS = [
     Usuario.Roles.APODERADO,
     Usuario.Roles.RECEPCION,
 ]
+
+DESTINOS_USUARIOS = {
+    'docentes': 'administrador:docentes',
+    'apoderados': 'administrador:apoderados',
+}
+
+
+# -----------------------------------------------------------------------------
+# Utilidades: conserva el listado desde el que se gestionó cada usuario.
+def _destino_gestion_usuarios(request):
+    """Devuelve la vista a la que volver después de crear o editar un usuario."""
+    origen = request.POST.get('origen') or request.GET.get('origen')
+    return DESTINOS_USUARIOS.get(origen, 'administrador:usuarios')
 
 
 def redireccion_por_rol(user):
@@ -111,6 +123,37 @@ def registro_view(request):
 
     return render(request, 'administrador/registro.html', {'form': form})
 
+# -----------------------------------------------------------------------------
+# Resumen por sala: matrícula y asistencia de hoy agrupadas por nivel y sala.
+def _resumen_salas():
+    """Devuelve un resumen de las 10 salas en orden, derivando su nivel."""
+    presentes = {}
+    for nivel, sala, total in Asistencia.objects.filter(
+        fecha=timezone.localdate(),
+        estado=Asistencia.EstadosAsistencia.PRESENTE,
+    ).values_list('parvulo__sala_nivel', 'parvulo__sala').annotate(total=Count('id')):
+        presentes[(nivel, sala)] = total
+
+    salas = []
+    for sala, etiqueta_sala in Usuario.Salas.choices:
+        nivel = Usuario.Salas.nivel_de(sala)
+        parvulos = Parvulo.objects.filter(sala_nivel=nivel, sala=sala)
+        salas.append({
+            'nivel': nivel,
+            'sala': sala,
+            'nombre': etiqueta_sala,
+            'matriculados_count': parvulos.count(),
+            'presentes_count': presentes.get((nivel, sala), 0),
+            'educadora': Usuario.objects.filter(
+                rol=Usuario.Roles.DOCENTE,
+                sala=sala,
+                is_active=True,
+            ).first(),
+            'parvulos': parvulos.order_by('apellido', 'nombre'),
+        })
+    return salas
+
+
 @login_required
 def dashboard_view(request):
     """Panel general de administración con datos reales de la base de datos."""
@@ -134,8 +177,131 @@ def dashboard_view(request):
         'asistencia_hoy': asistencia_hoy,
         'docentes_activos': docentes_activos,
         'alertas_activas': alertas_activas,
+        'salas': _resumen_salas(),
     }
     return render(request, 'administrador/dashboard.html', context)
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def chat_view(request):
+    """Vista exclusiva para el chat con docentes y recepción."""
+    return render(request, 'administrador/chat.html')
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def docentes_lista_view(request):
+    """Listado de docentes con filtros por nivel, sala y estado."""
+    busqueda = request.GET.get('q', '').strip()
+    estado = request.GET.get('estado', '')
+    nivel = request.GET.get('nivel', '')
+    sala = request.GET.get('sala', '')
+
+    docentes = Usuario.objects.filter(
+        rol=Usuario.Roles.DOCENTE,
+        is_superuser=False,
+    ).order_by('sala_nivel', 'sala', 'first_name', 'last_name')
+
+    if busqueda:
+        docentes = docentes.filter(
+            Q(first_name__icontains=busqueda)
+            | Q(last_name__icontains=busqueda)
+            | Q(rut__icontains=busqueda)
+            | Q(email__icontains=busqueda)
+        )
+    if estado == 'activos':
+        docentes = docentes.filter(is_active=True)
+    elif estado == 'inactivos':
+        docentes = docentes.filter(is_active=False)
+    if nivel in dict(Parvulo.Niveles.choices):
+        docentes = docentes.filter(sala_nivel=nivel)
+    if sala in dict(Usuario.Salas.choices):
+        docentes = docentes.filter(sala=sala)
+
+    context = {
+        'docentes': docentes,
+        'niveles': Parvulo.Niveles.choices,
+        'salas': Usuario.Salas.choices,
+        'busqueda': busqueda,
+        'estado_seleccionado': estado,
+        'nivel_seleccionado': nivel,
+        'sala_seleccionada': sala,
+        'total_docentes': docentes.count(),
+    }
+    return render(request, 'administrador/docentes.html', context)
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def apoderados_lista_view(request):
+    """Separa titulares y autorizados con sus relaciones y poder de retiro."""
+    busqueda = request.GET.get('q', '').strip()
+    estado = request.GET.get('estado', '')
+    tipo = request.GET.get('tipo', '')
+
+    perfiles = Apoderado.objects.select_related('usuario').prefetch_related(
+        'hijos_a_cargo',
+        'hijos_a_cargo__terceros_autorizados',
+        'parvulos_autorizados',
+        'parvulos_autorizados__apoderado_titular',
+    ).order_by('nombres', 'apellidos')
+
+    if busqueda:
+        perfiles = perfiles.filter(
+            Q(nombres__icontains=busqueda)
+            | Q(apellidos__icontains=busqueda)
+            | Q(rut__icontains=busqueda)
+            | Q(usuario__email__icontains=busqueda)
+        )
+    if estado == 'activos':
+        perfiles = perfiles.filter(usuario__is_active=True)
+    elif estado == 'inactivos':
+        perfiles = perfiles.filter(usuario__is_active=False)
+    if tipo in ('titular', 'autorizado'):
+        perfiles = perfiles.filter(es_titular=(tipo == 'titular'))
+
+    titulares = []
+    autorizados = []
+
+    for perfil in perfiles:
+        hijos = list(perfil.hijos_a_cargo.all())
+        parvulos_autorizados = list(perfil.parvulos_autorizados.all())
+        datos = {
+            'perfil': perfil,
+            'usuario': perfil.usuario,
+            'hijos': hijos,
+            'parvulos_autorizados': parvulos_autorizados,
+        }
+
+        if perfil.es_titular:
+            autorizados_por_parvulo = {}
+            for parvulo in hijos:
+                for tercero in parvulo.terceros_autorizados.all():
+                    item = autorizados_por_parvulo.setdefault(
+                        tercero.pk, {'apoderado': tercero, 'parvulos': []}
+                    )
+                    item['parvulos'].append(parvulo)
+            datos['autorizados'] = list(autorizados_por_parvulo.values())
+            titulares.append(datos)
+        else:
+            titulares_relacionados = {}
+            for parvulo in parvulos_autorizados:
+                titular = parvulo.apoderado_titular
+                item = titulares_relacionados.setdefault(
+                    titular.pk, {'titular': titular, 'parvulos': []}
+                )
+                item['parvulos'].append(parvulo)
+            datos['titulares'] = list(titulares_relacionados.values())
+            autorizados.append(datos)
+
+    context = {
+        'titulares': titulares,
+        'autorizados': autorizados,
+        'busqueda': busqueda,
+        'estado_seleccionado': estado,
+        'tipo_seleccionado': tipo,
+        'total_titulares': len(titulares),
+        'total_autorizados': len(autorizados),
+    }
+    return render(request, 'administrador/apoderados.html', context)
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
@@ -193,7 +359,7 @@ def usuario_crear_view(request):
                 request,
                 f'Usuario {usuario.get_full_name()} creado correctamente.',
             )
-            return redirect('administrador:usuarios')
+            return redirect(_destino_gestion_usuarios(request))
         messages.error(request, 'Revisa los datos ingresados.')
     else:
         form = UsuarioAdminCreateForm()
@@ -201,7 +367,11 @@ def usuario_crear_view(request):
     return render(
         request,
         'administrador/usuario_form.html',
-        {'form': form, 'modo': 'crear'},
+        {
+            'form': form,
+            'modo': 'crear',
+            'origen': request.GET.get('origen', '') or request.POST.get('origen', ''),
+        },
     )
 
 
@@ -223,7 +393,7 @@ def usuario_editar_view(request, user_id):
                 request,
                 f'Usuario {usuario.get_full_name()} actualizado correctamente.',
             )
-            return redirect('administrador:usuarios')
+            return redirect(_destino_gestion_usuarios(request))
         messages.error(request, 'Revisa los datos ingresados.')
     else:
         form = UsuarioAdminUpdateForm(instance=usuario)
@@ -231,7 +401,12 @@ def usuario_editar_view(request, user_id):
     return render(
         request,
         'administrador/usuario_form.html',
-        {'form': form, 'modo': 'editar', 'usuario': usuario},
+        {
+            'form': form,
+            'modo': 'editar',
+            'usuario': usuario,
+            'origen': request.GET.get('origen', '') or request.POST.get('origen', ''),
+        },
     )
 
 
@@ -256,7 +431,7 @@ def usuario_desactivar_view(request, user_id):
             request,
             f'Usuario {usuario.get_full_name()} desactivado. Su historial se conserva.',
         )
-    return redirect('administrador:usuarios')
+    return redirect(_destino_gestion_usuarios(request))
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
@@ -278,7 +453,7 @@ def usuario_activar_view(request, user_id):
             request,
             f'Usuario {usuario.get_full_name()} reactivado correctamente.',
         )
-    return redirect('administrador:usuarios')
+    return redirect(_destino_gestion_usuarios(request))
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
@@ -286,9 +461,10 @@ def parvulos_lista_view(request):
     """Listado y búsqueda de párvulos con acceso a sus fichas."""
     busqueda = request.GET.get('q', '').strip()
     nivel_seleccionado = request.GET.get('nivel', '')
+    sala_seleccionada = request.GET.get('sala', '')
 
     parvulos = Parvulo.objects.select_related('apoderado_titular').order_by(
-        'apellido', 'nombre'
+        'sala_nivel', 'sala', 'apellido', 'nombre'
     )
 
     if busqueda:
@@ -304,11 +480,16 @@ def parvulos_lista_view(request):
     if nivel_seleccionado in dict(Parvulo.Niveles.choices):
         parvulos = parvulos.filter(sala_nivel=nivel_seleccionado)
 
+    if sala_seleccionada in dict(Usuario.Salas.choices):
+        parvulos = parvulos.filter(sala=sala_seleccionada)
+
     context = {
         'parvulos': parvulos,
         'niveles': Parvulo.Niveles.choices,
+        'salas': Usuario.Salas.choices,
         'busqueda': busqueda,
         'nivel_seleccionado': nivel_seleccionado,
+        'sala_seleccionada': sala_seleccionada,
         'total_parvulos': parvulos.count(),
     }
     return render(request, 'administrador/parvulos_lista.html', context)

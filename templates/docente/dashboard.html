@@ -8,10 +8,13 @@
         <div>
             <h2><i class="bi bi-journal-bookmark text-primary me-2"></i>Gestión de Sala</h2>
             <p class="text-muted mb-0">
-                {{ sala_actual.nombre|default:"Nivel Asignado" }} - Educadora: {{ request.user.get_full_name|default:request.user.username }}
+                {{ sala_actual|default:"Nivel Asignado" }} - Educadora: {{ request.user.get_full_name|default:request.user.username }}
             </p>
         </div>
         <div class="d-flex gap-2">
+            <a href="{% url 'docente:asistencia_sala' %}" class="btn btn-primary">
+                <i class="bi bi-calendar-check me-1"></i> Asistencia por sala
+            </a>
             <a href="{% url 'docente:registrar_actividad' %}" class="btn btn-success">
                 <i class="bi bi-plus-lg me-1"></i> Nueva Novedad
             </a>
@@ -36,6 +39,40 @@
         </div>
     </div>
 
+    <!-- Filtro por nivel/categoría y sala (A o B) -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="nivel" class="form-label fw-bold">Nivel / Categoría</label>
+                    <select name="nivel" id="nivel" class="form-select">
+                        <option value="">Todos los niveles</option>
+                        {% for valor, etiqueta in niveles %}
+                            <option value="{{ valor }}" {% if nivel_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <select name="sala" id="sala" class="form-select">
+                        <option value="">Todas las salas</option>
+                        {% for valor, etiqueta in salas %}
+                            <option value="{{ valor }}" {% if sala_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-5 d-flex gap-2">
+                    <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                        <i class="bi bi-search me-1"></i>Filtrar
+                    </button>
+                    <a href="{% url 'docente:dashboard' %}" class="btn btn-outline-secondary" title="Limpiar filtros">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="card shadow-sm">
         <div class="card-header bg-body border-0 pt-3 d-flex justify-content-between align-items-center">
             <h5 class="fw-bold mb-0">Control de Asistencia y Bitácora</h5>
@@ -52,6 +89,7 @@
                         <tr>
                             <th>Párvulo</th>
                             <th>Rut</th>
+                            <th>Nivel / Sala</th>
                             <th>Estado</th>
                             <th>Alergias / Cuidados</th>
                             <th>Acciones</th>
@@ -65,6 +103,10 @@
                                 <i class="bi bi-person-fill text-secondary me-2"></i>{{ alumno.nombre }} {{ alumno.apellido }}
                             </td>
                             <td>{{ alumno.rut }}</td>
+                            <td>
+                                <div>{{ alumno.get_sala_nivel_display }}</div>
+                                <span class="badge bg-primary-subtle text-primary">{{ alumno.get_sala_display|default:"Sin sala" }}</span>
+                            </td>
                             <td>
                                 <span class="badge
                                     {% if alumno.estado_actual == 'PRESENTE' %}bg-success
@@ -94,7 +136,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="5" class="text-center text-muted py-4">
+                            <td colspan="6" class="text-center text-muted py-4">
                                 <i class="bi bi-inbox fs-4 d-block mb-2"></i>
                                 {% if nivel_asignado %}
                                     No hay párvulos registrados en tu nivel actualmente.

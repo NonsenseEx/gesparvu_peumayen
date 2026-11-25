@@ -22,12 +22,21 @@
                     <input type="text" name="q" id="q" value="{{ busqueda }}"
                            class="form-control" placeholder="Nombre, RUN o titular">
                 </div>
-                <div class="col-lg-4">
-                    <label for="nivel" class="form-label fw-bold">Nivel / Sala</label>
+                <div class="col-lg-3">
+                    <label for="nivel" class="form-label fw-bold">Nivel</label>
                     <select name="nivel" id="nivel" class="form-select">
                         <option value="">Todos los niveles</option>
                         {% for valor, etiqueta in niveles %}
                             <option value="{{ valor }}" {% if nivel_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3">
+                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <select name="sala" id="sala" class="form-select">
+                        <option value="">Todas las salas</option>
+                        {% for valor, etiqueta in salas %}
+                            <option value="{{ valor }}" {% if sala_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -55,7 +64,8 @@
                         <tr>
                             <th>Párvulo</th>
                             <th>RUN</th>
-                            <th>Nivel / Sala</th>
+                            <th>Nivel</th>
+                            <th>Sala</th>
                             <th>Titular principal</th>
                             <th>Contacto de emergencia</th>
                             <th>Estado</th>
@@ -75,6 +85,13 @@
                                 </td>
                                 <td>{{ parvulo.rut }}</td>
                                 <td>{{ parvulo.get_sala_nivel_display }}</td>
+                                <td>
+                                    {% if parvulo.sala %}
+                                        <span class="badge bg-primary-subtle text-primary">{{ parvulo.get_sala_display }}</span>
+                                    {% else %}
+                                        <span class="text-muted">Sin asignar</span>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     <div>{{ parvulo.apoderado_titular.nombres }} {{ parvulo.apoderado_titular.apellidos }}</div>
                                     <span class="text-muted small">RUN {{ parvulo.apoderado_titular.rut }}</span>
@@ -115,7 +132,7 @@
                             </tr>
                         {% empty %}
                             <tr>
-                                <td colspan="7" class="text-center text-muted py-4">
+                                <td colspan="8" class="text-center text-muted py-4">
                                     <i class="bi bi-inbox fs-4 d-block mb-2"></i>
                                     No hay párvulos que coincidan con los filtros.
                                 </td>

@@ -31,8 +31,13 @@
                     <i class="bi bi-arrow-left me-2"></i>Volver
                 </a>
             {% else %}
-                <a href="{% url 'docente:dashboard' %}" class="btn btn-outline-secondary">
-                    <i class="bi bi-arrow-left me-2"></i>Volver
+                <a href="{% url 'docente:mi_sala' %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-left me-2"></i>Volver a mi sala
+                </a>
+            {% endif %}
+            {% if puede_registrar_observacion %}
+                <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-warning">
+                    <i class="bi bi-journal-plus me-2"></i>Ficha de observación
                 </a>
             {% endif %}
         </div>
@@ -56,7 +61,12 @@
                         <dd class="col-sm-7">{{ parvulo.fecha_nacimiento|date:"d/m/Y" }} ({{ parvulo.edad }} años)</dd>
 
                         <dt class="col-sm-5">Nivel / Sala</dt>
-                        <dd class="col-sm-7">{{ parvulo.get_sala_nivel_display }}</dd>
+                        <dd class="col-sm-7">
+                            {{ parvulo.get_sala_nivel_display }} &middot;
+                            <span class="badge bg-primary-subtle text-primary">
+                                {{ parvulo.get_sala_display|default:"Sin sala" }}
+                            </span>
+                        </dd>
 
                         <dt class="col-sm-5">Estado actual</dt>
                         <dd class="col-sm-7">
@@ -170,6 +180,130 @@
                                 <i class="bi bi-info-circle fs-4 d-block mb-2"></i>
                                 No hay terceros autorizados registrados.
                             </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Novedades recientes registradas por el equipo docente -->
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-body border-0 pt-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>Últimas novedades</h5>
+                </div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for novedad in novedades %}
+                        <li class="list-group-item py-3">
+                            <div class="d-flex justify-content-between align-items-start gap-3">
+                                <div>
+                                    <strong>{{ novedad.get_categoria_display }}</strong>
+                                    <p class="text-muted small mb-0">{{ novedad.observaciones|linebreaksbr }}</p>
+                                </div>
+                                <div class="text-end text-muted small text-nowrap">
+                                    {{ novedad.fecha_hora|date:"d/m/Y H:i" }}<br>
+                                    {{ novedad.registrado_por.get_full_name|default:novedad.registrado_por.username }}
+                                </div>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-4">
+                            No hay novedades registradas para este párvulo.
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Historial personal de observaciones (hora, gravedad, descripción y sugerencia) -->
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-body border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-journal-medical me-2 text-warning"></i>Historial de observaciones personales
+                    </h5>
+                    {% if puede_registrar_observacion %}
+                        <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-sm btn-outline-warning">
+                            <i class="bi bi-plus-lg me-1"></i>Nueva observación
+                        </a>
+                    {% endif %}
+                </div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for observacion in observaciones_personales %}
+                        <li class="list-group-item py-3">
+                            <div class="d-flex flex-wrap justify-content-between gap-3">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <span class="badge
+                                            {% if observacion.gravedad == 'CRITICA' %}bg-danger
+                                            {% elif observacion.gravedad == 'ALTA' %}bg-warning text-dark
+                                            {% elif observacion.gravedad == 'MEDIA' %}bg-info text-dark
+                                            {% else %}bg-secondary{% endif %}">
+                                            {{ observacion.get_gravedad_display }}
+                                        </span>
+                                        <strong class="small">
+                                            {{ observacion.fecha|date:"d/m/Y" }} · {{ observacion.hora|time:"H:i" }}
+                                        </strong>
+                                    </div>
+                                    <p class="mb-1">{{ observacion.descripcion|linebreaksbr }}</p>
+                                    {% if observacion.sugerencia %}
+                                        <p class="text-muted small mb-0">
+                                            <i class="bi bi-lightbulb me-1"></i><strong>Sugerencia:</strong>
+                                            {{ observacion.sugerencia|linebreaksbr }}
+                                        </p>
+                                    {% endif %}
+                                </div>
+                                <div class="text-end text-muted small text-nowrap">
+                                    {{ observacion.registrado_por.get_full_name|default:observacion.registrado_por.username }}
+                                </div>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-4">
+                            Aún no hay observaciones personales registradas.
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Información enviada por el apoderado titular: se integra al historial. -->
+        <div class="col-12">
+            <div class="card shadow-sm border-primary-subtle">
+                <div class="card-header bg-primary-subtle border-0 pt-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-megaphone me-2 text-primary"></i>Información importante del apoderado
+                    </h5>
+                </div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for informacion in informaciones_importantes %}
+                        <li class="list-group-item py-3">
+                            <div class="d-flex flex-wrap justify-content-between gap-3">
+                                <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <span class="badge bg-primary">Apoderado</span>
+                                        <strong>{{ informacion.asunto }}</strong>
+                                        <span class="text-muted small">
+                                            {{ informacion.fecha|date:"d/m/Y" }} · {{ informacion.hora|time:"H:i" }}
+                                        </span>
+                                    </div>
+                                    <p class="mb-1">{{ informacion.descripcion|linebreaksbr }}</p>
+                                </div>
+                                <div class="text-end text-muted small text-nowrap">
+                                    {{ informacion.registrado_por.nombres }}
+                                    {{ informacion.registrado_por.apellidos }}
+                                </div>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-4">
+                            El apoderado titular aún no ha enviado información importante.
+                        </li>
                         {% endfor %}
                     </ul>
                 </div>

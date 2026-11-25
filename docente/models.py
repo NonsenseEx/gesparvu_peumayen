@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 from datetime import date
+from administrador.models import Usuario
 from administrador.validators import validar_imagen_perfil
 
 class Parvulo(models.Model):
@@ -21,6 +22,13 @@ class Parvulo(models.Model):
     apellido = models.CharField(max_length=80)
     fecha_nacimiento = models.DateField()
     sala_nivel = models.CharField(max_length=20, choices=Niveles.choices)
+    sala = models.CharField(
+        max_length=2,
+        choices=Usuario.Salas.choices,
+        blank=True,
+        verbose_name="Sala",
+        help_text="Sala 1 a 10 según el orden definido por nivel.",
+    )
     estado_actual = models.CharField(max_length=20, choices=Estados.choices, default=Estados.AUSENTE)
     foto = models.ImageField(
         upload_to='parvulos/%Y/%m/',
@@ -96,3 +104,113 @@ class Asistencia(models.Model):
 
     def __str__(self):
         return f"{self.parvulo.nombre} - {self.fecha} ({self.estado})"
+
+
+def _hora_actual():
+    """Devuelve la hora local actual para usar como valor por defecto."""
+    return timezone.localtime().time()
+
+
+# -----------------------------------------------------------------------------
+# Novedades: observaciones pedagógicas, de alimentación, sueño, conducta o salud.
+class Novedad(models.Model):
+    """Registro diario de una observación o incidencia asociada a un párvulo."""
+
+    class Categorias(models.TextChoices):
+        ALIMENTACION = 'alimentacion', 'Alimentación'
+        SUENO = 'sueno', 'Sueño / Descanso'
+        CONDUCTA = 'conducta', 'Conducta / Pedagogía'
+        SALUD = 'salud', 'Salud / Incidencia'
+        OTRO = 'otro', 'Otro'
+
+    parvulo = models.ForeignKey(
+        Parvulo, on_delete=models.CASCADE, related_name='novedades'
+    )
+    categoria = models.CharField(max_length=20, choices=Categorias.choices)
+    observaciones = models.TextField()
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='novedades_registradas',
+    )
+    fecha_hora = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Novedad del párvulo"
+        verbose_name_plural = "Novedades de los párvulos"
+        ordering = ['-fecha_hora']
+
+    def __str__(self):
+        return (
+            f"{self.get_categoria_display()} - {self.parvulo.nombre} "
+            f"({self.fecha_hora.strftime('%d/%m/%Y %H:%M')})"
+        )
+
+
+# -----------------------------------------------------------------------------
+# Observaciones personales: historial individual con hora, gravedad y sugerencia.
+class ObservacionPersonal(models.Model):
+    """Registro subjetivo del docente sobre un párvulo, con seguimiento histórico."""
+
+    class Gravedades(models.TextChoices):
+        BAJA = 'BAJA', 'Baja'
+        MEDIA = 'MEDIA', 'Media'
+        ALTA = 'ALTA', 'Alta'
+        CRITICA = 'CRITICA', 'Crítica'
+
+    parvulo = models.ForeignKey(
+        Parvulo, on_delete=models.CASCADE, related_name='observaciones_personales'
+    )
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='observaciones_registradas',
+    )
+    fecha = models.DateField(default=timezone.localdate)
+    hora = models.TimeField(default=_hora_actual)
+    gravedad = models.CharField(max_length=10, choices=Gravedades.choices)
+    descripcion = models.TextField(verbose_name="Descripción")
+    sugerencia = models.TextField(blank=True, verbose_name="Sugerencia")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Observación personal del párvulo"
+        verbose_name_plural = "Historial de observaciones personales"
+        ordering = ['-fecha', '-hora', '-creado']
+
+    def __str__(self):
+        return (
+            f"{self.parvulo.nombre} · {self.get_gravedad_display()} "
+            f"({self.fecha.strftime('%d/%m/%Y')} {self.hora.strftime('%H:%M')})"
+        )
+
+
+# -----------------------------------------------------------------------------
+# Información importante: antecedentes enviados por el apoderado titular.
+class InformacionImportante(models.Model):
+    """Dato relevante del titular que el docente consulta en la ficha del párvulo."""
+
+    parvulo = models.ForeignKey(
+        Parvulo, on_delete=models.CASCADE, related_name='informaciones_importantes'
+    )
+    registrado_por = models.ForeignKey(
+        'apoderado.Apoderado',
+        on_delete=models.PROTECT,
+        related_name='informaciones_enviadas',
+    )
+    fecha = models.DateField(default=timezone.localdate)
+    hora = models.TimeField(default=_hora_actual)
+    asunto = models.CharField(max_length=120, verbose_name="Asunto")
+    descripcion = models.TextField(verbose_name="Descripción")
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Información importante del apoderado"
+        verbose_name_plural = "Informaciones importantes de los apoderados"
+        ordering = ['-fecha', '-hora', '-creado']
+
+    def __str__(self):
+        return (
+            f"{self.parvulo.nombre} · {self.asunto} "
+            f"({self.fecha.strftime('%d/%m/%Y')} {self.hora.strftime('%H:%M')})"
+        )

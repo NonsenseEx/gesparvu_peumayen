@@ -25,10 +25,9 @@
                 <div class="mb-3">
                     <label for="tipoCategoria" class="form-label font-weight-bold">Categoría</label>
                     <select class="form-select" id="tipoCategoria" name="categoria" required>
-                        <option value="alimentacion">Alimentación</option>
-                        <option value="sueno">Sueño / Descanso</option>
-                        <option value="conducta">Conducta / Pedagogía</option>
-                        <option value="salud">Salud / Incidencia</option>
+                        {% for valor, etiqueta in categorias %}
+                        <option value="{{ valor }}">{{ etiqueta }}</option>
+                        {% endfor %}
                     </select>
                 </div>
                 <div class="mb-3">
