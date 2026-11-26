@@ -10,6 +10,9 @@ __pycache__/
 
 # Base de datos local
 *.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Archivos de configuración y secretos
 .env

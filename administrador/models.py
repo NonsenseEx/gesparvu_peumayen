@@ -2,6 +2,56 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 
 
+# -----------------------------------------------------------------------------
+# Multianualidad: 2026 y 2027, dos semestres por año escolar.
+class PeriodoEscolar(models.Model):
+    """Período escolar (año + semestre) usado para separar los datos históricos."""
+
+    class Semestres(models.IntegerChoices):
+        PRIMERO = 1, '1° semestre'
+        SEGUNDO = 2, '2° semestre'
+
+    anio = models.PositiveSmallIntegerField(verbose_name="Año")
+    semestre = models.PositiveSmallIntegerField(
+        choices=Semestres.choices, verbose_name="Semestre"
+    )
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    activo = models.BooleanField(default=False, verbose_name="Período activo")
+
+    class Meta:
+        verbose_name = "Período escolar"
+        verbose_name_plural = "Períodos escolares"
+        ordering = ['-anio', '-semestre']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['anio', 'semestre'], name='unique_anio_semestre'
+            )
+        ]
+
+    @property
+    def etiqueta(self):
+        """Etiqueta legible del período, por ejemplo '2026 · 2° semestre'."""
+        return f'{self.anio} · {self.get_semestre_display()}'
+
+    def __str__(self):
+        return self.etiqueta
+
+
+def periodo_activo():
+    """Devuelve el período marcado como activo o, si no hay, el más reciente."""
+    periodo = PeriodoEscolar.objects.filter(activo=True).order_by('-anio', '-semestre').first()
+    if periodo is None:
+        periodo = PeriodoEscolar.objects.order_by('-anio', '-semestre').first()
+    return periodo
+
+
+def get_default_periodo_id():
+    """Valor por defecto para las claves foráneas a PeriodoEscolar."""
+    periodo = periodo_activo()
+    return periodo.pk if periodo else None
+
+
 # Nivel por defecto de cada sala (orden: 1-2 Sala Cuna, 3-6 Nivel Medio, 7-10 Transición).
 NIVELES_POR_SALA = {
     '1': 'SALA_CUNA',
@@ -67,6 +117,57 @@ class Usuario(AbstractUser):
 
     def __str__(self):
         return f"{self.get_full_name()} ({self.get_rol_display()}) - {self.rut}"
+
+
+# -----------------------------------------------------------------------------
+# Auditoría: registro inmutable de acciones sensibles (retiros, altas, ediciones).
+class EventoAuditoria(models.Model):
+    """Bitácora de acciones sensibles; solo se escribe desde el servidor."""
+
+    class Acciones(models.TextChoices):
+        LOGIN = 'LOGIN', 'Inicio de sesión'
+        RETIRAR_QR = 'RETIRAR_QR', 'Retiro con QR'
+        RETIRAR_MANUAL = 'RETIRAR_MANUAL', 'Retiro manual'
+        EDITAR_FICHA = 'EDITAR_FICHA', 'Edición de ficha'
+        ALTA_AUTORIZADO = 'ALTA_AUTORIZADO', 'Alta de autorizado'
+        BAJA_AUTORIZADO = 'BAJA_AUTORIZADO', 'Baja de autorizado'
+        QR_RECHAZADO = 'QR_RECHAZADO', 'QR rechazado'
+
+    usuario = models.ForeignKey(
+        Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'
+    )
+    accion = models.CharField(max_length=20, choices=Acciones.choices)
+    parvulo = models.ForeignKey(
+        'docente.Parvulo',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='eventos_auditoria',
+    )
+    detalle = models.TextField(blank=True, verbose_name="Detalle")
+    ip = models.GenericIPAddressField(null=True, blank=True, verbose_name="Dirección IP")
+    fecha_hora = models.DateTimeField(auto_now_add=True)
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='eventos_auditoria',
+    )
+
+    class Meta:
+        verbose_name = "Evento de auditoría"
+        verbose_name_plural = "Eventos de auditoría"
+        ordering = ['-fecha_hora']
+        indexes = [models.Index(fields=['-fecha_hora', 'accion'])]
+
+    def __str__(self):
+        return (
+            f'{self.get_accion_display()} · '
+            f'{self.usuario.get_full_name() or self.usuario.username} · '
+            f'{self.fecha_hora.strftime("%d/%m/%Y %H:%M")}'
+        )
 
 
 class EmergenciaPISE(models.Model):

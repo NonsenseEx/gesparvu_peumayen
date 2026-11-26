@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from administrador.models import get_default_periodo_id
 from administrador.validators import validar_imagen_perfil
 
 class Apoderado(models.Model):
@@ -47,6 +48,15 @@ class AvisoRetiro(models.Model):
     )
     leido = models.BooleanField(default=False)
     creado = models.DateTimeField(auto_now_add=True)
+    # Período escolar al que pertenece el aviso (multianualidad).
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='avisos_retiro',
+    )
 
     class Meta:
         verbose_name = "Aviso de retiro"

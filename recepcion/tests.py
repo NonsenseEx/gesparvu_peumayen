@@ -3,22 +3,31 @@ import hashlib
 import shutil
 import tempfile
 from datetime import date, timedelta
+from io import BytesIO
+from pathlib import Path
 
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
-from administrador.models import Usuario
+from administrador.models import EventoAuditoria, Usuario
 from apoderado.models import Apoderado, AvisoRetiro
 from docente.models import Asistencia, Parvulo
 
 from .models import Retiro
 
-# PNG 1x1 usado como firma canvas en las pruebas del retiro.
-FIRMA_PNG = (
-    'data:image/png;base64,'
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='
-)
+# -----------------------------------------------------------------------------
+# Firma canvas válida (PNG 1x1) generada con Pillow para las pruebas de retiro.
+def _firma_png_base64():
+    """Genera una firma PNG mínima pero válida en formato data URL."""
+    buffer = BytesIO()
+    Image.new('RGB', (1, 1), 'white').save(buffer, format='PNG')
+    return 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode()
+
+
+FIRMA_PNG = _firma_png_base64()
 
 
 class AsistenciaYRetiroTest(TestCase):
@@ -185,3 +194,105 @@ class AsistenciaYRetiroTest(TestCase):
         self.assertEqual(aviso.destinatario, self.apoderado)
         self.assertFalse(aviso.leido)
         self.assertEqual(aviso.retiro.retirado_por, autorizado)
+
+    def test_qr_vencido_no_valida_ni_confirma(self):
+        """Un QR vencido se rechaza tanto al escanearlo como al confirmar."""
+        self.apoderado.token_qr_expira = timezone.now() - timedelta(minutes=1)
+        self.apoderado.save(update_fields=['token_qr_expira'])
+
+        validacion = self.client.post(
+            reverse('recepcion:validar_qr'), {'token': 'token-qr-123'}
+        )
+        confirmacion = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': 'token-qr-123',
+            'parvulo': self.parvulo.pk,
+            'firma': FIRMA_PNG,
+        })
+
+        self.assertEqual(validacion.status_code, 410)
+        self.assertEqual(confirmacion.status_code, 410)
+        self.assertEqual(Retiro.objects.count(), 0)
+
+    def test_formato_de_firma_no_permitido_se_rechaza(self):
+        """Solo se aceptan PNG/JPEG; un GIF nunca crea un retiro."""
+        respuesta = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': 'token-qr-123',
+            'parvulo': self.parvulo.pk,
+            'firma': 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+        })
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('no permitido', respuesta.json()['error'])
+        self.assertEqual(Retiro.objects.count(), 0)
+
+    def test_firma_de_imagen_corrupta_se_rechaza(self):
+        """Un payload que no es una imagen real se rechaza sin crear el retiro."""
+        respuesta = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': 'token-qr-123',
+            'parvulo': self.parvulo.pk,
+            'firma': 'data:image/png;base64,' + base64.b64encode(b'no-es-png').decode(),
+        })
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('imagen válida', respuesta.json()['error'])
+        self.assertEqual(Retiro.objects.count(), 0)
+
+    def test_firma_demasiado_grande_se_rechaza(self):
+        """El tamaño máximo configurable de la firma se respeta."""
+        with self.settings(FIRMA_MAX_BYTES=10):
+            respuesta = self.client.post(reverse('recepcion:confirmar_retiro'), {
+                'token': 'token-qr-123',
+                'parvulo': self.parvulo.pk,
+                'firma': FIRMA_PNG,
+            })
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn('grande', respuesta.json()['error'])
+        self.assertEqual(Retiro.objects.count(), 0)
+
+    def test_verificar_integridad_firma_detecta_modificacion(self):
+        """El hash permite detectar que el archivo de firma fue alterado."""
+        self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': 'token-qr-123',
+            'parvulo': self.parvulo.pk,
+            'firma': FIRMA_PNG,
+        })
+        retiro = Retiro.objects.get()
+        self.assertTrue(retiro.verificar_integridad_firma())
+
+        ruta = Path(settings.MEDIA_ROOT) / retiro.firma_digital.name
+        ruta.write_bytes(b'firma alterada')
+        self.assertFalse(Retiro.objects.get(pk=retiro.pk).verificar_integridad_firma())
+
+    def test_retiro_genera_evento_de_auditoria_y_periodo(self):
+        """Cada retiro queda trazado con usuario, IP, párvulo y período activo."""
+        respuesta = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': 'token-qr-123',
+            'parvulo': self.parvulo.pk,
+            'firma': FIRMA_PNG,
+        }, REMOTE_ADDR='10.0.0.5')
+
+        self.assertEqual(respuesta.status_code, 200)
+        evento = EventoAuditoria.objects.get()
+        self.assertEqual(evento.usuario, self.recepcionista)
+        self.assertEqual(evento.parvulo, self.parvulo)
+        self.assertEqual(evento.accion, EventoAuditoria.Acciones.RETIRAR_QR)
+        self.assertEqual(evento.ip, '10.0.0.5')
+
+        retiro = Retiro.objects.get()
+        self.assertIsNotNone(retiro.periodo)
+        self.assertTrue(retiro.periodo.activo)
+        self.assertEqual(AvisoRetiro.objects.get().periodo, retiro.periodo)
+
+    def test_rol_apoderado_no_puede_confirmar_retiro(self):
+        """Un apoderado no tiene permisos para validar ni confirmar retiros."""
+        self.client.force_login(self.apoderado_usuario)
+        respuesta = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': 'token-qr-123',
+            'parvulo': self.parvulo.pk,
+            'firma': FIRMA_PNG,
+        })
+
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(Retiro.objects.count(), 0)
+

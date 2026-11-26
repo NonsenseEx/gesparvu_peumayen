@@ -1,5 +1,11 @@
+import hashlib
+import hmac
+
 from django.db import models
 from django.conf import settings
+
+from administrador.models import get_default_periodo_id
+
 
 class Retiro(models.Model):
     class Metodos(models.TextChoices):
@@ -13,6 +19,15 @@ class Retiro(models.Model):
     metodo_validacion = models.CharField(max_length=15, choices=Metodos.choices, default=Metodos.QR)
     firma_digital = models.ImageField(upload_to='firmas/%Y/%m/', help_text="Captura en imagen de la firma")
     hash_firma = models.CharField(max_length=64, blank=True, null=True, help_text="SHA-256 de la firma")
+    # Período escolar al que pertenece el retiro (multianualidad).
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='retiros',
+    )
 
     class Meta:
         verbose_name = "Registro de Retiro"
@@ -20,3 +35,14 @@ class Retiro(models.Model):
 
     def __str__(self):
         return f"Retiro: {self.parvulo.nombre} por {self.retirado_por.nombres} ({self.fecha_hora.strftime('%d/%m/%Y %H:%M')})"
+
+    def verificar_integridad_firma(self):
+        """Recalcula el SHA-256 de la firma y lo compara en tiempo constante."""
+        if not self.firma_digital or not self.hash_firma:
+            return False
+        try:
+            contenido = self.firma_digital.read()
+        except (OSError, ValueError):
+            return False
+        hash_calculado = hashlib.sha256(contenido).hexdigest()
+        return hmac.compare_digest(hash_calculado, self.hash_firma)

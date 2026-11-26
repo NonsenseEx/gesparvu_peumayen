@@ -2,7 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 from datetime import date
-from administrador.models import Usuario
+from administrador.models import Usuario, get_default_periodo_id
 from administrador.validators import validar_imagen_perfil
 
 class Parvulo(models.Model):
@@ -96,6 +96,15 @@ class Asistencia(models.Model):
         null=True, 
         blank=True
     )
+    # Período escolar al que pertenece el registro (multianualidad).
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='asistencias',
+    )
 
     class Meta:
         unique_together = ('parvulo', 'fecha')
@@ -134,6 +143,15 @@ class Novedad(models.Model):
         related_name='novedades_registradas',
     )
     fecha_hora = models.DateTimeField(auto_now_add=True)
+    # Período escolar al que pertenece el registro (multianualidad).
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='novedades',
+    )
 
     class Meta:
         verbose_name = "Novedad del párvulo"
@@ -172,6 +190,15 @@ class ObservacionPersonal(models.Model):
     descripcion = models.TextField(verbose_name="Descripción")
     sugerencia = models.TextField(blank=True, verbose_name="Sugerencia")
     creado = models.DateTimeField(auto_now_add=True)
+    # Período escolar al que pertenece el registro (multianualidad).
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='observaciones_personales',
+    )
 
     class Meta:
         verbose_name = "Observación personal del párvulo"
@@ -203,6 +230,15 @@ class InformacionImportante(models.Model):
     asunto = models.CharField(max_length=120, verbose_name="Asunto")
     descripcion = models.TextField(verbose_name="Descripción")
     creado = models.DateTimeField(auto_now_add=True)
+    # Período escolar al que pertenece el registro (multianualidad).
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='informaciones_importantes',
+    )
 
     class Meta:
         verbose_name = "Información importante del apoderado"

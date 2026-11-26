@@ -4,7 +4,9 @@ import binascii
 import hashlib
 import json
 from datetime import time
+from io import BytesIO
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
@@ -13,9 +15,10 @@ from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from PIL import Image, UnidentifiedImageError
 
 from administrador.mixins import rol_requerido
-from administrador.models import Usuario
+from administrador.models import EventoAuditoria, Usuario
 from administrador.validators import formatear_rut
 from apoderado.models import Apoderado, AvisoRetiro
 from docente.models import Asistencia, Parvulo
@@ -58,14 +61,50 @@ def _movimientos_de_hoy():
 
 
 def _firma_desde_data_url(data_url):
-    """Decodifica una firma PNG en base64 (canvas) y devuelve sus bytes."""
+    """Decodifica y valida la firma del canvas; devuelve (bytes, error)."""
     if not data_url or ',' not in data_url or not data_url.startswith('data:image/'):
-        return None
+        return None, 'Formato de firma no válido.'
+    cabecera, _, payload = data_url.partition(',')
+    mime = cabecera[5:].split(';', 1)[0].lower()
+    if mime not in settings.FIRMA_MIME_PERMITIDOS:
+        return None, 'Formato de imagen no permitido. Usa PNG o JPEG.'
     try:
-        contenido = base64.b64decode(data_url.split(',', 1)[1], validate=True)
+        contenido = base64.b64decode(payload, validate=True)
     except (ValueError, binascii.Error):
-        return None
-    return contenido or None
+        return None, 'La firma no es una imagen válida.'
+    if not contenido:
+        return None, 'La firma está vacía.'
+    if len(contenido) > settings.FIRMA_MAX_BYTES:
+        return None, 'La firma es demasiado grande.'
+    ancho_max, alto_max = settings.FIRMA_DIMENSION_MAX
+    try:
+        with Image.open(BytesIO(contenido)) as imagen:
+            imagen.verify()
+        with Image.open(BytesIO(contenido)) as imagen:
+            if imagen.width > ancho_max or imagen.height > alto_max:
+                return None, 'Las dimensiones de la firma son demasiado grandes.'
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError):
+        return None, 'La firma no es una imagen válida.'
+    return contenido, None
+
+
+def _ip_de_la_peticion(request):
+    """Obtiene la IP del cliente para la bitácora de auditoría."""
+    cabecera = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if cabecera:
+        return cabecera.split(',', 1)[0].strip()
+    return request.META.get('REMOTE_ADDR') or None
+
+
+def _registrar_evento(request, accion, parvulo=None, detalle=''):
+    """Escribe un evento de auditoría asociado a la petición actual."""
+    return EventoAuditoria.objects.create(
+        usuario=request.user,
+        accion=accion,
+        parvulo=parvulo,
+        detalle=detalle,
+        ip=_ip_de_la_peticion(request),
+    )
 
 
 @login_required
@@ -137,6 +176,7 @@ def validar_qr_view(request):
 
     token = (token or '').strip()
     if not token:
+        _registrar_evento(request, EventoAuditoria.Acciones.QR_RECHAZADO, detalle='Token vacío')
         return JsonResponse(
             {'valido': False, 'error': 'No se recibió ningún código QR.'},
             status=400,
@@ -144,18 +184,30 @@ def validar_qr_view(request):
 
     apoderado = Apoderado.objects.filter(token_qr_actual=token).first()
     if apoderado is None:
+        _registrar_evento(
+            request, EventoAuditoria.Acciones.QR_RECHAZADO,
+            detalle='Token no corresponde a un apoderado',
+        )
         return JsonResponse(
             {'valido': False, 'error': 'El código QR no corresponde a un apoderado registrado.'},
             status=404,
         )
 
     if not apoderado.token_qr_expira or apoderado.token_qr_expira < timezone.now():
+        _registrar_evento(
+            request, EventoAuditoria.Acciones.QR_RECHAZADO,
+            detalle=f'QR vencido del apoderado {apoderado.rut}',
+        )
         return JsonResponse(
             {'valido': False, 'error': 'El código QR está vencido. Solicita uno nuevo al apoderado.'},
             status=410,
         )
 
     if not apoderado.foto:
+        _registrar_evento(
+            request, EventoAuditoria.Acciones.QR_RECHAZADO,
+            detalle=f'Apoderado {apoderado.rut} sin foto de perfil',
+        )
         return JsonResponse(
             {
                 'valido': False,
@@ -206,18 +258,20 @@ def validar_qr_view(request):
 @require_POST
 @transaction.atomic
 def confirmar_retiro_view(request):
-    """Registra un retiro con firma digital e invalida el QR utilizado."""
+    """Registra un retiro con firma digital y consume el QR de forma atómica."""
     token = (request.POST.get('token') or '').strip()
     parvulo_id = request.POST.get('parvulo') or ''
-    apoderado = Apoderado.objects.select_for_update().filter(
-        token_qr_actual=token
-    ).first()
+    apoderado = Apoderado.objects.filter(token_qr_actual=token).first()
 
     if (
         apoderado is None
         or not apoderado.token_qr_expira
         or apoderado.token_qr_expira < timezone.now()
     ):
+        _registrar_evento(
+            request, EventoAuditoria.Acciones.QR_RECHAZADO,
+            detalle='Intento de retiro con QR inexistente o vencido',
+        )
         return JsonResponse(
             {'valido': False, 'error': 'El QR ya no es vigente. Solicita uno nuevo.'},
             status=410,
@@ -236,19 +290,39 @@ def confirmar_retiro_view(request):
         p.id for p in apoderado.parvulos_autorizados.all()
     }
     if parvulo_id not in autorizados:
+        _registrar_evento(
+            request, EventoAuditoria.Acciones.QR_RECHAZADO,
+            detalle=f'Párvulo {parvulo_id} no autorizado para {apoderado.rut}',
+        )
         return JsonResponse(
             {'valido': False, 'error': 'El párvulo no está autorizado con este QR.'},
             status=403,
         )
 
-    contenido_firma = _firma_desde_data_url(request.POST.get('firma'))
-    if contenido_firma is None:
+    contenido_firma, error_firma = _firma_desde_data_url(request.POST.get('firma'))
+    if error_firma:
         return JsonResponse(
-            {'valido': False, 'error': 'La firma digital es obligatoria.'},
+            {'valido': False, 'error': error_firma},
             status=400,
         )
 
     parvulo = Parvulo.objects.select_related('apoderado_titular').get(pk=parvulo_id)
+
+    # Consumo condicional: en SQLite select_for_update() no bloquea, por lo que
+    # este UPDATE atómico es la garantía real de que el QR se use una sola vez.
+    consumidos = Apoderado.objects.filter(
+        pk=apoderado.pk, token_qr_actual=token
+    ).update(token_qr_actual=None, token_qr_expira=None)
+    if consumidos != 1:
+        _registrar_evento(
+            request, EventoAuditoria.Acciones.QR_RECHAZADO,
+            parvulo=parvulo, detalle='QR ya consumido (doble uso evitado)',
+        )
+        return JsonResponse(
+            {'valido': False, 'error': 'El QR ya fue utilizado. Solicita uno nuevo.'},
+            status=410,
+        )
+
     retiro = Retiro.objects.create(
         parvulo=parvulo,
         retirado_por=apoderado,
@@ -257,6 +331,12 @@ def confirmar_retiro_view(request):
         firma_digital=ContentFile(contenido_firma, name='firma.png'),
         hash_firma=hashlib.sha256(contenido_firma).hexdigest(),
     )
+    _registrar_evento(
+        request,
+        EventoAuditoria.Acciones.RETIRAR_QR,
+        parvulo=parvulo,
+        detalle=f'Retiro {retiro.pk} · apoderado {apoderado.rut} · hash {retiro.hash_firma}',
+    )
 
     # Aviso interno para el titular: queda sin leer si retira un autorizado.
     AvisoRetiro.objects.get_or_create(
@@ -264,16 +344,12 @@ def confirmar_retiro_view(request):
         defaults={
             'destinatario': parvulo.apoderado_titular,
             'leido': parvulo.apoderado_titular_id == apoderado.pk,
+            'periodo': retiro.periodo,
         },
     )
 
     parvulo.estado_actual = Parvulo.Estados.RETIRADO
     parvulo.save(update_fields=['estado_actual'])
-
-    # El QR es de un solo uso: se elimina apenas se concreta el retiro.
-    apoderado.token_qr_actual = None
-    apoderado.token_qr_expira = None
-    apoderado.save(update_fields=['token_qr_actual', 'token_qr_expira'])
 
     return JsonResponse({
         'valido': True,

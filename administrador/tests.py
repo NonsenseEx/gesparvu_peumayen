@@ -4,6 +4,7 @@ from datetime import date
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
 from PIL import Image
 from django.test import TestCase
 from django.urls import reverse
@@ -12,7 +13,7 @@ from django.utils import timezone
 from apoderado.models import Apoderado
 from docente.models import Asistencia, Parvulo
 
-from .models import Usuario
+from .models import PeriodoEscolar, Usuario
 from .validators import calcular_dv, formatear_rut
 
 
@@ -220,3 +221,51 @@ class CrearAutorizadoAdminTest(TestCase):
         self.assertEqual(respuesta.url, reverse('administrador:apoderados'))
         perfil = Apoderado.objects.get(rut=rut)
         self.assertFalse(perfil.es_titular)
+
+
+class PeriodoEscolarTest(TestCase):
+    """Multianualidad: cuatro períodos semestrales y backfill al activo."""
+
+    def test_existen_cuatro_periodos_y_2026_2_esta_activo(self):
+        """La siembra crea 2026/2027 con dos semestres cada uno."""
+        periodos = PeriodoEscolar.objects.order_by('anio', 'semestre')
+        self.assertEqual(
+            [(p.anio, p.semestre) for p in periodos],
+            [(2026, 1), (2026, 2), (2027, 1), (2027, 2)],
+        )
+        activos = periodos.filter(activo=True)
+        self.assertEqual([(p.anio, p.semestre) for p in activos], [(2026, 2)])
+        self.assertEqual(activos.get().etiqueta, '2026 · 2° semestre')
+
+    def test_no_se_puede_repetir_anio_y_semestre(self):
+        """La restricción de unicidad impide duplicar un período."""
+        with self.assertRaises(IntegrityError):
+            PeriodoEscolar.objects.create(
+                anio=2026,
+                semestre=2,
+                fecha_inicio=date(2026, 7, 1),
+                fecha_fin=date(2026, 12, 31),
+            )
+
+    def test_nuevos_registros_heredan_el_periodo_activo(self):
+        """Los registros creados sin período explícito quedan en 2026-2."""
+        titular = Apoderado.objects.create(
+            rut='44445555-5',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        parvulo = Parvulo.objects.create(
+            rut='55556666-6',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=titular,
+        )
+        asistencia = Asistencia.objects.create(parvulo=parvulo)
+
+        self.assertIsNotNone(asistencia.periodo)
+        self.assertTrue(asistencia.periodo.activo)
+        self.assertEqual(asistencia.periodo.anio, 2026)
+        self.assertEqual(asistencia.periodo.semestre, 2)
