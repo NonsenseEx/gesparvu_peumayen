@@ -13,12 +13,14 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from PIL import Image, UnidentifiedImageError
 
 from administrador.mixins import rol_requerido
-from administrador.models import EventoAuditoria, Usuario
+from administrador.models import EventoAuditoria, Usuario, periodo_activo as obtener_periodo_activo
+from administrador.periodos import resolver_periodo, url_con_periodo
 from administrador.validators import formatear_rut
 from apoderado.models import Apoderado, AvisoRetiro
 from docente.models import Asistencia, Parvulo
@@ -28,13 +30,19 @@ from .models import Retiro
 
 # -----------------------------------------------------------------------------
 # Utilidades: movimientos del día y conversión de la firma dibujada en el navegador.
-def _movimientos_de_hoy():
-    """Consolida ingresos y retiros de hoy para el resumen de recepción."""
+def _movimientos_de_hoy(periodo=None):
+    """Consolida ingresos y retiros de hoy, separados por período escolar."""
     movimientos = []
 
-    ingresos = Asistencia.objects.filter(
-        fecha=timezone.localdate()
-    ).select_related('parvulo').order_by('-hora_ingreso')[:10]
+    consulta_ingresos = Asistencia.objects.filter(fecha=timezone.localdate())
+    consulta_retiros = Retiro.objects.filter(fecha_hora__date=timezone.localdate())
+    if periodo is not None:
+        consulta_ingresos = consulta_ingresos.filter(periodo=periodo)
+        consulta_retiros = consulta_retiros.filter(periodo=periodo)
+
+    ingresos = consulta_ingresos.select_related('parvulo').order_by(
+        '-hora_ingreso'
+    )[:10]
     for asistencia in ingresos:
         movimientos.append({
             'tipo': 'ENTRADA',
@@ -43,9 +51,9 @@ def _movimientos_de_hoy():
             'adulto_responsable': None,
         })
 
-    retiros = Retiro.objects.filter(
-        fecha_hora__date=timezone.localdate()
-    ).select_related('parvulo', 'retirado_por').order_by('-fecha_hora')[:10]
+    retiros = consulta_retiros.select_related('parvulo', 'retirado_por').order_by(
+        '-fecha_hora'
+    )[:10]
     for retiro in retiros:
         movimientos.append({
             'tipo': 'SALIDA',
@@ -109,9 +117,11 @@ def _registrar_evento(request, accion, parvulo=None, detalle=''):
 
 @login_required
 def dashboard_view(request):
-    """Panel general de portería y recepción."""
+    """Panel general de portería y recepción filtrado por período."""
+    periodo = resolver_periodo(request)
     context = {
-        'ultimos_movimientos': _movimientos_de_hoy(),
+        'ultimos_movimientos': _movimientos_de_hoy(periodo),
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'recepcion/dashboard.html', context)
 
@@ -119,12 +129,15 @@ def dashboard_view(request):
 @login_required
 def registro_asistencia_view(request):
     """Marcaje de ingreso por RUT y listado de la jornada actual."""
+    periodo = resolver_periodo(request)
     if request.method == 'POST':
         rut = formatear_rut(request.POST.get('rut'))
         parvulo = Parvulo.objects.filter(rut=rut).first()
         if parvulo is None:
             messages.error(request, 'Párvulo o RUT no encontrado.')
-            return redirect('recepcion:registro_asistencia')
+            return redirect(url_con_periodo(
+                reverse('recepcion:registro_asistencia'), periodo
+            ))
 
         docente = Usuario.objects.filter(
             rol=Usuario.Roles.DOCENTE,
@@ -138,6 +151,8 @@ def registro_asistencia_view(request):
                 'hora_ingreso': timezone.localtime().time(),
                 'estado': Asistencia.EstadosAsistencia.PRESENTE,
                 'docente_responsable': docente,
+                # Las altas siempre van al período activo, no al consultado.
+                'periodo': obtener_periodo_activo(),
             },
         )
         if parvulo.estado_actual != Parvulo.Estados.RETIRADO:
@@ -148,14 +163,20 @@ def registro_asistencia_view(request):
             request,
             f'Asistencia registrada para {parvulo.nombre} {parvulo.apellido}.',
         )
-        return redirect('recepcion:registro_asistencia')
+        return redirect(url_con_periodo(
+            reverse('recepcion:registro_asistencia'), periodo
+        ))
 
-    asistencias_hoy = Asistencia.objects.filter(
-        fecha=timezone.localdate()
-    ).select_related('parvulo', 'docente_responsable').order_by('-hora_ingreso')
+    consulta_asistencias = Asistencia.objects.filter(fecha=timezone.localdate())
+    if periodo is not None:
+        consulta_asistencias = consulta_asistencias.filter(periodo=periodo)
+    asistencias_hoy = consulta_asistencias.select_related(
+        'parvulo', 'docente_responsable'
+    ).order_by('-hora_ingreso')
 
     context = {
         'asistencias_hoy': asistencias_hoy,
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'recepcion/registro_asistencia.html', context)
 
@@ -330,6 +351,9 @@ def confirmar_retiro_view(request):
         metodo_validacion=Retiro.Metodos.QR,
         firma_digital=ContentFile(contenido_firma, name='firma.png'),
         hash_firma=hashlib.sha256(contenido_firma).hexdigest(),
+        # El retiro siempre pertenece al período activo, aunque se esté
+        # consultando otro período en la interfaz.
+        periodo=obtener_periodo_activo(),
     )
     _registrar_evento(
         request,

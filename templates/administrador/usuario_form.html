@@ -1,31 +1,25 @@
-{% extends "base.html" %}
+{% extends "administrador/_base_admin.html" %}
 
 {% block title %}{% if modo == 'crear' %}Nuevo Usuario{% else %}Editar Usuario{% endif %} - GESPARVU{% endblock %}
 
-{% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <div>
-            <h2 class="mb-1">
-                <i class="bi bi-person-{% if modo == 'crear' %}plus{% else %}gear{% endif %} text-primary me-2"></i>
-                {% if modo == 'crear' %}Nuevo Usuario{% else %}Editar Usuario{% endif %}
-            </h2>
-            <p class="text-muted mb-0">
-                {% if modo == 'crear' %}
-                    Registra una cuenta de apoderado, docente o recepción.
-                {% else %}
-                    Actualiza los datos de {{ usuario.get_full_name|default:usuario.username }}.
-                {% endif %}
-            </p>
-        </div>
-        <a href="{% if origen == 'docentes' %}{% url 'administrador:docentes' %}{% elif origen == 'apoderados' %}{% url 'administrador:apoderados' %}{% else %}{% url 'administrador:usuarios' %}{% endif %}"
-           class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-2"></i>Volver al listado
-        </a>
-    </div>
+{% block admin_title %}{% if modo == 'crear' %}Nuevo Usuario{% else %}Editar Usuario{% endif %}{% endblock %}
+{% block admin_subtitle %}
+    {% if modo == 'crear' %}
+        Registra una cuenta de apoderado, docente o recepción.
+    {% else %}
+        Actualiza los datos de {{ usuario.get_full_name|default:usuario.username }}.
+    {% endif %}
+{% endblock %}
+{% block admin_actions %}
+    <a href="{% if origen == 'docentes' %}{% url 'administrador:docentes' %}{% elif origen == 'apoderados' %}{% url 'administrador:apoderados' %}{% else %}{% url 'administrador:usuarios' %}{% endif %}"
+       class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver al listado
+    </a>
+{% endblock %}
 
-    <div class="card shadow-sm">
-        <div class="card-body">
+{% block admin_content %}
+    <section class="admin-panel">
+        <div class="admin-panel-body">
             {% if form.non_field_errors %}
                 <div class="alert alert-danger py-2" role="alert">
                     {% for error in form.non_field_errors %}
@@ -160,8 +154,7 @@
                 </div>
             </form>
         </div>
-    </div>
-</div>
+    </section>
 {% endblock %}
 
 {% block extra_js %}

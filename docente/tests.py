@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from administrador.models import Usuario
+from administrador.models import PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado
 
 from .forms import ObservacionPersonalForm, PerfilDocenteForm
@@ -326,3 +326,121 @@ class PerfilDocenteTest(TestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn('password2', form.errors)
+
+
+class PeriodosDocenteTest(TestCase):
+    """El docente consulta un período pero siempre registra en el activo."""
+
+    def setUp(self):
+        self.docente = Usuario.objects.create_user(
+            username='docente-periodos',
+            rut='40404040-4',
+            rol=Usuario.Roles.DOCENTE,
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            password='ClaveSegura123!',
+        )
+        self.apoderado = Apoderado.objects.create(
+            rut='41414141-4',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='42424242-4',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.apoderado,
+        )
+        self.activo = periodo_activo()
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+        self.client.force_login(self.docente)
+
+    def test_la_ficha_separa_novedades_y_observaciones_por_periodo(self):
+        """El historial de la ficha solo muestra lo que corresponde al período."""
+        Novedad.objects.create(
+            parvulo=self.parvulo,
+            categoria=Novedad.Categorias.ALIMENTACION,
+            observaciones='Novedad del primer semestre.',
+            registrado_por=self.docente,
+            periodo=self.historico,
+        )
+        ObservacionPersonal.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.docente,
+            gravedad=ObservacionPersonal.Gravedades.MEDIA,
+            descripcion='Observación del segundo semestre.',
+            periodo=self.activo,
+        )
+        url = reverse('docente:ficha_parvulo', args=[self.parvulo.pk])
+
+        pasado = self.client.get(url, {'periodo': self.historico.pk})
+        presente = self.client.get(url, {'periodo': self.activo.pk})
+
+        self.assertEqual(len(pasado.context['novedades']), 1)
+        self.assertEqual(len(pasado.context['observaciones_personales']), 0)
+        self.assertEqual(len(presente.context['novedades']), 0)
+        self.assertEqual(len(presente.context['observaciones_personales']), 1)
+
+    def test_las_novedades_y_observaciones_nuevas_van_al_periodo_activo(self):
+        """Aunque se esté revisando 2026-1, las altas quedan en 2026-2."""
+        consulta = f'?periodo={self.historico.pk}'
+        url_novedad = reverse('docente:registrar_actividad') + consulta
+        url_observacion = (
+            reverse('docente:registrar_observacion', args=[self.parvulo.pk]) + consulta
+        )
+
+        respuesta_novedad = self.client.post(url_novedad, {
+            'parvulo': self.parvulo.pk,
+            'categoria': Novedad.Categorias.CONDUCTA,
+            'observaciones': 'Novedad nueva.',
+        })
+        respuesta_observacion = self.client.post(url_observacion, {
+            'fecha': '2026-11-26',
+            'hora': '10:30',
+            'gravedad': ObservacionPersonal.Gravedades.BAJA,
+            'descripcion': 'Observación nueva.',
+            'sugerencia': '',
+        })
+
+        self.assertEqual(respuesta_novedad.status_code, 302)
+        self.assertEqual(respuesta_observacion.status_code, 302)
+        self.assertEqual(Novedad.objects.get().periodo, self.activo)
+        self.assertEqual(ObservacionPersonal.objects.get().periodo, self.activo)
+        self.assertIn(f'periodo={self.historico.pk}', respuesta_novedad.url)
+        self.assertIn(f'periodo={self.historico.pk}', respuesta_observacion.url)
+
+    def test_la_asistencia_marcada_respeta_el_periodo_consultado(self):
+        """Los estados de "Mi sala" son los del período elegido, sin mezclar."""
+        url = reverse('docente:mi_sala')
+        filtros = {'nivel': Parvulo.Niveles.NIVEL_MEDIO, 'sala': Usuario.Salas.SALA_3}
+        Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=timezone.localdate(),
+            hora_ingreso='09:00',
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            periodo=self.historico,
+        )
+
+        pasado = self.client.get(url, {**filtros, 'periodo': self.historico.pk})
+        presente = self.client.get(url, {**filtros, 'periodo': self.activo.pk})
+
+        self.assertTrue(pasado.context['filas'][0]['presente'])
+        self.assertFalse(presente.context['filas'][0]['presente'])
+
+    def test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo(self):
+        """El POST de asistencia ignora el período histórico que se está viendo."""
+        url = reverse('docente:mi_sala')
+        consulta = (
+            f'?periodo={self.historico.pk}'
+            f'&nivel={Parvulo.Niveles.NIVEL_MEDIO}&sala={Usuario.Salas.SALA_3}'
+        )
+
+        respuesta = self.client.post(url + consulta, {'presentes': [self.parvulo.pk]})
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(Asistencia.objects.get().periodo, self.activo)
+        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)

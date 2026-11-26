@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 26/11/2026 · Estado: **48 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 26/11/2026 · Estado: **77 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 10 pruebas
+## `administrador/tests.py` — 25 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -21,10 +21,25 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `PeriodoEscolarTest.test_existen_cuatro_periodos_y_2026_2_esta_activo` | Valida la siembra de períodos 2026/2027 con dos semestres cada uno. | 4 períodos; solo 2026-2 activo; etiqueta `2026 · 2° semestre`. | Multianualidad · siembra |
 | administrador/tests.py | `PeriodoEscolarTest.test_no_se_puede_repetir_anio_y_semestre` | Intenta crear un período duplicado (2026, semestre 2). | Se produce `IntegrityError` por la restricción de unicidad. | Multianualidad · integridad |
 | administrador/tests.py | `PeriodoEscolarTest.test_nuevos_registros_heredan_el_periodo_activo` | Crea una asistencia sin indicar período explícito. | `periodo` no nulo, activo, año 2026 y semestre 2. | Multianualidad · valor por defecto |
+| administrador/tests.py | `SeleccionDePeriodoTest.test_el_selector_muestra_todos_los_periodos_de_la_base` | Crea 2028-1 y consulta el dashboard. | HTTP 200; los cinco períodos en orden cronológico; 2028-1 presente en el `<select>`. | E1 · selector dinámico |
+| administrador/tests.py | `SeleccionDePeriodoTest.test_el_periodo_elegido_por_get_se_guarda_en_la_sesion` | Elige 2026-1 por `?periodo=` y navega sin el parámetro. | Período actual = 2026-1 en ambas respuestas; clave en sesión; banner "Estás revisando". | E1 · GET + sesión + aviso histórico |
+| administrador/tests.py | `SeleccionDePeriodoTest.test_un_periodo_inexistente_cae_al_activo_y_limpia_la_sesion` | Envía un ID de período inexistente. | HTTP 200; período activo 2026-2; sesión sin clave inválida. | E1 · fallback seguro |
+| administrador/tests.py | `GestionDePeriodosTest.test_activar_periodo_deja_un_solo_activo` | Activa 2028-1 mediante `activar_periodo()`. | Un solo activo (2028-1); 2026-2 desactivado; `periodo_activo()` actualizado. | E1 · activación única |
+| administrador/tests.py | `GestionDePeriodosTest.test_la_accion_del_admin_activa_un_periodo` | Ejecuta la acción "Activar período" en el changelist del admin. | HTTP 200; 2028-1 activo; exactamente un período activo. | E1 · admin de Django |
+| administrador/tests.py | `GestionDePeriodosTest.test_la_validacion_rechaza_fechas_invertidas` | `full_clean()` con fin anterior al inicio. | `ValidationError` con error en `fecha_fin`. | E1 · validación de fechas |
+| administrador/tests.py | `GestionDePeriodosTest.test_la_validacion_rechaza_periodos_solapados` | `full_clean()` con fechas que traslapan 2027-2. | `ValidationError` con mensaje "traslapan". | E1 · validación de solapes |
+| administrador/tests.py | `DashboardPorPeriodoTest.test_el_resumen_de_salas_cambia_segun_el_periodo_elegido` | Compara el resumen de salas en 2026-1 y 2026-2. | Sala 3 con 1 presente en 2026-1 y 0 en 2026-2; KPI "Asistencia Hoy" = 100 en ambos. | E1 · filtro vs. KPI real |
+| administrador/tests.py | `PanelDePeriodosTest.test_el_panel_muestra_catalogo_estado_y_acceso_al_admin` | Abre la vista propia de períodos y revisa estado y accesos. | HTTP 200; 4 períodos; activo e histórico etiquetados; enlace de alta al admin de Django. | E1 · template de períodos |
+| administrador/tests.py | `PanelDePeriodosTest.test_el_panel_cuenta_los_registros_de_cada_periodo` | Crea una asistencia en el período vigente y consulta el panel. | El período vigente cuenta 1 asistencia y 0 retiros. | E1 · volumen por período |
+| administrador/tests.py | `ActivacionDesdePanelTest.test_el_post_activa_el_periodo_y_desactiva_el_anterior` | Envía POST para activar 2028-1 desde el panel. | 302 al catálogo; 2028-1 activo; 2026-2 inactivo; un solo activo. | E1 · activación desde la app |
+| administrador/tests.py | `ActivacionDesdePanelTest.test_un_get_no_puede_cambiar_el_periodo_activo` | Intenta activar un período con GET. | HTTP 405; el período sigue inactivo; el vigente no cambia. | E1 · activación solo por POST |
+| administrador/tests.py | `EstiloDelModuloAdministradorTest.test_el_dashboard_es_una_rejilla_analitica` | Verifica el nuevo diseño del dashboard. | HTML con `admin-page-head`, KPIs, barras de ocupación y tabla de salas. | E2 · dashboard executive/analytical |
+| administrador/tests.py | `EstiloDelModuloAdministradorTest.test_la_navegacion_admin_no_repite_accesos_ni_muestra_filtros_de_nivel` | Revisa el sidebar del administrador. | Menú agrupado, con Períodos y Auditoría; sin "Mi Panel", sin filtros de nivel y un solo enlace al catálogo. | E2 · navegación sin redundancias |
+| administrador/tests.py | `EstiloDelModuloAdministradorTest.test_las_vistas_del_modulo_comparten_la_misma_base_visual` | Recorre listados, chat y períodos buscando la cabecera común. | Las seis vistas responden 200 y contienen `admin-page-head`. | E2 · consistencia visual del módulo |
 
 ---
 
-## `apoderado/tests.py` — 11 pruebas
+## `apoderado/tests.py` — 18 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -39,10 +54,17 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `GestionesDelTitularTest.test_el_historial_separa_retiros_del_titular_y_del_autorizado` | Crea un retiro del titular y otro del autorizado y aplica los filtros. | 2 retiros en "Todos", 1 en "Titular" y 1 en "Autorizado" con el flag correcto. | Historial de retiros · filtro |
 | apoderado/tests.py | `AvisoDeRetiroTest.test_marcar_todos_como_leidos` | Envía el POST `marcar_leidos` en el historial. | Redirección 302; el aviso queda con `leido=True`. | Notificaciones in-app |
 | apoderado/tests.py | `AvisoDeRetiroTest.test_un_autorizado_solo_ve_sus_propios_retiros` | Un autorizado consulta el historial tras un retiro propio. | 1 solo retiro en el contexto, realizado por ese autorizado. | Historial · ámbito del autorizado |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_separa_los_retiros_por_periodo` | Crea retiros en 2026-1 y 2026-2 y filtra por cada período. | Cada consulta devuelve únicamente el retiro de su período. | E1 · historial por período |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_filtra_por_rango_de_fechas` | Filtra por `desde=2026-03-01&hasta=2026-03-31` y por una fecha inválida. | Solo el retiro de marzo; con fecha inválida se devuelven todos. | E1 · historial por fechas |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_dashboard_del_apoderado_respeta_el_periodo` | Compara los retiros recientes del portal en 2026-1 y 2026-2. | Cada período muestra 1 retiro correspondiente a su etiqueta. | E1 · dashboard apoderado |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_la_informacion_nueva_va_al_activo_aunque_se_consulte_otro` | Publica información importante revisando 2026-1. | Registro creado en 2026-2; redirección conserva `periodo=2026-1`. | E1 · altas al activo |
+| apoderado/tests.py | `AvisoIndividualTest.test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial` | El titular envía POST al aviso propio con `next` interno. | 302 al historial; aviso con `leido=True`. | E1 · aviso individual |
+| apoderado/tests.py | `AvisoIndividualTest.test_un_apoderado_no_puede_marcar_el_aviso_de_otro` | Otro apoderado intenta marcar el aviso ajeno. | HTTP 404; el aviso sigue sin leer. | E1 · seguridad de avisos |
+| apoderado/tests.py | `AvisoIndividualTest.test_un_next_externo_no_desvia_la_redireccion` | Envía `next` apuntando a un dominio externo. | 302 al historial local, sin redirección abierta. | E1 · redirección segura |
 
 ---
 
-## `docente/tests.py` — 14 pruebas
+## `docente/tests.py` — 18 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -60,6 +82,10 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `ObservacionPersonalTest.test_la_ficha_muestra_la_informacion_del_apoderado` | Crea información importante y abre la ficha docente. | HTTP 200; se muestran el asunto y la descripción enviados por el titular. | Información importante en ficha |
 | docente/tests.py | `PerfilDocenteTest.test_actualiza_nombres_y_contacto` | Actualiza nombres, correo y teléfono sin cambiar credenciales. | 302; datos actualizados; RUN y rol intactos; contraseña original vigente. | Perfil docente |
 | docente/tests.py | `PerfilDocenteTest.test_rechaza_contrasenas_que_no_coinciden` | Valida un formulario con contraseñas distintas. | Formulario inválido con error en `password2`. | Validación de perfil |
+| docente/tests.py | `PeriodosDocenteTest.test_la_ficha_separa_novedades_y_observaciones_por_periodo` | Crea registros en 2026-1 y 2026-2 y abre la ficha con cada período. | El historial de cada período contiene solo sus propios registros. | E1 · ficha por período |
+| docente/tests.py | `PeriodosDocenteTest.test_las_novedades_y_observaciones_nuevas_van_al_periodo_activo` | Registra novedad y observación revisando 2026-1. | Ambos registros quedan en 2026-2; las redirecciones conservan 2026-1. | E1 · altas al activo |
+| docente/tests.py | `PeriodosDocenteTest.test_la_asistencia_marcada_respeta_el_periodo_consultado` | Crea una asistencia de hoy en 2026-1 y abre "Mi sala" en ambos períodos. | El párvulo aparece presente solo en 2026-1. | E1 · asistencia por período |
+| docente/tests.py | `PeriodosDocenteTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca asistencia con `?periodo=2026-1`. | Asistencia creada en 2026-2; la URL de retorno mantiene 2026-1. | E1 · altas al activo |
 
 ---
 
@@ -71,7 +97,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `recepcion/tests.py` — 13 pruebas
+## `recepcion/tests.py` — 16 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -88,6 +114,9 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_verificar_integridad_firma_detecta_modificacion` | Verifica el hash de la firma original y luego altera el archivo. | `True` para la firma original; `False` al releer el archivo modificado. | Integridad SHA-256 |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_retiro_genera_evento_de_auditoria_y_periodo` | Confirma un retiro enviando `REMOTE_ADDR` y revisa auditoría y período. | Evento `RETIRAR_QR` con usuario, párvulo e IP; retiro y aviso con el período activo 2026-2. | Auditoría · multianualidad |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_rol_apoderado_no_puede_confirmar_retiro` | Un apoderado intenta confirmar un retiro. | HTTP 403; ningún retiro creado. | Permisos · confirmación de retiro |
+| recepcion/tests.py | `PeriodosRecepcionTest.test_el_selector_de_periodos_esta_disponible_en_recepcion` | Abre el panel de recepción con usuario de ese rol. | HTTP 200; selector global con 2026-1 y 2027-2. | E1 · selector para todos los roles |
+| recepcion/tests.py | `PeriodosRecepcionTest.test_dashboard_y_listado_separan_la_asistencia_por_periodo` | Crea un ingreso hoy en 2026-1 y consulta ambos períodos. | Movimiento y listado presentes en 2026-1; vacíos en 2026-2. | E1 · filtro en recepción |
+| recepcion/tests.py | `PeriodosRecepcionTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca ingreso por RUN revisando 2026-1. | Asistencia creada en 2026-2; redirección conserva 2026-1. | E1 · altas al activo |
 
 ---
 
@@ -103,13 +132,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 10 |
-| apoderado/tests.py | 11 |
-| docente/tests.py | 14 |
+| administrador/tests.py | 25 |
+| apoderado/tests.py | 18 |
+| docente/tests.py | 18 |
 | notificaciones/tests.py | 0 |
-| recepcion/tests.py | 13 |
+| recepcion/tests.py | 16 |
 | reportes/tests.py | 0 |
-| **Total** | **48** |
+| **Total** | **77** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -122,4 +151,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 48 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (37 compilados)`.
+Última ejecución: `Ran 77 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (39 compilados)`.

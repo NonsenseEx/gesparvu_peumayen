@@ -3,6 +3,7 @@ import tempfile
 from datetime import date
 from io import BytesIO
 
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from PIL import Image
@@ -13,7 +14,8 @@ from django.utils import timezone
 from apoderado.models import Apoderado
 from docente.models import Asistencia, Parvulo
 
-from .models import PeriodoEscolar, Usuario
+from .models import PeriodoEscolar, Usuario, periodo_activo
+from .periodos import SESION_PERIODO_KEY, activar_periodo
 from .validators import calcular_dv, formatear_rut
 
 
@@ -269,3 +271,341 @@ class PeriodoEscolarTest(TestCase):
         self.assertTrue(asistencia.periodo.activo)
         self.assertEqual(asistencia.periodo.anio, 2026)
         self.assertEqual(asistencia.periodo.semestre, 2)
+
+
+class SeleccionDePeriodoTest(TestCase):
+    """El selector es dinámico, viaja por GET y se recuerda en la sesión."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin_periodos',
+            rut='66667777-7',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+        self.activo = periodo_activo()
+        self.url = reverse('administrador:dashboard')
+
+    def test_el_selector_muestra_todos_los_periodos_de_la_base(self):
+        """Un período creado por el admin aparece sin tocar el código."""
+        nuevo = PeriodoEscolar.objects.create(
+            anio=2028,
+            semestre=1,
+            fecha_inicio=date(2028, 1, 1),
+            fecha_fin=date(2028, 6, 30),
+        )
+
+        respuesta = self.client.get(self.url)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            [p.pk for p in respuesta.context['periodos_disponibles']],
+            [self.historico.pk, self.activo.pk,
+             PeriodoEscolar.objects.get(anio=2027, semestre=1).pk,
+             PeriodoEscolar.objects.get(anio=2027, semestre=2).pk,
+             nuevo.pk],
+        )
+        self.assertEqual(respuesta.context['periodo_actual'].pk, self.activo.pk)
+        self.assertContains(respuesta, '2028 · 1° semestre')
+        self.assertContains(respuesta, 'id="periodoSelector"')
+
+    def test_el_periodo_elegido_por_get_se_guarda_en_la_sesion(self):
+        """La elección persiste al navegar y avisa que se consulta el pasado."""
+        respuesta = self.client.get(self.url, {'periodo': self.historico.pk})
+
+        self.assertEqual(respuesta.context['periodo_actual'].pk, self.historico.pk)
+        self.assertEqual(self.client.session[SESION_PERIODO_KEY], self.historico.pk)
+        self.assertContains(respuesta, 'Estás revisando')
+
+        siguiente = self.client.get(self.url)
+        self.assertEqual(siguiente.context['periodo_actual'].pk, self.historico.pk)
+
+    def test_un_periodo_inexistente_cae_al_activo_y_limpia_la_sesion(self):
+        """Un ID inválido no rompe la vista: se vuelve al período activo."""
+        respuesta = self.client.get(self.url, {'periodo': 999999})
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context['periodo_actual'].pk, self.activo.pk)
+        self.assertNotIn(SESION_PERIODO_KEY, self.client.session)
+
+
+class GestionDePeriodosTest(TestCase):
+    """Alta, activación y validación de solapes de períodos escolares."""
+
+    def setUp(self):
+        self.activo = periodo_activo()
+        self.nuevo = PeriodoEscolar.objects.create(
+            anio=2028,
+            semestre=1,
+            fecha_inicio=date(2028, 1, 1),
+            fecha_fin=date(2028, 6, 30),
+        )
+
+    def test_activar_periodo_deja_un_solo_activo(self):
+        """La activación conmuta el período anterior automáticamente."""
+        activar_periodo(self.nuevo)
+
+        activos = list(PeriodoEscolar.objects.filter(activo=True))
+        self.assertEqual([p.pk for p in activos], [self.nuevo.pk])
+        self.assertEqual(periodo_activo().pk, self.nuevo.pk)
+        self.assertFalse(PeriodoEscolar.objects.get(pk=self.activo.pk).activo)
+
+    def test_la_accion_del_admin_activa_un_periodo(self):
+        """La acción 'Activar período' está disponible en el admin de Django."""
+        admin = Usuario.objects.create_user(
+            username='root_periodos',
+            rut='77778888-8',
+            password='ClaveSegura123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.client.force_login(admin)
+
+        respuesta = self.client.post(
+            reverse('admin:administrador_periodoescolar_changelist'),
+            {
+                'action': 'activar_periodos',
+                '_selected_action': [str(self.nuevo.pk)],
+            },
+            follow=True,
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(PeriodoEscolar.objects.get(pk=self.nuevo.pk).activo)
+        self.assertEqual(PeriodoEscolar.objects.filter(activo=True).count(), 1)
+
+    def test_la_validacion_rechaza_fechas_invertidas(self):
+        """El fin no puede ser anterior al inicio."""
+        periodo = PeriodoEscolar(
+            anio=2029,
+            semestre=1,
+            fecha_inicio=date(2029, 6, 30),
+            fecha_fin=date(2029, 1, 1),
+        )
+
+        with self.assertRaises(ValidationError) as error:
+            periodo.full_clean()
+
+        self.assertIn('fecha_fin', error.exception.message_dict)
+
+    def test_la_validacion_rechaza_periodos_solapados(self):
+        """Un período nuevo no puede traslaparse con 2027-2."""
+        periodo = PeriodoEscolar(
+            anio=2028,
+            semestre=2,
+            fecha_inicio=date(2027, 12, 1),
+            fecha_fin=date(2028, 3, 31),
+        )
+
+        with self.assertRaises(ValidationError) as error:
+            periodo.full_clean()
+
+        self.assertIn('traslapan', str(error.exception))
+
+
+class DashboardPorPeriodoTest(TestCase):
+    """El KPI de hoy se mantiene real; el resumen de salas sí cambia por período."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin_filtro',
+            rut='88889999-9',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        titular = Apoderado.objects.create(
+            rut='99990000-0',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56913345678',
+        )
+        parvulo = Parvulo.objects.create(
+            rut='10101010-1',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=titular,
+        )
+        Asistencia.objects.create(
+            parvulo=parvulo,
+            fecha=timezone.localdate(),
+            hora_ingreso='09:00',
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            periodo=PeriodoEscolar.objects.get(anio=2026, semestre=1),
+        )
+        self.client.force_login(self.admin)
+
+    def _presentes_sala_3(self, respuesta):
+        return next(
+            sala['presentes_count']
+            for sala in respuesta.context['salas']
+            if sala['sala'] == Usuario.Salas.SALA_3
+        )
+
+    def test_el_resumen_de_salas_cambia_segun_el_periodo_elegido(self):
+        """La asistencia de hoy en 2026-1 no se mezcla con la de 2026-2."""
+        historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+        activo = periodo_activo()
+
+        pasado = self.client.get(
+            reverse('administrador:dashboard'), {'periodo': historico.pk}
+        )
+        presente = self.client.get(
+            reverse('administrador:dashboard'), {'periodo': activo.pk}
+        )
+
+        self.assertEqual(self._presentes_sala_3(pasado), 1)
+        self.assertEqual(self._presentes_sala_3(presente), 0)
+        # El KPI "Asistencia Hoy" sigue usando la fecha real, sin filtro de período.
+        self.assertEqual(pasado.context['asistencia_hoy'], 100)
+        self.assertEqual(presente.context['asistencia_hoy'], 100)
+
+
+class PanelDePeriodosTest(TestCase):
+    """La vista propia de períodos permite visualizar estado y volumen de datos."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin_panel_periodos',
+            rut='12121212-1',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+        self.url = reverse('administrador:periodos')
+        self.vigente = periodo_activo()
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+
+    def test_el_panel_muestra_catalogo_estado_y_acceso_al_admin(self):
+        respuesta = self.client.get(self.url)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(respuesta.context['periodos']), 4)
+        estados = {periodo.pk: periodo.estado for periodo in respuesta.context['periodos']}
+        self.assertEqual(estados[self.vigente.pk], 'Activo')
+        self.assertEqual(estados[self.historico.pk], 'Histórico')
+        self.assertEqual(respuesta.context['total_periodos'], 4)
+        self.assertGreaterEqual(respuesta.context['periodos_futuros'], 1)
+        self.assertContains(respuesta, self.vigente.etiqueta)
+        self.assertContains(respuesta, 'Nuevo período')
+        self.assertContains(respuesta, reverse('admin:administrador_periodoescolar_add'))
+
+    def test_el_panel_cuenta_los_registros_de_cada_periodo(self):
+        titular = Apoderado.objects.create(
+            rut='13131313-2',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        parvulo = Parvulo.objects.create(
+            rut='14141414-3',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=titular,
+        )
+        Asistencia.objects.create(
+            parvulo=parvulo,
+            fecha=timezone.localdate(),
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            periodo=self.vigente,
+        )
+
+        respuesta = self.client.get(self.url)
+        fila = next(
+            periodo for periodo in respuesta.context['periodos']
+            if periodo.pk == self.vigente.pk
+        )
+
+        self.assertEqual(fila.asistencias_count, 1)
+        self.assertEqual(fila.retiros_count, 0)
+
+
+class ActivacionDesdePanelTest(TestCase):
+    """La activación desde la app es solo por POST y deja un único período activo."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin_activar_panel',
+            rut='15151515-4',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+        self.vigente = periodo_activo()
+        self.nuevo = PeriodoEscolar.objects.create(
+            anio=2028,
+            semestre=1,
+            fecha_inicio=date(2028, 1, 1),
+            fecha_fin=date(2028, 6, 30),
+        )
+        self.url = reverse('administrador:periodo_activar', args=[self.nuevo.pk])
+
+    def test_el_post_activa_el_periodo_y_desactiva_el_anterior(self):
+        respuesta = self.client.post(self.url)
+
+        self.assertRedirects(respuesta, reverse('administrador:periodos'))
+        self.assertTrue(PeriodoEscolar.objects.get(pk=self.nuevo.pk).activo)
+        self.assertFalse(PeriodoEscolar.objects.get(pk=self.vigente.pk).activo)
+        self.assertEqual(PeriodoEscolar.objects.filter(activo=True).count(), 1)
+
+    def test_un_get_no_puede_cambiar_el_periodo_activo(self):
+        respuesta = self.client.get(self.url)
+
+        self.assertEqual(respuesta.status_code, 405)
+        self.assertFalse(PeriodoEscolar.objects.get(pk=self.nuevo.pk).activo)
+        self.assertEqual(periodo_activo().pk, self.vigente.pk)
+
+
+class EstiloDelModuloAdministradorTest(TestCase):
+    """El módulo admin comparte una rejilla ejecutiva y una navegación sin duplicados."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin_estilo',
+            rut='16161616-5',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+
+    def test_el_dashboard_es_una_rejilla_analitica(self):
+        respuesta = self.client.get(reverse('administrador:dashboard'))
+
+        self.assertContains(respuesta, 'admin-page-head')
+        self.assertContains(respuesta, 'admin-kpi')
+        self.assertContains(respuesta, 'admin-meter')
+        self.assertContains(respuesta, 'Operación por sala')
+        self.assertContains(respuesta, 'Asistencia hoy')
+
+    def test_la_navegacion_admin_no_repite_accesos_ni_muestra_filtros_de_nivel(self):
+        respuesta = self.client.get(reverse('administrador:dashboard'))
+        html = respuesta.content.decode()
+
+        self.assertIn('nav-section-label', html)
+        self.assertIn('Auditoría', html)
+        self.assertNotIn('Mi Panel', html)
+        sidebar = html.split('<ul class="nav nav-pills flex-column mb-auto">')[1].split('</ul>')[0]
+        self.assertNotIn('?nivel=', sidebar)
+        self.assertEqual(html.count(reverse('administrador:periodos')), 1)
+
+    def test_las_vistas_del_modulo_comparten_la_misma_base_visual(self):
+        for nombre in (
+            'administrador:docentes',
+            'administrador:apoderados',
+            'administrador:parvulos',
+            'administrador:usuarios',
+            'administrador:chat',
+            'administrador:periodos',
+            'administrador:usuario_crear',
+            'administrador:parvulo_crear',
+        ):
+            with self.subTest(nombre=nombre):
+                respuesta = self.client.get(reverse(nombre))
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, 'admin-page-head')

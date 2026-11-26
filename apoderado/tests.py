@@ -1,14 +1,15 @@
 import shutil
 import tempfile
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image
 
-from administrador.models import Usuario
+from administrador.models import PeriodoEscolar, Usuario, periodo_activo
 from docente.models import InformacionImportante, Parvulo
 from recepcion.models import Retiro
 
@@ -321,3 +322,208 @@ class AvisoDeRetiroTest(TestCase):
         respuesta = self.client.get(reverse('apoderado:historial_retiros'))
         self.assertEqual(len(respuesta.context['retiros']), 1)
         self.assertEqual(respuesta.context['retiros'][0].retirado_por, autorizado)
+
+
+class FiltrosDelApoderadoTest(TestCase):
+    """El portal del apoderado consulta por período, tipo y rango de fechas."""
+
+    def setUp(self):
+        self.titular_usuario = Usuario.objects.create_user(
+            username='titular-filtros',
+            rut='12222333-4',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            usuario=self.titular_usuario,
+            rut='12222333-4',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.recepcionista = Usuario.objects.create_user(
+            username='recepcion-filtros',
+            rut='13333444-5',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='14444555-6',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=self.titular,
+        )
+        self.activo = periodo_activo()
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+        self.url = reverse('apoderado:historial_retiros')
+        self.client.force_login(self.titular_usuario)
+
+    def _crear_retiro(self, periodo, cuando=None):
+        retiro = Retiro.objects.create(
+            parvulo=self.parvulo,
+            retirado_por=self.titular,
+            recepcionista=self.recepcionista,
+            firma_digital='firmas/prueba.png',
+            periodo=periodo,
+        )
+        if cuando is not None:
+            Retiro.objects.filter(pk=retiro.pk).update(fecha_hora=cuando)
+            retiro.refresh_from_db()
+        return retiro
+
+    def test_el_historial_separa_los_retiros_por_periodo(self):
+        """2026-1 y 2026-2 pueden convivir sin mezclarse en el historial."""
+        antiguo = self._crear_retiro(self.historico)
+        reciente = self._crear_retiro(self.activo)
+
+        pasado = self.client.get(self.url, {'periodo': self.historico.pk})
+        presente = self.client.get(self.url, {'periodo': self.activo.pk})
+
+        self.assertEqual([r.pk for r in pasado.context['retiros']], [antiguo.pk])
+        self.assertEqual([r.pk for r in presente.context['retiros']], [reciente.pk])
+
+    def test_el_historial_filtra_por_rango_de_fechas(self):
+        """El rango YYYY-MM-DD reduce los retiros del período consultado."""
+        viejo = self._crear_retiro(
+            self.activo, timezone.make_aware(datetime(2026, 3, 15, 10, 0))
+        )
+        actual = self._crear_retiro(
+            self.activo, timezone.make_aware(datetime(2026, 8, 20, 10, 0))
+        )
+
+        marzo = self.client.get(
+            self.url, {'desde': '2026-03-01', 'hasta': '2026-03-31'}
+        )
+        self.assertEqual([r.pk for r in marzo.context['retiros']], [viejo.pk])
+
+        todos = self.client.get(self.url, {'desde': 'no-fecha', 'hasta': ''})
+        self.assertEqual(
+            {r.pk for r in todos.context['retiros']}, {viejo.pk, actual.pk}
+        )
+
+    def test_el_dashboard_del_apoderado_respeta_el_periodo(self):
+        """Los retiros recientes del portal cambian con el período elegido."""
+        self._crear_retiro(self.historico)
+        self._crear_retiro(self.activo)
+
+        pasado = self.client.get(
+            reverse('apoderado:dashboard'), {'periodo': self.historico.pk}
+        )
+        presente = self.client.get(
+            reverse('apoderado:dashboard'), {'periodo': self.activo.pk}
+        )
+
+        self.assertEqual(len(pasado.context['retiros_recientes']), 1)
+        self.assertEqual(pasado.context['retiros_recientes'][0].periodo, self.historico)
+        self.assertEqual(len(presente.context['retiros_recientes']), 1)
+        self.assertEqual(presente.context['retiros_recientes'][0].periodo, self.activo)
+
+    def test_la_informacion_nueva_va_al_activo_aunque_se_consulte_otro(self):
+        """Las altas siempre se etiquetan con 2026-2, nunca con el período leído."""
+        url = f"{reverse('apoderado:informacion_importante_parvulo', args=[self.parvulo.pk])}?periodo={self.historico.pk}"
+
+        respuesta = self.client.post(url, {
+            'fecha': '2026-11-26',
+            'hora': '10:30',
+            'asunto': 'Control',
+            'descripcion': 'Información de prueba.',
+        })
+
+        self.assertEqual(respuesta.status_code, 302)
+        informacion = InformacionImportante.objects.get()
+        self.assertEqual(informacion.periodo, self.activo)
+        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
+
+
+class AvisoIndividualTest(TestCase):
+    """Marcar un aviso leído es una acción POST y solo la puede hacer su dueño."""
+
+    def setUp(self):
+        self.titular_usuario = Usuario.objects.create_user(
+            username='titular-aviso-ind',
+            rut='15555666-7',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            usuario=self.titular_usuario,
+            rut='15555666-7',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.otro_usuario = Usuario.objects.create_user(
+            username='otro-aviso-ind',
+            rut='16666777-8',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.otro = Apoderado.objects.create(
+            usuario=self.otro_usuario,
+            rut='16666777-8',
+            nombres='Carlos',
+            apellidos='Soto',
+            telefono_contacto='+56922222222',
+        )
+        self.recepcionista = Usuario.objects.create_user(
+            username='recepcion-aviso-ind',
+            rut='17777888-9',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='18888999-0',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=self.titular,
+        )
+
+    def _crear_aviso(self, destinatario):
+        retiro = Retiro.objects.create(
+            parvulo=self.parvulo,
+            retirado_por=self.titular,
+            recepcionista=self.recepcionista,
+            firma_digital='firmas/prueba.png',
+        )
+        return AvisoRetiro.objects.create(retiro=retiro, destinatario=destinatario)
+
+    def test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial(self):
+        aviso = self._crear_aviso(self.titular)
+        self.client.force_login(self.titular_usuario)
+
+        respuesta = self.client.post(
+            reverse('apoderado:aviso_marcar_leido', args=[aviso.pk]),
+            {'next': reverse('apoderado:historial_retiros')},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.url, reverse('apoderado:historial_retiros'))
+        aviso.refresh_from_db()
+        self.assertTrue(aviso.leido)
+
+    def test_un_apoderado_no_puede_marcar_el_aviso_de_otro(self):
+        aviso = self._crear_aviso(self.otro)
+        self.client.force_login(self.titular_usuario)
+
+        respuesta = self.client.post(
+            reverse('apoderado:aviso_marcar_leido', args=[aviso.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertFalse(AvisoRetiro.objects.get(pk=aviso.pk).leido)
+
+    def test_un_next_externo_no_desvia_la_redireccion(self):
+        aviso = self._crear_aviso(self.titular)
+        self.client.force_login(self.titular_usuario)
+
+        respuesta = self.client.post(
+            reverse('apoderado:aviso_marcar_leido', args=[aviso.pk]),
+            {'next': 'https://ejemplo-malicioso.com/'},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.url, reverse('apoderado:historial_retiros'))

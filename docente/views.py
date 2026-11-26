@@ -8,7 +8,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from administrador.mixins import rol_requerido
-from administrador.models import Usuario
+from administrador.models import Usuario, periodo_activo as obtener_periodo_activo
+from administrador.periodos import resolver_periodo, url_con_periodo
 
 from .forms import ObservacionPersonalForm, PerfilDocenteForm
 from .models import Asistencia, Novedad, ObservacionPersonal, Parvulo
@@ -69,14 +70,11 @@ def _parvulos_visibles(user):
     return Parvulo.objects.all()
 
 
-def _url_con_filtros(nivel, sala):
-    """Construye la URL de retorno conservando la sala activa."""
-    consulta = urlencode({
-        clave: valor
-        for clave, valor in (('nivel', nivel), ('sala', sala))
-        if valor
-    })
-    return f"{reverse('docente:mi_sala')}?{consulta}" if consulta else reverse('docente:mi_sala')
+def _url_con_filtros(nivel, sala, periodo=None):
+    """Construye la URL de retorno conservando sala y período activos."""
+    return url_con_periodo(
+        reverse('docente:mi_sala'), periodo, nivel=nivel, sala=sala
+    )
 
 
 @rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
@@ -110,6 +108,7 @@ def perfil_view(request):
 @rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
 def mi_sala_view(request):
     """Selector de las 10 salas con listado de párvulos y marcaje de asistencia."""
+    periodo = resolver_periodo(request)
     nivel, sala = _filtro_de_sala(request)
 
     parvulos = []
@@ -143,6 +142,8 @@ def mi_sala_view(request):
                         ),
                         'estado': estado,
                         'docente_responsable': request.user,
+                        # Las altas siempre van al período activo, no al consultado.
+                        'periodo': obtener_periodo_activo(),
                     },
                 )
                 if parvulo.estado_actual != Parvulo.Estados.RETIRADO:
@@ -157,12 +158,12 @@ def mi_sala_view(request):
             request,
             f'Asistencia de {len(parvulos)} párvulo(s) registrada para la fecha de hoy.',
         )
-        return redirect(_url_con_filtros(nivel, sala))
+        return redirect(_url_con_filtros(nivel, sala, periodo))
 
-    estados = dict(
-        Asistencia.objects.filter(fecha=timezone.localdate())
-        .values_list('parvulo_id', 'estado')
-    )
+    consulta_estados = Asistencia.objects.filter(fecha=timezone.localdate())
+    if periodo is not None:
+        consulta_estados = consulta_estados.filter(periodo=periodo)
+    estados = dict(consulta_estados.values_list('parvulo_id', 'estado'))
     filas = [
         {
             'parvulo': parvulo,
@@ -186,6 +187,7 @@ def mi_sala_view(request):
         'sala_nivel': niveles.get(nivel, ''),
         'total_parvulos': len(parvulos),
         'fecha': timezone.localdate(),
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'docente/mi_sala.html', context)
 
@@ -196,7 +198,8 @@ asistencia_sala_view = mi_sala_view
 
 @rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
 def ficha_parvulo_view(request, parvulo_id):
-    """Ficha personal, de salud y con historial de observaciones del párvulo."""
+    """Ficha personal, de salud y con historial filtrado por período."""
+    periodo = resolver_periodo(request)
     parvulo = get_object_or_404(
         Parvulo.objects.select_related('apoderado_titular').prefetch_related(
             'terceros_autorizados'
@@ -204,19 +207,24 @@ def ficha_parvulo_view(request, parvulo_id):
         pk=parvulo_id,
     )
 
+    novedades = parvulo.novedades.select_related('registrado_por')
+    observaciones = parvulo.observaciones_personales.select_related('registrado_por')
+    informaciones = parvulo.informaciones_importantes.select_related('registrado_por')
+    if periodo is not None:
+        novedades = novedades.filter(periodo=periodo)
+        observaciones = observaciones.filter(periodo=periodo)
+        informaciones = informaciones.filter(periodo=periodo)
+
     context = {
         'parvulo': parvulo,
         'titular': parvulo.apoderado_titular,
         'terceros': parvulo.terceros_autorizados.all(),
-        'novedades': parvulo.novedades.select_related('registrado_por')[:10],
-        'observaciones_personales': (
-            parvulo.observaciones_personales.select_related('registrado_por')[:20]
-        ),
-        'informaciones_importantes': (
-            parvulo.informaciones_importantes.select_related('registrado_por')[:20]
-        ),
+        'novedades': novedades[:10],
+        'observaciones_personales': observaciones[:20],
+        'informaciones_importantes': informaciones[:20],
         'puede_editar': _es_admin(request.user),
         'puede_registrar_observacion': True,
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'parvulos/ficha_parvulo.html', context)
 
@@ -224,6 +232,7 @@ def ficha_parvulo_view(request, parvulo_id):
 @rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
 def registrar_observacion_view(request, parvulo_id):
     """Agrega una observación personal al historial del párvulo."""
+    periodo = resolver_periodo(request)
     parvulo = get_object_or_404(_parvulos_visibles(request.user), pk=parvulo_id)
 
     if request.method == 'POST':
@@ -232,18 +241,19 @@ def registrar_observacion_view(request, parvulo_id):
             observacion = form.save(commit=False)
             observacion.parvulo = parvulo
             observacion.registrado_por = request.user
+            observacion.periodo = obtener_periodo_activo()
             observacion.save()
             messages.success(
                 request,
                 f'Observación agregada al historial de {parvulo.nombre}.',
             )
-            consulta = urlencode({
-                clave: valor
-                for clave, valor in (('nivel', request.GET.get('nivel')), ('sala', request.GET.get('sala')))
-                if valor
-            })
             destino = reverse('docente:ficha_parvulo', args=[parvulo.pk])
-            return redirect(f'{destino}?{consulta}' if consulta else destino)
+            return redirect(url_con_periodo(
+                destino,
+                periodo,
+                nivel=request.GET.get('nivel'),
+                sala=request.GET.get('sala'),
+            ))
         messages.error(request, 'Revisa los datos de la observación.')
     else:
         form = ObservacionPersonalForm()
@@ -258,17 +268,21 @@ def registrar_observacion_view(request, parvulo_id):
 @rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
 def registrar_actividad_view(request):
     """Formulario para guardar novedades de alimentación, sueño, conducta o salud."""
+    periodo = resolver_periodo(request)
     if request.method == 'POST':
         parvulo_id = request.POST.get('parvulo') or ''
         categoria = request.POST.get('categoria')
         observaciones = (request.POST.get('observaciones') or '').strip()
 
+        destino_actividad = url_con_periodo(
+            reverse('docente:registrar_actividad'), periodo
+        )
         if not parvulo_id.isdigit() or categoria not in Novedad.Categorias.values:
             messages.error(request, 'Selecciona un párvulo y una categoría válidos.')
-            return redirect('docente:registrar_actividad')
+            return redirect(destino_actividad)
         if not observaciones:
             messages.error(request, 'Debes escribir el detalle de la novedad.')
-            return redirect('docente:registrar_actividad')
+            return redirect(destino_actividad)
 
         parvulo = get_object_or_404(
             _parvulos_visibles(request.user), pk=int(parvulo_id)
@@ -278,9 +292,10 @@ def registrar_actividad_view(request):
             categoria=categoria,
             observaciones=observaciones,
             registrado_por=request.user,
+            periodo=obtener_periodo_activo(),
         )
         messages.success(request, f'Novedad registrada para {parvulo.nombre}.')
-        return redirect('docente:mi_sala')
+        return redirect(url_con_periodo(reverse('docente:mi_sala'), periodo))
 
     return render(
         request,

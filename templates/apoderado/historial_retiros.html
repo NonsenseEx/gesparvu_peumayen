@@ -17,6 +17,10 @@
         {% if sin_leer %}
             <form method="post">
                 {% csrf_token %}
+                <input type="hidden" name="periodo" value="{{ periodo_actual.pk|default:'' }}">
+                <input type="hidden" name="tipo" value="{{ tipo_seleccionado }}">
+                <input type="hidden" name="desde" value="{{ desde|default:'' }}">
+                <input type="hidden" name="hasta" value="{{ hasta|default:'' }}">
                 <button type="submit" name="marcar_leidos" value="1" class="btn btn-outline-primary">
                     <i class="bi bi-check2-all me-2"></i>Marcar todo como leído
                 </button>
@@ -27,7 +31,10 @@
     <div class="card shadow-sm mb-4">
         <div class="card-body">
             <form method="get" class="row g-3 align-items-end">
-                <div class="col-md-4">
+                {% if periodo_actual %}
+                    <input type="hidden" name="periodo" value="{{ periodo_actual.pk }}">
+                {% endif %}
+                <div class="col-md-3">
                     <label for="tipo" class="form-label fw-bold">Filtrar por</label>
                     <select name="tipo" id="tipo" class="form-select">
                         <option value="todos" {% if tipo_seleccionado == 'todos' %}selected{% endif %}>Todos los retiros</option>
@@ -35,11 +42,19 @@
                         <option value="autorizado" {% if tipo_seleccionado == 'autorizado' %}selected{% endif %}>Retiros del autorizado</option>
                     </select>
                 </div>
-                <div class="col-md-2 d-flex gap-2">
+                <div class="col-md-3">
+                    <label for="desde" class="form-label fw-bold">Desde</label>
+                    <input type="date" name="desde" id="desde" class="form-control" value="{{ desde|default:'' }}">
+                </div>
+                <div class="col-md-3">
+                    <label for="hasta" class="form-label fw-bold">Hasta</label>
+                    <input type="date" name="hasta" id="hasta" class="form-control" value="{{ hasta|default:'' }}">
+                </div>
+                <div class="col-md-3 d-flex gap-2">
                     <button type="submit" class="btn btn-primary flex-grow-1">
                         <i class="bi bi-funnel me-1"></i>Filtrar
                     </button>
-                    <a href="{% url 'apoderado:historial_retiros' %}" class="btn btn-outline-secondary" title="Limpiar filtro">
+                    <a href="{% url 'apoderado:historial_retiros' %}?periodo={{ periodo_actual.pk|default:'' }}" class="btn btn-outline-secondary" title="Limpiar filtro">
                         <i class="bi bi-arrow-counterclockwise"></i>
                     </a>
                 </div>
@@ -84,8 +99,15 @@
                                 <span class="badge {% if retiro.retiro_del_titular %}bg-primary{% else %}bg-info text-dark{% endif %}">
                                     {% if retiro.retiro_del_titular %}Titular{% else %}Autorizado{% endif %}
                                 </span>
-                                {% if retiro.aviso and not retiro.aviso.leido and not retiro.retiro_del_titular %}
+                                {% if retiro.aviso and not retiro.aviso.leido %}
                                     <span class="badge bg-danger">Nuevo</span>
+                                    <form method="post" action="{% url 'apoderado:aviso_marcar_leido' retiro.aviso.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger mt-1">
+                                            <i class="bi bi-check2 me-1"></i>Marcar leído
+                                        </button>
+                                    </form>
                                 {% endif %}
                             </td>
                             <td>{{ retiro.recepcionista.get_full_name|default:retiro.recepcionista.username }}</td>

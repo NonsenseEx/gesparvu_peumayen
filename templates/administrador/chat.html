@@ -1,29 +1,25 @@
-{% extends "base.html" %}
+{% extends "administrador/_base_admin.html" %}
 
 {% block title %}Chat - GESPARVU{% endblock %}
 
-{% block content %}
-<div class="container-fluid">
-    <div class="mb-4">
-        <h2 class="fw-bold mb-1"><i class="bi bi-chat-dots text-primary me-2"></i>Chat con docentes</h2>
-        <p class="text-muted mb-0">Canal de emergencia compartido con recepción y el equipo docente.</p>
-    </div>
+{% block admin_title %}Chat con docentes{% endblock %}
+{% block admin_subtitle %}Canal de emergencia compartido con recepción y el equipo docente.{% endblock %}
 
+{% block admin_content %}
     <div class="row g-4">
         <div class="col-lg-8">
             {% include "notificaciones/_chat.html" %}
         </div>
         <div class="col-lg-4">
-            <div class="card shadow-sm h-100">
-                <div class="card-body d-flex flex-column justify-content-center">
-                    <h5 class="fw-bold"><i class="bi bi-megaphone me-2 text-primary"></i>Canal de avisos</h5>
+            <section class="admin-panel h-100">
+                <div class="admin-panel-body d-flex flex-column justify-content-center">
+                    <h2 class="admin-panel-title mb-3"><i class="bi bi-megaphone me-2 text-primary"></i>Canal de avisos</h2>
                     <p class="text-muted mb-0">
                         Usa este chat para enviar instrucciones o avisos al docente.
                         Recepción también participa en el mismo canal para informar retiros.
                     </p>
                 </div>
-            </div>
+            </section>
         </div>
     </div>
-</div>
 {% endblock %}

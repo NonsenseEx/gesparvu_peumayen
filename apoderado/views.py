@@ -1,11 +1,18 @@
 """Vistas del portal del apoderado: fichas, QR, autorizados, avisos y retiros."""
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import BooleanField, Case, F, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
+from administrador.models import periodo_activo as obtener_periodo_activo
+from administrador.periodos import resolver_periodo, url_con_periodo
 from docente.models import InformacionImportante, Parvulo
 from recepcion.models import Retiro
 
@@ -56,10 +63,24 @@ def _exigir_titular(apoderado, parvulo):
 
 
 # -----------------------------------------------------------------------------
+# Filtros: fechas del historial de retiros (GET o POST, según el formulario).
+def _fecha_de(valor):
+    """Convierte YYYY-MM-DD a date; devuelve None si está vacío o es inválido."""
+    texto = (valor or '').strip()
+    if not texto:
+        return None
+    try:
+        return date.fromisoformat(texto)
+    except ValueError:
+        return None
+
+
+# -----------------------------------------------------------------------------
 # Portal: resumen visual con párvulos propios, autorizados y movimientos.
 @login_required
 def dashboard_view(request):
     """Vista principal del apoderado con accesos a fichas, QR y retiros."""
+    periodo = resolver_periodo(request)
     apoderado = _obtener_apoderado(request.user)
     hijos = []
     parvulos_autorizados = []
@@ -76,18 +97,23 @@ def dashboard_view(request):
             .exclude(pk__in=[p.pk for p in hijos])
             .order_by('sala_nivel', 'sala', 'apellido', 'nombre')
         )
+        consulta_retiros = Retiro.objects.filter(
+            Q(retirado_por=apoderado) | Q(parvulo__apoderado_titular=apoderado)
+        )
+        if periodo is not None:
+            consulta_retiros = consulta_retiros.filter(periodo=periodo)
         retiros_recientes = list(
-            Retiro.objects.filter(
-                Q(retirado_por=apoderado) | Q(parvulo__apoderado_titular=apoderado)
-            )
-            .select_related('parvulo', 'retirado_por')
+            consulta_retiros.select_related('parvulo', 'retirado_por')
             .distinct()
             .order_by('-fecha_hora')[:5]
         )
         if apoderado.es_titular:
-            informaciones_count = InformacionImportante.objects.filter(
+            consulta_informaciones = InformacionImportante.objects.filter(
                 parvulo__apoderado_titular=apoderado
-            ).count()
+            )
+            if periodo is not None:
+                consulta_informaciones = consulta_informaciones.filter(periodo=periodo)
+            informaciones_count = consulta_informaciones.count()
 
     context = {
         'apoderado': apoderado,
@@ -96,6 +122,7 @@ def dashboard_view(request):
         'parvulos': hijos + parvulos_autorizados,
         'retiros_recientes': retiros_recientes,
         'informaciones_count': informaciones_count,
+        'periodo_seleccionado': periodo,
         'qr_vigente': bool(
             apoderado
             and apoderado.token_qr_actual
@@ -136,19 +163,23 @@ def generar_qr_view(request):
 
 @login_required
 def ficha_parvulo_view(request, parvulo_id):
-    """Ficha del párvulo con sus informaciones importantes y acceso a gestiones."""
+    """Ficha del párvulo con informaciones filtradas por período escolar."""
+    periodo = resolver_periodo(request)
     apoderado, parvulo = _parvulo_del_apoderado(request.user, parvulo_id)
     es_titular = (
         apoderado.es_titular and parvulo.apoderado_titular_id == apoderado.pk
     )
 
+    informaciones = parvulo.informaciones_importantes.select_related('registrado_por')
+    if periodo is not None:
+        informaciones = informaciones.filter(periodo=periodo)
+
     context = {
         'apoderado': apoderado,
         'parvulo': parvulo,
         'es_titular': es_titular,
-        'informaciones': parvulo.informaciones_importantes.select_related(
-            'registrado_por'
-        )[:10],
+        'informaciones': informaciones[:10],
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'apoderado/ficha_parvulo.html', context)
 
@@ -184,6 +215,7 @@ def editar_parvulo_view(request, parvulo_id):
 @login_required
 def informacion_importante_view(request, parvulo_id=None):
     """Registra y muestra información importante enviada por el titular."""
+    periodo = resolver_periodo(request)
     apoderado = _exigir_perfil(request.user)
     if not apoderado.es_titular:
         raise PermissionDenied('Esta acción es exclusiva del apoderado titular.')
@@ -213,26 +245,31 @@ def informacion_importante_view(request, parvulo_id=None):
             informacion = form.save(commit=False)
             informacion.parvulo = parvulo
             informacion.registrado_por = apoderado
+            informacion.periodo = obtener_periodo_activo()
             informacion.save()
             messages.success(
                 request,
                 f'Información agregada al historial de {parvulo.nombre}. '
                 'El docente podrá verla en su ficha.',
             )
-            return redirect(
-                'apoderado:informacion_importante_parvulo', parvulo_id=parvulo.pk
+            destino = reverse(
+                'apoderado:informacion_importante_parvulo', args=[parvulo.pk]
             )
+            return redirect(url_con_periodo(destino, periodo))
         messages.error(request, 'Revisa los datos ingresados.')
     else:
         form = InformacionImportanteForm()
+
+    informaciones = parvulo.informaciones_importantes.select_related('registrado_por')
+    if periodo is not None:
+        informaciones = informaciones.filter(periodo=periodo)
 
     context = {
         'apoderado': apoderado,
         'parvulo': parvulo,
         'form': form,
-        'informaciones': parvulo.informaciones_importantes.select_related(
-            'registrado_por'
-        ),
+        'informaciones': informaciones,
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'apoderado/informacion_importante.html', context)
 
@@ -303,17 +340,22 @@ def autorizados_view(request, parvulo_id=None):
 
 
 # -----------------------------------------------------------------------------
-# Historial de retiros: filtra por titular/autorizado y consume los avisos.
+# Historial de retiros: filtra por período, origen y rango de fechas.
 @login_required
 def historial_retiros_view(request):
-    """Muestra los retiros relacionados con el apoderado y su filtro de origen."""
+    """Muestra los retiros del apoderado con filtros de período y fecha."""
+    periodo = resolver_periodo(request)
     apoderado = _obtener_apoderado(request.user)
     if apoderado is None:
         raise PermissionDenied('Tu usuario no tiene un perfil de apoderado asociado.')
 
-    tipo = request.GET.get('tipo', 'todos')
+    tipo = request.GET.get('tipo') or request.POST.get('tipo') or 'todos'
     if tipo not in ('todos', 'titular', 'autorizado'):
         tipo = 'todos'
+    desde_texto = request.GET.get('desde') or request.POST.get('desde') or ''
+    hasta_texto = request.GET.get('hasta') or request.POST.get('hasta') or ''
+    desde = _fecha_de(desde_texto)
+    hasta = _fecha_de(hasta_texto)
 
     retiros = Retiro.objects.filter(
         Q(retirado_por=apoderado) | Q(parvulo__apoderado_titular=apoderado)
@@ -325,15 +367,29 @@ def historial_retiros_view(request):
         )
     ).select_related('parvulo', 'retirado_por', 'recepcionista', 'aviso').distinct()
 
+    if periodo is not None:
+        retiros = retiros.filter(periodo=periodo)
     if tipo == 'titular':
         retiros = retiros.filter(retiro_del_titular=True)
     elif tipo == 'autorizado':
         retiros = retiros.filter(retiro_del_titular=False)
+    if desde:
+        retiros = retiros.filter(fecha_hora__date__gte=desde)
+    if hasta:
+        retiros = retiros.filter(fecha_hora__date__lte=hasta)
 
     if request.method == 'POST' and request.POST.get('marcar_leidos'):
-        AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).update(leido=True)
+        AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).update(
+            leido=True
+        )
         messages.success(request, 'Avisos marcados como leídos.')
-        return redirect('apoderado:historial_retiros')
+        return redirect(url_con_periodo(
+            reverse('apoderado:historial_retiros'),
+            periodo,
+            tipo=tipo,
+            desde=desde_texto,
+            hasta=hasta_texto,
+        ))
 
     sin_leer = AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).count()
     context = {
@@ -341,5 +397,33 @@ def historial_retiros_view(request):
         'retiros': retiros.order_by('-fecha_hora'),
         'tipo_seleccionado': tipo,
         'sin_leer': sin_leer,
+        'periodo_seleccionado': periodo,
+        'desde': desde_texto,
+        'hasta': hasta_texto,
     }
     return render(request, 'apoderado/historial_retiros.html', context)
+
+
+# -----------------------------------------------------------------------------
+# Avisos in-app: marcar individualmente solo los avisos propios del titular.
+@login_required
+@require_POST
+def marcar_aviso_leido_view(request, aviso_id):
+    """Marca como leído un aviso cuyo destinatario es el apoderado actual."""
+    apoderado = _obtener_apoderado(request.user)
+    if apoderado is None:
+        raise PermissionDenied('Tu usuario no tiene un perfil de apoderado asociado.')
+
+    aviso = get_object_or_404(AvisoRetiro, pk=aviso_id, destinatario=apoderado)
+    aviso.leido = True
+    aviso.save(update_fields=['leido'])
+    messages.success(request, 'Aviso marcado como leído.')
+
+    destino = request.POST.get('next') or reverse('apoderado:historial_retiros')
+    if not url_has_allowed_host_and_scheme(
+        destino,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        destino = reverse('apoderado:historial_retiros')
+    return redirect(destino)

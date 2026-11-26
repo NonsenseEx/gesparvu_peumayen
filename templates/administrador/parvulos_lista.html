@@ -1,21 +1,18 @@
-{% extends "base.html" %}
+{% extends "administrador/_base_admin.html" %}
 
 {% block title %}Párvulos y Fichas - GESPARVU{% endblock %}
 
-{% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <div>
-            <h2 class="mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Párvulos y Fichas</h2>
-            <p class="text-muted mb-0">Consulta los datos personales, salud y contacto de emergencia de cada párvulo.</p>
-        </div>
-        <a href="{% url 'administrador:parvulo_crear' %}" class="btn btn-primary">
-            <i class="bi bi-person-plus me-2"></i>Nuevo párvulo
-        </a>
-    </div>
+{% block admin_title %}Párvulos y Fichas{% endblock %}
+{% block admin_subtitle %}Consulta los datos personales, salud y contacto de emergencia de cada párvulo.{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:parvulo_crear' %}" class="btn btn-primary btn-sm">
+        <i class="bi bi-person-plus me-1"></i>Nuevo párvulo
+    </a>
+{% endblock %}
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
+{% block admin_content %}
+    <div class="admin-panel mb-4">
+        <div class="admin-panel-body">
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-lg-5">
                     <label for="q" class="form-label fw-bold">Buscar</label>
@@ -52,14 +49,14 @@
         </div>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3 d-flex justify-content-between align-items-center">
-            <h5 class="card-title fw-bold mb-0">Párvulos registrados</h5>
-            <span class="badge bg-secondary">{{ total_parvulos }} resultado{{ total_parvulos|pluralize:"s" }}</span>
+    <section class="admin-panel">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-people-fill me-2 text-primary"></i>Párvulos registrados</h2>
+            <span class="admin-chip">{{ total_parvulos }} resultado{{ total_parvulos|pluralize:"s" }}</span>
         </div>
-        <div class="card-body p-0">
+        <div class="admin-panel-body admin-panel-body--flush">
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover admin-table align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>Párvulo</th>
@@ -142,6 +139,5 @@
                 </table>
             </div>
         </div>
-    </div>
-</div>
+    </section>
 {% endblock %}

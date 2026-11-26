@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 
@@ -33,6 +34,33 @@ class PeriodoEscolar(models.Model):
     def etiqueta(self):
         """Etiqueta legible del período, por ejemplo '2026 · 2° semestre'."""
         return f'{self.anio} · {self.get_semestre_display()}'
+
+    def clean(self):
+        """Valida fechas, solapes y que no exista más de un período activo."""
+        super().clean()
+        if self.fecha_inicio and self.fecha_fin:
+            if self.fecha_inicio > self.fecha_fin:
+                raise ValidationError({
+                    'fecha_fin': 'La fecha de término debe ser posterior al inicio.'
+                })
+            solapes = PeriodoEscolar.objects.filter(
+                fecha_inicio__lte=self.fecha_fin,
+                fecha_fin__gte=self.fecha_inicio,
+            )
+            if self.pk:
+                solapes = solapes.exclude(pk=self.pk)
+            if solapes.exists():
+                raise ValidationError(
+                    'Las fechas se traslapan con otro período escolar.'
+                )
+        if self.activo:
+            otros_activos = PeriodoEscolar.objects.filter(activo=True)
+            if self.pk:
+                otros_activos = otros_activos.exclude(pk=self.pk)
+            if otros_activos.exists():
+                raise ValidationError(
+                    'Ya existe un período activo. Usa la acción "Activar período".'
+                )
 
     def __str__(self):
         return self.etiqueta

@@ -7,7 +7,8 @@ from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .models import Usuario
+from .models import Usuario, PeriodoEscolar, periodo_activo
+from .periodos import resolver_periodo, activar_periodo
 from .forms import (
     RegistroApoderadoForm,
     UsuarioAdminCreateForm,
@@ -125,25 +126,35 @@ def registro_view(request):
 
 # -----------------------------------------------------------------------------
 # Resumen por sala: matrícula y asistencia de hoy agrupadas por nivel y sala.
-def _resumen_salas():
-    """Devuelve un resumen de las 10 salas en orden, derivando su nivel."""
+def _resumen_salas(periodo=None):
+    """Resumen de las 10 salas; los presentes se filtran por período."""
     presentes = {}
-    for nivel, sala, total in Asistencia.objects.filter(
+    asistencias = Asistencia.objects.filter(
         fecha=timezone.localdate(),
         estado=Asistencia.EstadosAsistencia.PRESENTE,
-    ).values_list('parvulo__sala_nivel', 'parvulo__sala').annotate(total=Count('id')):
+    )
+    if periodo is not None:
+        asistencias = asistencias.filter(periodo=periodo)
+    for nivel, sala, total in asistencias.values_list(
+        'parvulo__sala_nivel', 'parvulo__sala'
+    ).annotate(total=Count('id')):
         presentes[(nivel, sala)] = total
 
+    etiquetas_nivel = dict(Usuario.NivelesSala.choices)
     salas = []
     for sala, etiqueta_sala in Usuario.Salas.choices:
         nivel = Usuario.Salas.nivel_de(sala)
         parvulos = Parvulo.objects.filter(sala_nivel=nivel, sala=sala)
+        matriculados = parvulos.count()
+        presentes_hoy = presentes.get((nivel, sala), 0)
         salas.append({
             'nivel': nivel,
+            'nivel_etiqueta': etiquetas_nivel.get(nivel, nivel),
             'sala': sala,
             'nombre': etiqueta_sala,
-            'matriculados_count': parvulos.count(),
-            'presentes_count': presentes.get((nivel, sala), 0),
+            'matriculados_count': matriculados,
+            'presentes_count': presentes_hoy,
+            'porcentaje': round(presentes_hoy / matriculados * 100) if matriculados else 0,
             'educadora': Usuario.objects.filter(
                 rol=Usuario.Roles.DOCENTE,
                 sala=sala,
@@ -157,6 +168,7 @@ def _resumen_salas():
 @login_required
 def dashboard_view(request):
     """Panel general de administración con datos reales de la base de datos."""
+    periodo = resolver_periodo(request)
 
     total_parvulos = Parvulo.objects.count()
     asistentes_hoy = Asistencia.objects.filter(
@@ -172,14 +184,81 @@ def dashboard_view(request):
     ).count()
     alertas_activas = Parvulo.objects.exclude(detalles_medicos='').count()
 
+    salas = _resumen_salas(periodo)
+    niveles_resumen = []
+    for valor, etiqueta in Usuario.NivelesSala.choices:
+        salas_del_nivel = [sala for sala in salas if sala['nivel'] == valor]
+        matriculados_nivel = sum(
+            sala['matriculados_count'] for sala in salas_del_nivel
+        )
+        niveles_resumen.append({
+            'nivel': valor,
+            'etiqueta': etiqueta,
+            'salas': len(salas_del_nivel),
+            'matriculados': matriculados_nivel,
+            'porcentaje': (
+                round(matriculados_nivel / total_parvulos * 100)
+                if total_parvulos else 0
+            ),
+        })
+
     context = {
         'total_parvulos': total_parvulos,
         'asistencia_hoy': asistencia_hoy,
         'docentes_activos': docentes_activos,
         'alertas_activas': alertas_activas,
-        'salas': _resumen_salas(),
+        'salas': salas,
+        'niveles_resumen': niveles_resumen,
+        'hoy': timezone.localdate(),
+        'periodo_seleccionado': periodo,
     }
     return render(request, 'administrador/dashboard.html', context)
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def periodos_view(request):
+    """Panel ejecutivo de períodos escolares con volumen de registros por período."""
+    periodos = list(
+        PeriodoEscolar.objects.annotate(
+            asistencias_count=Count('asistencias', distinct=True),
+            retiros_count=Count('retiros', distinct=True),
+            novedades_count=Count('novedades', distinct=True),
+            observaciones_count=Count('observaciones_personales', distinct=True),
+        ).order_by('-anio', '-semestre')
+    )
+    vigente = periodo_activo()
+    clave_vigente = (vigente.anio, vigente.semestre) if vigente else None
+
+    for periodo in periodos:
+        clave = (periodo.anio, periodo.semestre)
+        if clave_vigente is None:
+            periodo.estado = 'Sin activo'
+        elif clave == clave_vigente:
+            periodo.estado = 'Activo'
+        elif clave < clave_vigente:
+            periodo.estado = 'Histórico'
+        else:
+            periodo.estado = 'Futuro'
+
+    context = {
+        'periodos': periodos,
+        'periodo_vigente': vigente,
+        'total_periodos': len(periodos),
+        'periodos_historicos': sum(1 for p in periodos if p.estado == 'Histórico'),
+        'periodos_futuros': sum(1 for p in periodos if p.estado == 'Futuro'),
+        'admin_periodo_add_url': reverse('admin:administrador_periodoescolar_add'),
+    }
+    return render(request, 'administrador/periodos.html', context)
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def periodo_activar_view(request, periodo_id):
+    """Activa un período desde el panel; los nuevos registros usarán ese período."""
+    periodo = get_object_or_404(PeriodoEscolar, pk=periodo_id)
+    activar_periodo(periodo)
+    messages.success(request, f'Período {periodo.etiqueta} activado correctamente.')
+    return redirect('administrador:periodos')
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)

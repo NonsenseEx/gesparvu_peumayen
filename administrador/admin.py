@@ -1,7 +1,8 @@
 """Registro en el admin de Django de los modelos de control del sistema."""
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from .models import EventoAuditoria, PeriodoEscolar
+from .periodos import activar_periodo
 
 
 @admin.register(PeriodoEscolar)
@@ -11,6 +12,20 @@ class PeriodoEscolarAdmin(admin.ModelAdmin):
     list_display = ('anio', 'semestre', 'fecha_inicio', 'fecha_fin', 'activo')
     list_filter = ('activo', 'anio', 'semestre')
     ordering = ('-anio', '-semestre')
+    actions = ['activar_periodos']
+
+    @admin.action(description='Activar el período seleccionado (desactiva los demás)')
+    def activar_periodos(self, request, queryset):
+        """Fija un solo período activo, que será usado por los nuevos registros."""
+        if queryset.count() != 1:
+            self.message_user(
+                request, 'Selecciona exactamente un período.', messages.ERROR
+            )
+            return
+        periodo = activar_periodo(queryset.first())
+        self.message_user(
+            request, f'Período {periodo.etiqueta} activado.', messages.SUCCESS
+        )
 
 
 @admin.register(EventoAuditoria)

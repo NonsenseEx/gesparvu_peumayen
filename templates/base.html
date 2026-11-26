@@ -15,6 +15,7 @@
         #sidebar { min-width: 250px; max-width: 250px; min-height: 100vh; transition: all 0.3s; }
         #content { width: 100%; padding: 20px; }
         .theme-toggle-btn { cursor: pointer; }
+        .nav-section-label { display: block; padding: .75rem .5rem .25rem; font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--bs-secondary-color); }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -44,12 +45,6 @@
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li>
-                            <a class="dropdown-item" href="{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:mi_sala' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
-                                <i class="bi bi-speedometer2 me-2"></i>Mi Panel
-                            </a>
-                        </li>
-                        <li><hr class="dropdown-divider"></li>
-                        <li>
                             <a class="dropdown-item text-danger" href="{% url 'administrador:logout' %}">
                                 <i class="bi bi-box-arrow-right me-2"></i>Cerrar Sesión
                             </a>
@@ -66,13 +61,30 @@
         {% if user.is_authenticated %}
             {% avisos_sin_leer user as avisos_pendientes %}
             <nav id="sidebar" class="bg-body-tertiary border-end p-3">
+                {# Selector global de período: no modifica los enlaces del menú acordado. #}
+                {% if periodos_disponibles %}
+                    <div class="mb-3">
+                        <label for="periodoSelector" class="form-label small text-muted mb-1">
+                            <i class="bi bi-calendar3 me-1"></i>Período escolar
+                        </label>
+                        <select id="periodoSelector" class="form-select form-select-sm" aria-label="Período escolar">
+                            {% for periodo in periodos_disponibles %}
+                                <option value="{{ periodo.pk }}" {% if periodo_actual and periodo.pk == periodo_actual.pk %}selected{% endif %}>
+                                    {{ periodo.etiqueta }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
                 <ul class="nav nav-pills flex-column mb-auto">
                     {% if user.is_superuser or user.rol == 'ADMIN' %}
+                        <li><span class="nav-section-label">Resumen</span></li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a>
                         </li>
+                        <li><span class="nav-section-label">Personas</span></li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat</a>
+                            <a href="{% url 'administrador:parvulos' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-person me-2"></i>Párvulos</a>
                         </li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'administrador:docentes' %}" class="nav-link link-body-emphasis"><i class="bi bi-person-badge me-2"></i>Docentes</a>
@@ -81,12 +93,18 @@
                             <a href="{% url 'administrador:apoderados' %}" class="nav-link link-body-emphasis"><i class="bi bi-people me-2"></i>Apoderados</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:parvulos' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-person me-2"></i>Párvulos</a>
+                            <a href="{% url 'administrador:usuarios' %}" class="nav-link link-body-emphasis"><i class="bi bi-person-lines-fill me-2"></i>Usuarios</a>
                         </li>
-                        <li class="nav-item ms-3">
-                            <a href="{% url 'administrador:parvulos' %}?nivel=SALA_CUNA" class="nav-link link-body-emphasis nav-link-sm py-0"><i class="bi bi-circle me-2"></i>Sala Cuna</a>
-                            <a href="{% url 'administrador:parvulos' %}?nivel=NIVEL_MEDIO" class="nav-link link-body-emphasis nav-link-sm py-0"><i class="bi bi-circle me-2"></i>Nivel Medio</a>
-                            <a href="{% url 'administrador:parvulos' %}?nivel=TRANSICION" class="nav-link link-body-emphasis nav-link-sm py-0"><i class="bi bi-circle me-2"></i>Transición</a>
+                        <li><span class="nav-section-label">Operación</span></li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat</a>
+                        </li>
+                        <li><span class="nav-section-label">Configuración</span></li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'administrador:periodos' %}" class="nav-link link-body-emphasis"><i class="bi bi-calendar3-range me-2"></i>Períodos escolares</a>
+                        </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'admin:administrador_eventoauditoria_changelist' %}" class="nav-link link-body-emphasis"><i class="bi bi-shield-check me-2"></i>Auditoría</a>
                         </li>
                     {% elif user.perfil_apoderado or user.rol == 'APODERADO' %}
                         <li class="nav-item mb-1">
@@ -152,6 +170,13 @@
                 {% endfor %}
             {% endif %}
 
+            {% if user.is_authenticated and periodo_actual and periodo_activo and periodo_actual.pk != periodo_activo.pk %}
+                <div class="alert alert-info alert-dismissible fade show" role="alert">
+                    Estás revisando <strong>{{ periodo_actual.etiqueta }}</strong>. Los nuevos registros se guardarán en el período activo <strong>{{ periodo_activo.etiqueta }}</strong>.
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endif %}
+
             {% block content %}{% endblock %}
         </main>
     </div>
@@ -182,6 +207,16 @@
             } else {
                 themeIcon.className = 'bi bi-moon-stars-fill';
             }
+        }
+    </script>
+    <script>
+        const selectorPeriodo = document.getElementById('periodoSelector');
+        if (selectorPeriodo) {
+            selectorPeriodo.addEventListener('change', function () {
+                const url = new URL(window.location.href);
+                url.searchParams.set('periodo', this.value);
+                window.location.assign(url.toString());
+            });
         }
     </script>
     {% block extra_js %}{% endblock %}

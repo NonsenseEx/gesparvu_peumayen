@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from administrador.models import EventoAuditoria, Usuario
+from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado, AvisoRetiro
 from docente.models import Asistencia, Parvulo
 
@@ -295,4 +295,82 @@ class AsistenciaYRetiroTest(TestCase):
 
         self.assertEqual(respuesta.status_code, 403)
         self.assertEqual(Retiro.objects.count(), 0)
+
+
+class PeriodosRecepcionTest(TestCase):
+    """Recepción consulta por período pero siempre marca ingresos en el activo."""
+
+    def setUp(self):
+        self.recepcionista = Usuario.objects.create_user(
+            username='recepcion-periodos',
+            rut='51515151-5',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.apoderado = Apoderado.objects.create(
+            rut='52525252-5',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='53535353-5',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=self.apoderado,
+        )
+        self.activo = periodo_activo()
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+        self.client.force_login(self.recepcionista)
+
+    def test_el_selector_de_periodos_esta_disponible_en_recepcion(self):
+        """Todos los roles ven el mismo selector global sin tocar el menú."""
+        respuesta = self.client.get(reverse('recepcion:dashboard'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'id="periodoSelector"')
+        self.assertContains(respuesta, '2026 · 1° semestre')
+        self.assertContains(respuesta, '2027 · 2° semestre')
+
+    def test_dashboard_y_listado_separan_la_asistencia_por_periodo(self):
+        """Un ingreso en 2026-1 no aparece al consultar 2026-2."""
+        Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=timezone.localdate(),
+            hora_ingreso='09:00',
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            periodo=self.historico,
+        )
+
+        pasado = self.client.get(
+            reverse('recepcion:dashboard'), {'periodo': self.historico.pk}
+        )
+        presente = self.client.get(
+            reverse('recepcion:dashboard'), {'periodo': self.activo.pk}
+        )
+        listado_pasado = self.client.get(
+            reverse('recepcion:registro_asistencia'), {'periodo': self.historico.pk}
+        )
+        listado_presente = self.client.get(
+            reverse('recepcion:registro_asistencia'), {'periodo': self.activo.pk}
+        )
+
+        self.assertEqual(
+            [m['tipo'] for m in pasado.context['ultimos_movimientos']], ['ENTRADA']
+        )
+        self.assertEqual(presente.context['ultimos_movimientos'], [])
+        self.assertEqual(len(listado_pasado.context['asistencias_hoy']), 1)
+        self.assertEqual(len(listado_presente.context['asistencias_hoy']), 0)
+
+    def test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo(self):
+        """El ingreso por RUN ignora el período que se esté revisando."""
+        url = f"{reverse('recepcion:registro_asistencia')}?periodo={self.historico.pk}"
+
+        respuesta = self.client.post(url, {'rut': self.parvulo.rut})
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(Asistencia.objects.get().periodo, self.activo)
+        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
 

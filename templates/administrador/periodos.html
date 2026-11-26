@@ -1,0 +1,127 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Períodos escolares - GESPARVU{% endblock %}
+
+{% block admin_title %}Períodos escolares{% endblock %}
+{% block admin_subtitle %}Configuración académica · el período activo define dónde se guardan los nuevos registros{% endblock %}
+
+{% block admin_actions %}
+    <a href="{% url 'administrador:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Dashboard
+    </a>
+    <a href="{{ admin_periodo_add_url }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-calendar-plus me-1"></i>Nuevo período
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-primary);">
+                <i class="bi bi-calendar3 admin-kpi-icon"></i>
+                <div class="admin-kpi-label">Total de períodos</div>
+                <div class="admin-kpi-value">{{ total_periodos }}</div>
+                <div class="admin-kpi-meta">Catálogo disponible para consulta</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-success);">
+                <i class="bi bi-calendar-check-fill admin-kpi-icon"></i>
+                <div class="admin-kpi-label">Período vigente</div>
+                <div class="admin-kpi-value h4 mt-2">{% if periodo_vigente %}{{ periodo_vigente.etiqueta }}{% else %}Sin activo{% endif %}</div>
+                <div class="admin-kpi-meta">Destino de las altas nuevas</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-secondary);">
+                <i class="bi bi-clock-history admin-kpi-icon"></i>
+                <div class="admin-kpi-label">Históricos</div>
+                <div class="admin-kpi-value">{{ periodos_historicos }}</div>
+                <div class="admin-kpi-meta">Solo lectura para consulta</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-info);">
+                <i class="bi bi-hourglass-split admin-kpi-icon"></i>
+                <div class="admin-kpi-label">Futuros</div>
+                <div class="admin-kpi-value">{{ periodos_futuros }}</div>
+                <div class="admin-kpi-meta">Planificados en el catálogo</div>
+            </div>
+        </div>
+    </div>
+
+    <section class="admin-panel">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-list-ul me-2 text-primary"></i>Catálogo de períodos</h2>
+            <span class="admin-chip"><i class="bi bi-info-circle me-1"></i>Alta y edición en el admin de Django</span>
+        </div>
+        <div class="admin-panel-body admin-panel-body--flush">
+            <div class="table-responsive">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Período</th>
+                            <th>Rango de fechas</th>
+                            <th>Estado</th>
+                            <th>Asistencias</th>
+                            <th>Retiros</th>
+                            <th>Novedades / observaciones</th>
+                            <th class="text-end">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for periodo in periodos %}
+                        <tr>
+                            <td class="fw-semibold">{{ periodo.etiqueta }}</td>
+                            <td class="small text-muted">
+                                {{ periodo.fecha_inicio|date:"d/m/Y" }} — {{ periodo.fecha_fin|date:"d/m/Y" }}
+                            </td>
+                            <td>
+                                {% if periodo.estado == 'Activo' %}
+                                    <span class="badge text-bg-success">Activo</span>
+                                {% elif periodo.estado == 'Histórico' %}
+                                    <span class="badge text-bg-secondary">Histórico</span>
+                                {% elif periodo.estado == 'Futuro' %}
+                                    <span class="badge text-bg-info">Futuro</span>
+                                {% else %}
+                                    <span class="badge text-bg-warning text-dark">Sin activo</span>
+                                {% endif %}
+                            </td>
+                            <td class="fw-semibold">{{ periodo.asistencias_count }}</td>
+                            <td class="fw-semibold">{{ periodo.retiros_count }}</td>
+                            <td>{{ periodo.novedades_count }} / {{ periodo.observaciones_count }}</td>
+                            <td class="text-end">
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'administrador:dashboard' %}?periodo={{ periodo.pk }}"
+                                       class="btn btn-outline-primary">
+                                        <i class="bi bi-eye me-1"></i>Consultar
+                                    </a>
+                                    {% if periodo.estado != 'Activo' %}
+                                    <form method="post" action="{% url 'administrador:periodo_activar' periodo.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-outline-success"
+                                                onclick="return confirm('¿Activar {{ periodo.etiqueta }}? los nuevos registros irán a ese período.');">
+                                            <i class="bi bi-check2-circle me-1"></i>Activar
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                    <a href="{% url 'admin:administrador_periodoescolar_change' periodo.pk %}"
+                                       class="btn btn-outline-secondary" title="Editar en el admin">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                No hay períodos escolares registrados.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+{% endblock %}

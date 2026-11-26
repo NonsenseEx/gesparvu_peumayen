@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{# Base visual común del módulo administrador: estilo executive/analytical. #}
+{% block extra_css %}
+<style>
+    .admin-page { padding-bottom: 2.5rem; }
+    .admin-page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-bottom: 1rem;
+        margin-bottom: 1.5rem;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+    .admin-eyebrow {
+        font-size: .72rem;
+        font-weight: 700;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+        color: var(--bs-secondary-color);
+    }
+    .admin-title {
+        font-size: 1.8rem;
+        font-weight: 700;
+        letter-spacing: -.02em;
+        margin: .25rem 0 .15rem;
+    }
+    .admin-subtitle { margin: 0; color: var(--bs-secondary-color); font-size: .95rem; }
+    .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+    .admin-kpi {
+        position: relative;
+        height: 100%;
+        padding: 1rem 1.15rem;
+        border: 1px solid var(--bs-border-color);
+        border-top: 3px solid var(--admin-accent, var(--bs-primary));
+        border-radius: .75rem;
+        background: var(--bs-body-bg);
+        box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .03);
+    }
+    .admin-kpi-icon {
+        position: absolute;
+        top: .9rem;
+        right: 1rem;
+        font-size: 1.6rem;
+        line-height: 1;
+        color: var(--admin-accent, var(--bs-primary));
+        opacity: .35;
+    }
+    .admin-kpi-label {
+        font-size: .72rem;
+        font-weight: 700;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        color: var(--bs-secondary-color);
+    }
+    .admin-kpi-value {
+        font-size: 2rem;
+        font-weight: 700;
+        line-height: 1.1;
+        margin: .35rem 0 .2rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .admin-kpi-meta { font-size: .8rem; color: var(--bs-secondary-color); }
+
+    .admin-panel {
+        height: 100%;
+        overflow: hidden;
+        border: 1px solid var(--bs-border-color);
+        border-radius: .75rem;
+        background: var(--bs-body-bg);
+        box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .03);
+    }
+    .admin-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+        padding: .9rem 1.1rem;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+    .admin-panel-title { margin: 0; font-size: 1rem; font-weight: 700; }
+    .admin-panel-body { padding: 1.1rem; }
+    .admin-panel-body--flush { padding: 0; }
+
+    .admin-table thead th {
+        font-size: .72rem;
+        font-weight: 700;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: var(--bs-secondary-color);
+        border-bottom: 1px solid var(--bs-border-color);
+        white-space: nowrap;
+    }
+    .admin-meter {
+        height: .4rem;
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--bs-tertiary-bg);
+    }
+    .admin-meter-bar { height: 100%; border-radius: 1rem; background: var(--bs-primary); }
+    .admin-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        padding: .2rem .6rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: 2rem;
+        font-size: .75rem;
+        font-weight: 600;
+    }
+    .admin-mini-stat {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: .55rem 0;
+        border-bottom: 1px dashed var(--bs-border-color);
+    }
+    .admin-mini-stat:last-child { border-bottom: 0; }
+    .admin-mini-stat-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
+    {% block admin_extra_css %}{% endblock %}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid admin-page">
+    <header class="admin-page-head">
+        <div>
+            <div class="admin-eyebrow">GESPARVU · Sede Peumayén</div>
+            <h1 class="admin-title">{% block admin_title %}{% endblock %}</h1>
+            <p class="admin-subtitle">{% block admin_subtitle %}{% endblock %}</p>
+        </div>
+        <div class="admin-actions">{% block admin_actions %}{% endblock %}</div>
+    </header>
+    {% block admin_content %}{% endblock %}
+</div>
+{% endblock %}
