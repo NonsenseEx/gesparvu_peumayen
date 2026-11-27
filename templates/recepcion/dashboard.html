@@ -9,14 +9,23 @@
         <span class="badge bg-dark fs-6" id="clock">Control de Puerta</span>
     </div>
 
-    <div class="row g-4 mb-4">
-        <!-- Chat para informar retiros al docente -->
-        <div class="col-lg-6">
-            {% include "notificaciones/_chat.html" %}
+    <div class="card shadow-sm mb-4 border-primary">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h5 class="fw-bold mb-1"><i class="bi bi-chat-dots me-2 text-primary"></i>Chat con administración</h5>
+                <p class="text-muted mb-0 small">
+                    Tu conversación es privada, solo admite texto y se borra al terminar la jornada.
+                </p>
+            </div>
+            <a href="{% url 'recepcion:chat' %}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Abrir chat
+            </a>
         </div>
+    </div>
 
+    <div class="row g-4 mb-4">
         <!-- Lector de QR -->
-        <div class="col-lg-6">
+        <div class="col-12">
             <div class="card shadow-sm h-100">
                 <div class="card-header bg-body border-0 pt-3 d-flex justify-content-between align-items-center">
                     <h5 class="fw-bold mb-0"><i class="bi bi-qr-code-scan me-2 text-primary"></i>Lector de QR</h5>

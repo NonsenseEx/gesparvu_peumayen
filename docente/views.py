@@ -83,12 +83,6 @@ def dashboard_view(request):
     return redirect('docente:mi_sala')
 
 
-@rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
-def chat_view(request):
-    """Chat de emergencia entre docentes, recepción y administración."""
-    return render(request, 'docente/chat.html')
-
-
 @rol_requerido(Usuario.Roles.DOCENTE)
 def perfil_view(request):
     """Permite al docente actualizar sus datos personales y contraseña."""

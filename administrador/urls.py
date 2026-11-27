@@ -1,6 +1,8 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
+from notificaciones import views as chat_views
+
 from . import views
 from .forms import PasswordResetRequestForm, PasswordResetSetForm
 
@@ -49,7 +51,9 @@ urlpatterns = [
     path('dashboard/', views.dashboard_view, name='dashboard'),
     path('periodos/', views.periodos_view, name='periodos'),
     path('periodos/<int:periodo_id>/activar/', views.periodo_activar_view, name='periodo_activar'),
-    path('chat/', views.chat_view, name='chat'),
+    path('chat/', chat_views.inbox_view, name='chat'),
+    path('chat/estado/', chat_views.chat_estado_view, name='chat_estado'),
+    path('chat/aviso-global/', chat_views.aviso_global_view, name='aviso_global'),
     path('docentes/', views.docentes_lista_view, name='docentes'),
     path('apoderados/', views.apoderados_lista_view, name='apoderados'),
     path('usuarios/', views.usuarios_lista_view, name='usuarios'),

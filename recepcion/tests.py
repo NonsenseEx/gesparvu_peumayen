@@ -374,3 +374,33 @@ class PeriodosRecepcionTest(TestCase):
         self.assertEqual(Asistencia.objects.get().periodo, self.activo)
         self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
 
+
+class ChatDeRecepcionTest(TestCase):
+    """Recepción accede a su chat privado, sin el canal compartido anterior."""
+
+    def setUp(self):
+        self.recepcionista = Usuario.objects.create_user(
+            username='recepcion-chat-test',
+            rut='54545454-5',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.recepcionista)
+
+    def test_el_dashboard_enlaza_el_chat_y_no_incrusta_el_canal_viejo(self):
+        respuesta = self.client.get(reverse('recepcion:dashboard'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, reverse('recepcion:chat'))
+        self.assertNotContains(respuesta, 'id="chat-docente"')
+
+    def test_la_recepcion_ve_su_conversacion_aislada(self):
+        respuesta = self.client.get(reverse('recepcion:chat'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.context['sala'], f'privado_{self.recepcionista.pk}'
+        )
+        self.assertContains(respuesta, 'Chat con administración')
+        self.assertNotContains(respuesta, 'type="file"')
+

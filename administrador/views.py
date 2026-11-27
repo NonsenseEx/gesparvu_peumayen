@@ -262,12 +262,6 @@ def periodo_activar_view(request, periodo_id):
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
-def chat_view(request):
-    """Vista exclusiva para el chat con docentes y recepción."""
-    return render(request, 'administrador/chat.html')
-
-
-@rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def docentes_lista_view(request):
     """Listado de docentes con filtros por nivel, sala y estado."""
     busqueda = request.GET.get('q', '').strip()

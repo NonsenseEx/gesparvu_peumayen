@@ -118,6 +118,13 @@ class MenuAdministradorTest(TestCase):
         self.assertContains(respuesta, reverse('administrador:chat'))
         self.assertNotContains(respuesta, 'id="chat-docente"')
 
+    def test_el_inbox_incluye_el_aviso_global_y_no_admite_adjuntos(self):
+        respuesta = self.client.get(reverse('administrador:chat'))
+
+        self.assertContains(respuesta, reverse('administrador:aviso_global'))
+        self.assertContains(respuesta, 'Aviso global')
+        self.assertNotContains(respuesta, 'type="file"')
+
 
 class ApoderadosAdministradorTest(TestCase):
     """El listado distingue titulares de autorizados y sus relaciones."""

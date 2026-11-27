@@ -353,6 +353,7 @@ class FiltrosDelApoderadoTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala='3',
             apoderado_titular=self.titular,
         )
         self.activo = periodo_activo()
@@ -402,6 +403,55 @@ class FiltrosDelApoderadoTest(TestCase):
         self.assertEqual(
             {r.pk for r in todos.context['retiros']}, {viejo.pk, actual.pk}
         )
+
+    def test_el_historial_filtra_por_sala_y_parvulo(self):
+        """Los retiros se separan por sala y por párvulo sin mezclarlos."""
+        otro = Parvulo.objects.create(
+            rut='16666777-8',
+            nombre='Marta',
+            apellido='Díaz',
+            fecha_nacimiento=date(2020, 8, 1),
+            sala_nivel=Parvulo.Niveles.TRANSICION,
+            sala='7',
+            apoderado_titular=self.titular,
+        )
+        retiro_tres = self._crear_retiro(self.activo)
+        retiro_siete = Retiro.objects.create(
+            parvulo=otro,
+            retirado_por=self.titular,
+            recepcionista=self.recepcionista,
+            firma_digital='firmas/prueba.png',
+            periodo=self.activo,
+        )
+
+        por_sala = self.client.get(self.url, {'sala': '7'})
+        self.assertEqual([r.pk for r in por_sala.context['retiros']], [retiro_siete.pk])
+
+        por_parvulo = self.client.get(self.url, {'parvulo': self.parvulo.pk})
+        self.assertEqual([r.pk for r in por_parvulo.context['retiros']], [retiro_tres.pk])
+
+    def test_los_filtros_sobreviven_al_marcar_todos_como_leidos(self):
+        """El POST de avisos conserva período, sala, párvulo, tipo y fechas."""
+        retiro = self._crear_retiro(self.historico)
+        AvisoRetiro.objects.create(retiro=retiro, destinatario=self.titular)
+
+        respuesta = self.client.post(self.url, {
+            'marcar_leidos': '1',
+            'periodo': self.historico.pk,
+            'sala': '3',
+            'parvulo': self.parvulo.pk,
+            'tipo': 'titular',
+            'desde': '2026-03-01',
+            'hasta': '2026-03-31',
+        })
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
+        self.assertIn('sala=3', respuesta.url)
+        self.assertIn(f'parvulo={self.parvulo.pk}', respuesta.url)
+        self.assertIn('tipo=titular', respuesta.url)
+        self.assertIn('desde=2026-03-01', respuesta.url)
+        self.assertTrue(AvisoRetiro.objects.get().leido)
 
     def test_el_dashboard_del_apoderado_respeta_el_periodo(self):
         """Los retiros recientes del portal cambian con el período elegido."""

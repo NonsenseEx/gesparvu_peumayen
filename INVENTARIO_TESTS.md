@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 26/11/2026 · Estado: **77 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 26/11/2026 · Estado: **107 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 25 pruebas
+## `administrador/tests.py` — 26 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -15,6 +15,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `DashboardAdministradorTest.test_listado_de_parvulos_filtra_por_nivel_y_sala` | Filtra el listado de párvulos por nivel y número de sala. | HTTP 200; solo el párvulo de la sala 3; la sala 4 devuelve lista vacía. | Panel Párvulos · filtros |
 | administrador/tests.py | `MenuAdministradorTest.test_las_vistas_del_menu_responden` | Recorre las vistas del menú: chat, docentes, apoderados y párvulos. | Las cuatro vistas responden HTTP 200. | Navegación del administrador |
 | administrador/tests.py | `MenuAdministradorTest.test_el_chat_no_aparece_debajo_del_dashboard` | Verifica que el chat tenga vista propia y no esté incrustado en el dashboard. | HTTP 200; el HTML enlaza al chat y no contiene `id="chat-docente"`. | Navegación · chat propio |
+| administrador/tests.py | `MenuAdministradorTest.test_el_inbox_incluye_el_aviso_global_y_no_admite_adjuntos` | Revisa el inbox de mensajería del administrador. | El HTML enlaza al aviso global, muestra el bloque "Aviso global" y no ofrece `type="file"`. | Mensajería · inbox + broadcast |
 | administrador/tests.py | `ApoderadosAdministradorTest.test_titulares_y_autorizados_aparecen_en_bloques_distintos` | Comprueba la separación de titulares y autorizados en el listado. | Contexto con un titular y un autorizado; el HTML muestra "Puede retirar" y "Autorizado por". | Panel Apoderados · relaciones |
 | administrador/tests.py | `ApoderadosAdministradorTest.test_filtro_por_tipo_separa_los_bloques` | Aplica el filtro `tipo=autorizado` al listado de apoderados. | Titulares vacíos; solo el autorizado en el bloque de autorizados. | Panel Apoderados · filtro |
 | administrador/tests.py | `CrearAutorizadoAdminTest.test_crea_un_apoderado_no_titular` | Envía el formulario de creación de usuario con rol apoderado y foto. | Redirección 302 a apoderados; perfil creado con `es_titular=False`. | Gestión de usuarios · alta de autorizados |
@@ -39,7 +40,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `apoderado/tests.py` — 18 pruebas
+## `apoderado/tests.py` — 20 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -56,6 +57,8 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `AvisoDeRetiroTest.test_un_autorizado_solo_ve_sus_propios_retiros` | Un autorizado consulta el historial tras un retiro propio. | 1 solo retiro en el contexto, realizado por ese autorizado. | Historial · ámbito del autorizado |
 | apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_separa_los_retiros_por_periodo` | Crea retiros en 2026-1 y 2026-2 y filtra por cada período. | Cada consulta devuelve únicamente el retiro de su período. | E1 · historial por período |
 | apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_filtra_por_rango_de_fechas` | Filtra por `desde=2026-03-01&hasta=2026-03-31` y por una fecha inválida. | Solo el retiro de marzo; con fecha inválida se devuelven todos. | E1 · historial por fechas |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_filtra_por_sala_y_parvulo` | Crea retiros en las salas 3 y 7 y filtra por sala y por párvulo. | Cada filtro devuelve únicamente el retiro correspondiente. | E1 · historial por sala y párvulo |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_los_filtros_sobreviven_al_marcar_todos_como_leidos` | Envía `marcar_leidos` con período, sala, párvulo, tipo y fechas. | 302 conservando los cinco filtros en la URL; el aviso queda leído. | E1 · persistencia de filtros |
 | apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_dashboard_del_apoderado_respeta_el_periodo` | Compara los retiros recientes del portal en 2026-1 y 2026-2. | Cada período muestra 1 retiro correspondiente a su etiqueta. | E1 · dashboard apoderado |
 | apoderado/tests.py | `FiltrosDelApoderadoTest.test_la_informacion_nueva_va_al_activo_aunque_se_consulte_otro` | Publica información importante revisando 2026-1. | Registro creado en 2026-2; redirección conserva `periodo=2026-1`. | E1 · altas al activo |
 | apoderado/tests.py | `AvisoIndividualTest.test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial` | El titular envía POST al aviso propio con `next` interno. | 302 al historial; aviso con `leido=True`. | E1 · aviso individual |
@@ -64,7 +67,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `docente/tests.py` — 18 pruebas
+## `docente/tests.py` — 19 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -76,6 +79,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_10_salas_estan_ordenadas_por_nivel` | Revisa el listado de salas de "Mi sala de clases". | Salas 1 a 10 en orden; 2 Sala Cuna, 4 Nivel Medio y 4 Transición. | Menú docente · 10 salas |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_nivel_se_deriva_de_la_sala_elegida` | Selecciona la sala 5 y comprueba el nivel calculado. | Nivel Medio y sala 5 en el contexto. | Nivel derivado · `Usuario.Salas.nivel_de` |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_vistas_del_nuevo_menu_responden` | Recorre chat, mi sala y perfil. | Las tres vistas responden HTTP 200. | Navegación docente |
+| docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_dashboard_enlaza_el_chat_privado_y_no_el_canal_compartido` | Abre "Mi sala" y busca el acceso al chat. | HTTP 200; enlaza al chat y no aparece `id="chat-docente"`. | Mensajería · chat privado |
 | docente/tests.py | `ObservacionPersonalTest.test_registra_y_muestra_la_observacion_en_la_ficha` | Guarda una observación con gravedad, hora y sugerencia y abre la ficha. | 302; objeto persistido; la ficha muestra el historial, la descripción y la sugerencia. | Observaciones personales |
 | docente/tests.py | `ObservacionPersonalTest.test_la_ficha_del_docente_ofrece_el_boton_de_observacion` | Busca el enlace de registro de observación en la ficha. | El HTML contiene la URL `registrar_observacion`. | Ficha compartida · UI |
 | docente/tests.py | `ObservacionPersonalTest.test_el_formulario_exige_descripcion_y_gravedad` | Valida el formulario con descripción y gravedad vacías. | Formulario inválido con errores en `gravedad` y `descripcion`. | Validación de observaciones |
@@ -89,15 +93,38 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `notificaciones/tests.py` — 0 pruebas
+## `notificaciones/tests.py` — 24 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
-| notificaciones/tests.py | — | Archivo sin casos de prueba; el chat se cubre indirectamente en `administrador/tests.py` y `docente/tests.py`. | N/A (sin ejecución). | Chat / WebSocket · pendiente de cobertura directa |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_el_docente_ve_su_propia_conversacion_aislada` | Abre el chat con usuario docente. | HTTP 200; sala `privado_<id>`; sin input de archivo. | Chat aislado · vista docente |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_el_docente_no_puede_abrir_la_conversacion_de_otro_por_get` | Envía `?con=` de otro usuario siendo docente. | HTTP 200; se muestra únicamente su propia sala. | Aislamiento · parámetro ignorado |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_un_apoderado_no_puede_entrar_al_chat` | Un apoderado abre la URL del chat docente. | HTTP 403; ningún mensaje creado. | Permisos · roles |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_el_inbox_del_admin_lista_solo_personal_operativo` | Abre el inbox del administrador. | HTTP 200; solo docentes y recepcionistas activos. | Inbox admin · listado |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_el_admin_abre_una_conversacion_y_ve_solo_sus_mensajes` | Selecciona una conversación por `?con=`. | Contexto con el mensaje de esa sala y HTML con su contenido. | Inbox admin · historial |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_el_estado_del_inbox_devuelve_json_para_polling` | Consulta el endpoint de estado. | JSON con último mensaje y hora de la conversación. | Inbox admin · polling |
+| notificaciones/tests.py | `ChatPrivadoViewTest.test_un_docente_no_puede_consultar_el_estado_del_inbox` | Un docente consulta el endpoint del inbox. | HTTP 403. | Permisos · polling |
+| notificaciones/tests.py | `AvisoGlobalViewTest.test_el_admin_publica_un_aviso_global_en_el_periodo_activo` | Publica un aviso como administrador. | 302; mensaje `GLOBAL`, sala `global`, sin destinatario, período activo. | Broadcast · alta |
+| notificaciones/tests.py | `AvisoGlobalViewTest.test_un_aviso_vacio_no_se_guarda` | Envía un mensaje solo con espacios. | 302; ningún mensaje creado. | Validación · texto |
+| notificaciones/tests.py | `AvisoGlobalViewTest.test_un_aviso_no_acepta_imagenes_ni_adjuntos` | Envía el aviso con una clave `imagen`. | 302; ningún mensaje creado. | Validación · sin adjuntos |
+| notificaciones/tests.py | `AvisoGlobalViewTest.test_un_docente_no_puede_publicar_un_aviso_global` | Un docente hace POST al broadcast. | HTTP 403; ningún mensaje creado. | Permisos · broadcast |
+| notificaciones/tests.py | `AvisoGlobalViewTest.test_un_get_no_publica_el_aviso` | Intenta publicar mediante GET. | HTTP 405; ningún mensaje creado. | Validación · método |
+| notificaciones/tests.py | `LimpiezaDiariaTest.test_los_mensajes_de_otro_dia_se_borran_al_entrar_al_chat` | Crea mensajes de ayer y de hoy y abre el chat. | El viejo se elimina; el de hoy permanece. | Borrado diario · acceso |
+| notificaciones/tests.py | `LimpiezaDiariaTest.test_el_comando_borra_solo_los_mensajes_anteriores` | Ejecuta `limpiar_chat_diario`. | Solo se borran los mensajes de jornadas anteriores. | Borrado diario · comando |
+| notificaciones/tests.py | `MensajeriaPorPeriodoTest.test_el_historial_muestra_solo_el_periodo_consultado` | Crea mensajes en dos períodos y consulta el histórico. | El contexto contiene solo los mensajes del período elegido. | Multianualidad · historial |
+| notificaciones/tests.py | `MensajeriaPorPeriodoTest.test_el_aviso_nuevo_va_al_activo_aunque_se_consulte_otro_periodo` | Publica un aviso con `?periodo` histórico. | El mensaje queda en el período activo. | E1 · altas al activo |
+| notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_el_docente_recibe_historial_y_envia_texto_a_su_sala` | Conecta al socket privado, recibe historial y envía texto. | Historial marcado; eco propio; mensaje guardado en su sala y período activo. | WebSocket · chat privado |
+| notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_un_docente_no_puede_conectarse_a_otra_sala` | Un docente intenta abrir la sala de otro. | Conexión rechazada. | WebSocket · aislamiento |
+| notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_el_admin_puede_abrir_y_escribir_en_cualquier_conversacion` | El admin entra a la sala de un docente y escribe. | Recibe su propio mensaje; autor y destinatario correctos. | WebSocket · admin |
+| notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_las_imagenes_y_adjuntos_se_rechazan` | Envía `imagen`, `archivo` y `mensaje` con `adjunto`. | Sin mensajes en el socket ni en la BD. | WebSocket · sin imágenes |
+| notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_las_altas_van_al_activo_aunque_el_socket_consulte_otro_periodo` | Conecta con `?periodo` histórico y envía texto. | El mensaje se guarda en el período activo. | WebSocket · altas al activo |
+| notificaciones/tests.py | `ChatGlobalWebSocketTest.test_el_aviso_llega_a_docente_y_recepcion` | Conectan admin, docente y recepción; el admin emite. | Los tres reciben el aviso `GLOBAL`; se guarda en sala `global`. | WebSocket · broadcast |
+| notificaciones/tests.py | `ChatGlobalWebSocketTest.test_un_apoderado_no_puede_conectarse_al_canal_global` | Un apoderado intenta conectarse al canal global. | Conexión rechazada. | WebSocket · permisos |
+| notificaciones/tests.py | `ChatGlobalWebSocketTest.test_un_docente_no_puede_enviar_un_aviso_global` | Un docente envía texto al canal global. | Sin mensaje en el socket ni en la BD. | WebSocket · permisos |
 
 ---
 
-## `recepcion/tests.py` — 16 pruebas
+## `recepcion/tests.py` — 18 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -117,6 +144,8 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `PeriodosRecepcionTest.test_el_selector_de_periodos_esta_disponible_en_recepcion` | Abre el panel de recepción con usuario de ese rol. | HTTP 200; selector global con 2026-1 y 2027-2. | E1 · selector para todos los roles |
 | recepcion/tests.py | `PeriodosRecepcionTest.test_dashboard_y_listado_separan_la_asistencia_por_periodo` | Crea un ingreso hoy en 2026-1 y consulta ambos períodos. | Movimiento y listado presentes en 2026-1; vacíos en 2026-2. | E1 · filtro en recepción |
 | recepcion/tests.py | `PeriodosRecepcionTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca ingreso por RUN revisando 2026-1. | Asistencia creada en 2026-2; redirección conserva 2026-1. | E1 · altas al activo |
+| recepcion/tests.py | `ChatDeRecepcionTest.test_el_dashboard_enlaza_el_chat_y_no_incrusta_el_canal_viejo` | Abre el panel de recepción. | HTTP 200; enlaza al chat y no aparece `id="chat-docente"`. | Mensajería · acceso recepción |
+| recepcion/tests.py | `ChatDeRecepcionTest.test_la_recepcion_ve_su_conversacion_aislada` | Abre el chat con usuario de recepción. | HTTP 200; sala `privado_<id>`; sin input de archivo. | Chat aislado · vista recepción |
 
 ---
 
@@ -132,13 +161,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 25 |
-| apoderado/tests.py | 18 |
-| docente/tests.py | 18 |
-| notificaciones/tests.py | 0 |
-| recepcion/tests.py | 16 |
+| administrador/tests.py | 26 |
+| apoderado/tests.py | 20 |
+| docente/tests.py | 19 |
+| notificaciones/tests.py | 24 |
+| recepcion/tests.py | 18 |
 | reportes/tests.py | 0 |
-| **Total** | **77** |
+| **Total** | **107** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -151,4 +180,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 77 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (39 compilados)`.
+Última ejecución: `Ran 107 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (39 compilados)`.

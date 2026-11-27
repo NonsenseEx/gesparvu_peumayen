@@ -21,6 +21,8 @@
                 <input type="hidden" name="tipo" value="{{ tipo_seleccionado }}">
                 <input type="hidden" name="desde" value="{{ desde|default:'' }}">
                 <input type="hidden" name="hasta" value="{{ hasta|default:'' }}">
+                <input type="hidden" name="sala" value="{{ sala_seleccionada|default:'' }}">
+                <input type="hidden" name="parvulo" value="{{ parvulo_seleccionado|default:'' }}">
                 <button type="submit" name="marcar_leidos" value="1" class="btn btn-outline-primary">
                     <i class="bi bi-check2-all me-2"></i>Marcar todo como leído
                 </button>
@@ -34,27 +36,47 @@
                 {% if periodo_actual %}
                     <input type="hidden" name="periodo" value="{{ periodo_actual.pk }}">
                 {% endif %}
-                <div class="col-md-3">
-                    <label for="tipo" class="form-label fw-bold">Filtrar por</label>
+                <div class="col-md-2">
+                    <label for="tipo" class="form-label fw-bold">Origen</label>
                     <select name="tipo" id="tipo" class="form-select">
-                        <option value="todos" {% if tipo_seleccionado == 'todos' %}selected{% endif %}>Todos los retiros</option>
-                        <option value="titular" {% if tipo_seleccionado == 'titular' %}selected{% endif %}>Retiros del titular</option>
-                        <option value="autorizado" {% if tipo_seleccionado == 'autorizado' %}selected{% endif %}>Retiros del autorizado</option>
+                        <option value="todos" {% if tipo_seleccionado == 'todos' %}selected{% endif %}>Todos</option>
+                        <option value="titular" {% if tipo_seleccionado == 'titular' %}selected{% endif %}>Titular</option>
+                        <option value="autorizado" {% if tipo_seleccionado == 'autorizado' %}selected{% endif %}>Autorizado</option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
+                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <select name="sala" id="sala" class="form-select">
+                        <option value="">Todas</option>
+                        {% for valor, etiqueta in salas_disponibles %}
+                            <option value="{{ valor }}" {% if sala_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="parvulo" class="form-label fw-bold">Párvulo</label>
+                    <select name="parvulo" id="parvulo" class="form-select">
+                        <option value="">Todos</option>
+                        {% for parvulo_opcion in parvulos %}
+                            <option value="{{ parvulo_opcion.pk }}" {% if parvulo_seleccionado == parvulo_opcion.pk|stringformat:"s" %}selected{% endif %}>
+                                {{ parvulo_opcion.nombre }} {{ parvulo_opcion.apellido }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <label for="desde" class="form-label fw-bold">Desde</label>
                     <input type="date" name="desde" id="desde" class="form-control" value="{{ desde|default:'' }}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label for="hasta" class="form-label fw-bold">Hasta</label>
                     <input type="date" name="hasta" id="hasta" class="form-control" value="{{ hasta|default:'' }}">
                 </div>
-                <div class="col-md-3 d-flex gap-2">
+                <div class="col-md-2 d-flex gap-2">
                     <button type="submit" class="btn btn-primary flex-grow-1">
                         <i class="bi bi-funnel me-1"></i>Filtrar
                     </button>
-                    <a href="{% url 'apoderado:historial_retiros' %}?periodo={{ periodo_actual.pk|default:'' }}" class="btn btn-outline-secondary" title="Limpiar filtro">
+                    <a href="{% url 'apoderado:historial_retiros' %}?periodo={{ periodo_actual.pk|default:'' }}" class="btn btn-outline-secondary" title="Limpiar filtros">
                         <i class="bi bi-arrow-counterclockwise"></i>
                     </a>
                 </div>

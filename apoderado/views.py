@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from administrador.models import periodo_activo as obtener_periodo_activo
+from administrador.models import Usuario, periodo_activo as obtener_periodo_activo
 from administrador.periodos import resolver_periodo, url_con_periodo
 from docente.models import InformacionImportante, Parvulo
 from recepcion.models import Retiro
@@ -340,10 +340,10 @@ def autorizados_view(request, parvulo_id=None):
 
 
 # -----------------------------------------------------------------------------
-# Historial de retiros: filtra por período, origen y rango de fechas.
+# Historial de retiros: filtra por período, origen, sala, párvulo y fechas.
 @login_required
 def historial_retiros_view(request):
-    """Muestra los retiros del apoderado con filtros de período y fecha."""
+    """Muestra los retiros del apoderado con todos sus filtros disponibles."""
     periodo = resolver_periodo(request)
     apoderado = _obtener_apoderado(request.user)
     if apoderado is None:
@@ -354,8 +354,19 @@ def historial_retiros_view(request):
         tipo = 'todos'
     desde_texto = request.GET.get('desde') or request.POST.get('desde') or ''
     hasta_texto = request.GET.get('hasta') or request.POST.get('hasta') or ''
+    sala = request.GET.get('sala') or request.POST.get('sala') or ''
+    parvulo_texto = request.GET.get('parvulo') or request.POST.get('parvulo') or ''
     desde = _fecha_de(desde_texto)
     hasta = _fecha_de(hasta_texto)
+
+    parvulos = Parvulo.objects.filter(
+        Q(apoderado_titular=apoderado) | Q(terceros_autorizados=apoderado)
+    ).distinct().order_by('sala_nivel', 'sala', 'apellido', 'nombre')
+    etiquetas_sala = dict(Usuario.Salas.choices)
+    salas_disponibles = [
+        (valor, etiquetas_sala.get(valor, f'Sala {valor}'))
+        for valor in sorted({p.sala for p in parvulos if p.sala})
+    ]
 
     retiros = Retiro.objects.filter(
         Q(retirado_por=apoderado) | Q(parvulo__apoderado_titular=apoderado)
@@ -377,6 +388,10 @@ def historial_retiros_view(request):
         retiros = retiros.filter(fecha_hora__date__gte=desde)
     if hasta:
         retiros = retiros.filter(fecha_hora__date__lte=hasta)
+    if sala:
+        retiros = retiros.filter(parvulo__sala=sala)
+    if parvulo_texto.isdigit():
+        retiros = retiros.filter(parvulo_id=int(parvulo_texto))
 
     if request.method == 'POST' and request.POST.get('marcar_leidos'):
         AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).update(
@@ -389,13 +404,19 @@ def historial_retiros_view(request):
             tipo=tipo,
             desde=desde_texto,
             hasta=hasta_texto,
+            sala=sala,
+            parvulo=parvulo_texto,
         ))
 
     sin_leer = AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).count()
     context = {
         'apoderado': apoderado,
         'retiros': retiros.order_by('-fecha_hora'),
+        'parvulos': parvulos,
+        'salas_disponibles': salas_disponibles,
         'tipo_seleccionado': tipo,
+        'sala_seleccionada': sala,
+        'parvulo_seleccionado': parvulo_texto,
         'sin_leer': sin_leer,
         'periodo_seleccionado': periodo,
         'desde': desde_texto,

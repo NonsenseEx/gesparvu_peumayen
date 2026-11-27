@@ -195,6 +195,13 @@ class EstructuraDelMenuDocenteTest(TestCase):
             with self.subTest(nombre=nombre):
                 self.assertEqual(self.client.get(reverse(nombre)).status_code, 200)
 
+    def test_el_dashboard_enlaza_el_chat_privado_y_no_el_canal_compartido(self):
+        respuesta = self.client.get(reverse('docente:mi_sala'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, reverse('docente:chat'))
+        self.assertNotContains(respuesta, 'id="chat-docente"')
+
 
 class ObservacionPersonalTest(TestCase):
     """La ficha de observación se guarda en el historial del párvulo."""

@@ -18,8 +18,12 @@
         .nav-section-label { display: block; padding: .75rem .5rem .25rem; font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--bs-secondary-color); }
     </style>
     {% block extra_css %}{% endblock %}
+    <script>
+        window.GESPARVU_USER_ID = {% if user.is_authenticated %}{{ user.pk }}{% else %}0{% endif %};
+    </script>
 </head>
 <body>
+    <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" style="z-index: 1080;"></div>
 
     <!-- Navbar Principal -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
@@ -97,7 +101,7 @@
                         </li>
                         <li><span class="nav-section-label">Operación</span></li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat</a>
+                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Mensajería</a>
                         </li>
                         <li><span class="nav-section-label">Configuración</span></li>
                         <li class="nav-item mb-1">
@@ -132,7 +136,7 @@
                         </li>
                     {% elif user.rol == 'DOCENTE' %}
                         <li class="nav-item mb-1">
-                            <a href="{% url 'docente:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-exclamation-triangle me-2"></i>Chat de Emergencia</a>
+                            <a href="{% url 'docente:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat con administración</a>
                         </li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'docente:mi_sala' %}" class="nav-link link-body-emphasis"><i class="bi bi-house-door me-2"></i>Mi sala de clases</a>
@@ -147,12 +151,15 @@
                         <li class="nav-item mb-1">
                             <a href="{% url 'recepcion:registro_asistencia' %}" class="nav-link link-body-emphasis"><i class="bi bi-calendar-check me-2"></i>Marcaje Asistencia</a>
                         </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'recepcion:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat con administración</a>
+                        </li>
                     {% else %}
                         <li class="nav-item mb-1">
                             <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat</a>
+                            <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Mensajería</a>
                         </li>
                     {% endif %}
                 </ul>
@@ -219,6 +226,69 @@
             });
         }
     </script>
+
+    {# Avisos globales: solo personal operativo activo; nunca apoderados. #}
+    {% if user.is_authenticated and user.is_active %}
+        {% if user.is_superuser or user.rol == 'ADMIN' or user.rol == 'DOCENTE' or user.rol == 'RECEPCION' %}
+            <script>
+                window.mostrarToast = function (mensaje, titulo) {
+                    const contenedor = document.getElementById('toastContainer');
+                    if (!contenedor || typeof bootstrap === 'undefined') {
+                        return;
+                    }
+                    const aviso = document.createElement('div');
+                    aviso.className = 'toast align-items-center text-bg-dark border-0';
+                    aviso.setAttribute('role', 'alert');
+                    aviso.setAttribute('aria-live', 'assertive');
+                    aviso.setAttribute('aria-atomic', 'true');
+                    aviso.innerHTML =
+                        '<div class="d-flex">' +
+                        '<div class="toast-body"><strong>' + (titulo || 'Aviso') + '</strong><br>' +
+                        String(mensaje || '').replace(/[<>&"]/g, function (caracter) {
+                            return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[caracter];
+                        }) + '</div>' +
+                        '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>' +
+                        '</div>';
+                    contenedor.appendChild(aviso);
+                    new bootstrap.Toast(aviso, { delay: 6000 }).show();
+                    aviso.addEventListener('hidden.bs.toast', function () {
+                        aviso.remove();
+                    });
+                };
+
+                (function () {
+                    const protocolo = window.location.protocol === 'https:' ? 'wss' : 'ws';
+                    const url = protocolo + '://' + window.location.host + '/ws/chat/global/';
+                    let socket = null;
+                    let temporizador = null;
+
+                    function conectar() {
+                        socket = new WebSocket(url);
+                        socket.onmessage = function (evento) {
+                            try {
+                                const datos = JSON.parse(evento.data);
+                                if (datos.historico || Number(datos.autor_id) === Number(window.GESPARVU_USER_ID || 0)) {
+                                    return;
+                                }
+                                window.mostrarToast(datos.contenido, 'Aviso global · ' + (datos.rol || ''));
+                            } catch (error) {
+                                console.error('Aviso global inválido', error);
+                            }
+                        };
+                        socket.onclose = function () {
+                            clearTimeout(temporizador);
+                            temporizador = setTimeout(conectar, 10000);
+                        };
+                        socket.onerror = function () {
+                            socket.close();
+                        };
+                    }
+
+                    conectar();
+                })();
+            </script>
+        {% endif %}
+    {% endif %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -1,77 +1,196 @@
 import json
+from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 
+from administrador.models import PeriodoEscolar, Usuario, periodo_activo
+
 from .models import Mensaje
+from .servicios import (
+    CLAVES_PROHIBIDAS,
+    LIMITE_HISTORIAL,
+    ROLES_MENSAJERIA,
+    mensajes_de_hoy,
+    sala_privada,
+    serializar,
+    texto_valido,
+)
 
-ROLES_PERMITIDOS = {'ADMIN', 'DOCENTE', 'RECEPCION'}
-SALA_CHAT = 'docente'
+
+GRUPO_GLOBAL = 'chat_global'
+SALA_GLOBAL = 'global'
 
 
-class ChatConsumer(AsyncWebsocketConsumer):
-    """Chat compartido entre administración, recepción y docentes."""
+def _periodo_del_scope(scope):
+    """Lee el período de la querystring; si no es válido, usa el activo."""
+    parametros = parse_qs((scope.get('query_string') or b'').decode())
+    candidato = (parametros.get('periodo') or [''])[0]
+    if candidato.isdigit():
+        found = PeriodoEscolar.objects.filter(pk=int(candidato)).first()
+        if found is not None:
+            return found
+    return periodo_activo()
+
+
+class _BaseChatConsumer(AsyncWebsocketConsumer):
+    """Comportamiento común: historial acotado al día y validación de texto."""
+
+    grupo = None
+    sala = None
 
     async def connect(self):
         user = self.scope.get('user')
-        if not user or not user.is_authenticated or user.rol not in ROLES_PERMITIDOS:
+        if not user or not user.is_authenticated or not user.is_active:
+            await self.close()
+            return
+        if not await self.puede_conectar(user):
             await self.close()
             return
 
-        self.grupo = f'chat_{SALA_CHAT}'
         await self.channel_layer.group_add(self.grupo, self.channel_name)
         await self.accept()
-
         historial = await self.obtener_historial()
         for mensaje in historial:
+            mensaje['historico'] = True
             await self.send(text_data=json.dumps(mensaje))
 
     async def disconnect(self, close_code):
-        if hasattr(self, 'grupo'):
+        if self.grupo:
             await self.channel_layer.group_discard(self.grupo, self.channel_name)
 
-    async def receive(self, text_data):
+    async def chat_message(self, event):
+        await self.send(text_data=json.dumps(event['mensaje']))
+
+    async def puede_conectar(self, user):
+        """Cada consumer define quién puede entrar a su sala."""
+        raise NotImplementedError
+
+    async def obtener_historial(self):
+        """Devuelve los mensajes del día ya serializados para el usuario actual."""
+        mensajes = await self._mensajes_del_dia()
+        return [self.serializar(mensaje) for mensaje in mensajes]
+
+    def serializar(self, mensaje):
+        """Serializa con el usuario de la conexión como referencia de 'propio'."""
+        return serializar(mensaje, self.scope['user'])
+
+    @database_sync_to_async
+    def _mensajes_del_dia(self):
+        return mensajes_de_hoy(
+            self.sala, _periodo_del_scope(self.scope), LIMITE_HISTORIAL
+        )
+
+    def _texto_de(self, data):
+        """Acepta solo un campo de texto; rechaza imágenes y adjuntos."""
+        if not isinstance(data, dict):
+            return ''
+        if CLAVES_PROHIBIDAS.intersection(data):
+            return ''
+        if set(data) - {'mensaje'}:
+            return ''
+        return texto_valido(data.get('mensaje'))
+
+
+class ChatPrivadoConsumer(_BaseChatConsumer):
+    """Chat uno a uno entre un docente/recepción y el administrador."""
+
+    async def connect(self):
+        self.destinatario_id = int(
+            self.scope['url_route']['kwargs']['usuario_id']
+        )
+        self.sala = sala_privada(self.destinatario_id)
+        self.grupo = self.sala
+        await super().connect()
+
+    async def puede_conectar(self, user):
+        if user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR:
+            return await self._destinatario_valido()
+        return user.pk == self.destinatario_id and user.rol in (
+            Usuario.Roles.DOCENTE,
+            Usuario.Roles.RECEPCION,
+        )
+
+    @database_sync_to_async
+    def _destinatario_valido(self):
+        """Solo se abren conversaciones de personal operativo activo."""
+        return Usuario.objects.filter(
+            pk=self.destinatario_id,
+            is_active=True,
+            rol__in=(Usuario.Roles.DOCENTE, Usuario.Roles.RECEPCION),
+        ).exists()
+
+    async def receive(self, text_data=None, bytes_data=None):
+        if bytes_data:
+            return
         try:
-            data = json.loads(text_data)
+            data = json.loads(text_data or '{}')
         except (TypeError, ValueError):
             return
-
-        contenido = (data.get('mensaje') or '').strip()
-        if not contenido:
+        texto = self._texto_de(data)
+        if not texto:
             return
-        contenido = contenido[:1000]
 
-        mensaje = await self.guardar_mensaje(contenido)
+        mensaje = await self.guardar_mensaje(texto)
         await self.channel_layer.group_send(
             self.grupo,
             {'type': 'chat_message', 'mensaje': mensaje},
         )
 
-    async def chat_message(self, event):
-        await self.send(text_data=json.dumps(event['mensaje']))
-
     @database_sync_to_async
     def guardar_mensaje(self, contenido):
-        user = self.scope['user']
         mensaje = Mensaje.objects.create(
-            autor=user,
-            sala=SALA_CHAT,
+            autor=self.scope['user'],
+            destinatario_id=self.destinatario_id,
+            tipo=Mensaje.Tipos.PRIVADO,
+            sala=self.sala,
             contenido=contenido,
+            # Las altas siempre van al período activo, no al consultado.
+            periodo=periodo_activo(),
         )
         return self.serializar(mensaje)
 
-    @database_sync_to_async
-    def obtener_historial(self):
-        mensajes = Mensaje.objects.filter(sala=SALA_CHAT).select_related('autor')[:50]
-        return [self.serializar(m) for m in mensajes]
 
-    def serializar(self, mensaje):
-        autor = mensaje.autor
-        return {
-            'id': mensaje.id,
-            'autor': autor.get_full_name() or autor.username,
-            'rol': 'Administrador' if autor.is_superuser else autor.get_rol_display(),
-            'contenido': mensaje.contenido,
-            'fecha_hora': mensaje.fecha_hora.strftime('%H:%M'),
-            'propio': autor.id == self.scope['user'].id,
-        }
+class ChatGlobalConsumer(_BaseChatConsumer):
+    """Aviso global del administrador al personal operativo activo."""
+
+    async def connect(self):
+        self.sala = SALA_GLOBAL
+        self.grupo = GRUPO_GLOBAL
+        await super().connect()
+
+    async def puede_conectar(self, user):
+        return user.rol in ROLES_MENSAJERIA
+
+    async def receive(self, text_data=None, bytes_data=None):
+        user = self.scope['user']
+        if bytes_data or not (
+            user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR
+        ):
+            return
+        try:
+            data = json.loads(text_data or '{}')
+        except (TypeError, ValueError):
+            return
+        texto = self._texto_de(data)
+        if not texto:
+            return
+
+        mensaje = await self.guardar_mensaje(texto)
+        await self.channel_layer.group_send(
+            self.grupo,
+            {'type': 'chat_message', 'mensaje': mensaje},
+        )
+
+    @database_sync_to_async
+    def guardar_mensaje(self, contenido):
+        mensaje = Mensaje.objects.create(
+            autor=self.scope['user'],
+            destinatario=None,
+            tipo=Mensaje.Tipos.GLOBAL,
+            sala=self.sala,
+            contenido=contenido,
+            # Las altas siempre van al período activo, no al consultado.
+            periodo=periodo_activo(),
+        )
+        return self.serializar(mensaje)
