@@ -114,7 +114,7 @@
 
     <section class="admin-panel mt-4">
         <div class="admin-panel-head">
-            <h2 class="admin-panel-title"><i class="bi bi-eye me-2 text-warning"></i>Observaciones personales</h2>
+            <h2 class="admin-panel-title"><i class="bi bi-eye me-2 text-warning"></i>Anotaciones de la ficha</h2>
             <span class="admin-chip">{{ observaciones_personales|length }} registros</span>
         </div>
         <div class="admin-panel-body admin-panel-body--flush">
@@ -126,6 +126,8 @@
                             <th>Gravedad</th>
                             <th>Descripción</th>
                             <th>Sugerencia</th>
+                            <th>Estado</th>
+                            <th>Acuse</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -135,9 +137,18 @@
                             <td>{{ observacion.get_gravedad_display }}</td>
                             <td>{{ observacion.descripcion|linebreaksbr }}</td>
                             <td>{{ observacion.sugerencia|default:"—" }}</td>
+                            <td>{{ observacion.get_estado_display }}</td>
+                            <td>
+                                {% if observacion.acusada_en %}
+                                    {{ observacion.acusada_por.nombres|default:"—" }}
+                                    · {{ observacion.acusada_en|date:"d/m/Y H:i" }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="4" class="text-center text-muted py-3">Sin observaciones en el período.</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted py-3">Sin anotaciones en el período.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

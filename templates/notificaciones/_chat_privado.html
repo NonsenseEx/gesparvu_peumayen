@@ -9,16 +9,11 @@
         <span id="chatEstadoPrivado" class="small text-muted">Conectando...</span>
     </div>
     <div class="admin-panel-body p-0">
-        <div class="p-3 border-bottom d-flex flex-wrap align-items-center gap-2">
-            <label for="filtroOrigen" class="form-label small fw-bold mb-0 me-auto">
-                <i class="bi bi-funnel me-1"></i>Filtrar por origen
-            </label>
-            <select id="filtroOrigen" class="form-select form-select-sm" style="width: auto;">
-                <option value="">Todos</option>
-                <option value="ADMIN">Administración</option>
-                <option value="DOCENTE">Docente</option>
-                <option value="RECEPCION">Recepción</option>
-            </select>
+        <div class="p-3 border-bottom">
+            <span class="small text-muted mb-0">
+                <i class="bi bi-chat-square-text me-1"></i>
+                {% if es_admin %}Conversación con {{ destinatario.get_full_name|default:destinatario.username }}{% else %}Solo texto · se conserva hasta el cierre de la jornada{% endif %}
+            </span>
         </div>
         <div id="chatMensajesPrivado" class="p-3" style="height: 340px; overflow-y: auto; background: var(--bs-tertiary-bg);">
             {% for mensaje in mensajes %}
@@ -65,7 +60,6 @@
     const formulario = document.getElementById('chatFormPrivado');
     const entrada = document.getElementById('chatInputPrivado');
     const estado = document.getElementById('chatEstadoPrivado');
-    const filtro = document.getElementById('filtroOrigen');
     const usuarioId = Number(panel.dataset.usuarioId || 0);
     const periodoId = panel.dataset.periodo || '';
     const protocolo = window.location.protocol === 'https:' ? 'wss' : 'ws';
@@ -75,13 +69,6 @@
     }
     let socket = null;
     let temporizador = null;
-
-    function aplicarFiltro() {
-        const origen = filtro ? filtro.value : '';
-        contenedor.querySelectorAll('.mensaje-fila').forEach(function (fila) {
-            fila.style.display = !origen || fila.dataset.origen === origen ? '' : 'none';
-        });
-    }
 
     function crearMensaje(data) {
         const vacio = document.getElementById('chatVacioPrivado');
@@ -115,7 +102,6 @@
         fila.appendChild(burbuja);
         contenedor.appendChild(fila);
         contenedor.scrollTop = contenedor.scrollHeight;
-        aplicarFiltro();
 
         if (!data.historico && !propio && typeof window.mostrarToast === 'function') {
             window.mostrarToast('Nuevo mensaje de ' + (data.autor || 'administración'), 'Chat interno');
@@ -147,9 +133,6 @@
         };
     }
 
-    if (filtro) {
-        filtro.addEventListener('change', aplicarFiltro);
-    }
     formulario.addEventListener('submit', function (evento) {
         evento.preventDefault();
         const texto = entrada.value.trim();

@@ -47,7 +47,7 @@
                             <th>Párvulo</th>
                             <th>Nivel</th>
                             <th>Hora Ingreso</th>
-                            <th>Docente Responsable</th>
+                            <th>Confirmada por</th>
                             <th>Estado Actual</th>
                         </tr>
                     </thead>
@@ -57,7 +57,13 @@
                             <td>{{ reg.parvulo.nombre }} {{ reg.parvulo.apellido }}</td>
                             <td>{{ reg.parvulo.get_sala_nivel_display }}</td>
                             <td>{{ reg.hora_ingreso|time:"H:i"|default:"--:--" }}</td>
-                            <td>{{ reg.docente_responsable.get_full_name|default:"No asignado" }}</td>
+                            <td>
+                                {% if reg.docente_responsable %}
+                                    {{ reg.docente_responsable.get_full_name|default:reg.docente_responsable.username }}
+                                {% else %}
+                                    No asignado
+                                {% endif %}
+                            </td>
                             <td>
                                 <span class="badge
                                     {% if reg.estado == 'PRESENTE' %}bg-success

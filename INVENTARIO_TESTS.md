@@ -1,6 +1,6 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 26/11/2026 · Estado: **123 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 27/11/2026 · Estado: **147 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
@@ -44,7 +44,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `apoderado/tests.py` — 20 pruebas
+## `apoderado/tests.py` — 24 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -68,10 +68,14 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `AvisoIndividualTest.test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial` | El titular envía POST al aviso propio con `next` interno. | 302 al historial; aviso con `leido=True`. | E1 · aviso individual |
 | apoderado/tests.py | `AvisoIndividualTest.test_un_apoderado_no_puede_marcar_el_aviso_de_otro` | Otro apoderado intenta marcar el aviso ajeno. | HTTP 404; el aviso sigue sin leer. | E1 · seguridad de avisos |
 | apoderado/tests.py | `AvisoIndividualTest.test_un_next_externo_no_desvia_la_redireccion` | Envía `next` apuntando a un dominio externo. | 302 al historial local, sin redirección abierta. | E1 · redirección segura |
+| apoderado/tests.py | `AnotacionesDelTitularTest.test_el_titular_ve_la_anotacion_y_puede_acusar_recibo` | El titular abre la ficha, acusa recibo y vuelve a consultarla. | Anotación visible; 302; estado ACUSADA, acusada por el titular con fecha y evento `ACUSAR_ANOTACION`; la ficha muestra "Acusada el". | E3-B · acuse del titular |
+| apoderado/tests.py | `AnotacionesDelTitularTest.test_un_tercero_autorizado_no_ve_ni_acusa_la_anotacion` | Un tercero autorizado abre la ficha e intenta acusar. | HTTP 200 sin anotaciones ni botón; POST con HTTP 403; la anotación sigue PENDIENTE. | E3-B · permisos de acuse |
+| apoderado/tests.py | `AnotacionesDelTitularTest.test_una_anotacion_retirada_no_aparece_en_el_portal` | Retira una anotación y abre la ficha como titular. | El texto retirado no aparece y el portal indica que no hay anotaciones. | E3-B · baja lógica en portal |
+| apoderado/tests.py | `AnotacionesDelTitularTest.test_un_apoderado_no_relacionado_no_puede_acusar` | Un apoderado sin perfil intenta acusar una anotación ajena. | HTTP 403; la anotación permanece PENDIENTE. | E3-B · seguridad de acuse |
 
 ---
 
-## `docente/tests.py` — 19 pruebas
+## `docente/tests.py` — 33 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -81,6 +85,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `AsistenciaPorSalaTest.test_el_docente_puede_elegir_la_sala_y_marcar_asistencia` | Marca presentes enviando párvulos de dos salas distintas. | 302; solo se crea la asistencia del párvulo de la sala elegida y su estado pasa a PRESENTE. | Asistencia por sala |
 | docente/tests.py | `AsistenciaPorSalaTest.test_la_sala_no_seleccionada_no_se_ve_afectada` | Consulta el marcaje de la sala 2. | HTTP 200; las filas contienen únicamente al párvulo de la sala 2. | Asistencia · aislamiento por sala |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_10_salas_estan_ordenadas_por_nivel` | Revisa el listado de salas de "Mi sala de clases". | Salas 1 a 10 en orden; 2 Sala Cuna, 4 Nivel Medio y 4 Transición. | Menú docente · 10 salas |
+| docente/tests.py | `EstructuraDelMenuDocenteTest.test_filtrar_por_nivel_muestra_solo_las_salas_correspondientes` | Filtra "Mi sala" por Nivel Medio. | Solo aparecen las salas 3 a 6; no hay selector redundante de sala ni botón "Filtrar"; el nivel se aplica en vivo. | Mi sala · filtro por nivel |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_nivel_se_deriva_de_la_sala_elegida` | Selecciona la sala 5 y comprueba el nivel calculado. | Nivel Medio y sala 5 en el contexto. | Nivel derivado · `Usuario.Salas.nivel_de` |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_vistas_del_nuevo_menu_responden` | Recorre chat, mi sala y perfil. | Las tres vistas responden HTTP 200. | Navegación docente |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_dashboard_enlaza_el_chat_privado_y_no_el_canal_compartido` | Abre "Mi sala" y busca el acceso al chat. | HTTP 200; enlaza al chat y no aparece `id="chat-docente"`. | Mensajería · chat privado |
@@ -90,10 +95,23 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `ObservacionPersonalTest.test_la_ficha_muestra_la_informacion_del_apoderado` | Crea información importante y abre la ficha docente. | HTTP 200; se muestran el asunto y la descripción enviados por el titular. | Información importante en ficha |
 | docente/tests.py | `PerfilDocenteTest.test_actualiza_nombres_y_contacto` | Actualiza nombres, correo y teléfono sin cambiar credenciales. | 302; datos actualizados; RUN y rol intactos; contraseña original vigente. | Perfil docente |
 | docente/tests.py | `PerfilDocenteTest.test_rechaza_contrasenas_que_no_coinciden` | Valida un formulario con contraseñas distintas. | Formulario inválido con error en `password2`. | Validación de perfil |
-| docente/tests.py | `PeriodosDocenteTest.test_la_ficha_separa_novedades_y_observaciones_por_periodo` | Crea registros en 2026-1 y 2026-2 y abre la ficha con cada período. | El historial de cada período contiene solo sus propios registros. | E1 · ficha por período |
-| docente/tests.py | `PeriodosDocenteTest.test_las_novedades_y_observaciones_nuevas_van_al_periodo_activo` | Registra novedad y observación revisando 2026-1. | Ambos registros quedan en 2026-2; las redirecciones conservan 2026-1. | E1 · altas al activo |
-| docente/tests.py | `PeriodosDocenteTest.test_la_asistencia_marcada_respeta_el_periodo_consultado` | Crea una asistencia de hoy en 2026-1 y abre "Mi sala" en ambos períodos. | El párvulo aparece presente solo en 2026-1. | E1 · asistencia por período |
-| docente/tests.py | `PeriodosDocenteTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca asistencia con `?periodo=2026-1`. | Asistencia creada en 2026-2; la URL de retorno mantiene 2026-1. | E1 · altas al activo |
+| docente/tests.py | `PeriodosDocenteTest.test_la_ficha_solo_muestra_la_informacion_del_periodo_activo` | Crea registros en 2026-1 y 2026-2 y abre la ficha forzando 2026-1. | El contexto sigue en 2026-2; solo aparece la información del período activo. | Período · acceso docente |
+| docente/tests.py | `PeriodosDocenteTest.test_el_docente_no_tiene_selector_de_periodos` | Abre "Mi sala" como docente. | No hay `periodoSelector`; la lista de períodos está vacía; actual y seleccionado son 2026-2. | Período · menú docente |
+| docente/tests.py | `PeriodosDocenteTest.test_las_novedades_y_observaciones_nuevas_van_al_periodo_activo` | Registra novedad y observación forzando 2026-1. | Ambos registros quedan en 2026-2. | Período · altas al activo |
+| docente/tests.py | `PeriodosDocenteTest.test_la_asistencia_marcada_ignora_el_periodo_del_get` | Crea asistencias en 2026-1 y 2026-2 y abre "Mi sala" con `?periodo=2026-1`. | El párvulo aparece con el estado del período activo, sin mezclar el histórico. | Período · asistencia docente |
+| docente/tests.py | `PeriodosDocenteTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca asistencia enviando `periodo=2026-1`. | Asistencia creada en 2026-2; la URL no conserva el histórico. | Período · altas al activo |
+| docente/tests.py | `PeriodosDocenteTest.test_el_docente_no_puede_forzar_el_periodo_por_sesion` | Guarda 2026-1 en la sesión y abre "Mi sala". | Se fuerza 2026-2 y se limpia la sesión. | Período · sesión |
+| docente/tests.py | `AsistenciaMasivaYDeshacerTest.test_el_marcaje_crea_un_lote_con_snapshot_y_auditoria` | Marca asistencia masiva de una sala en una fecha elegida. | 302; lote con sala, fecha, período activo, creador y 2 cambios sin registro previo; evento `ASISTENCIA_MASIVA`. | E3-A · lote y auditoría |
+| docente/tests.py | `AsistenciaMasivaYDeshacerTest.test_deshacer_restaura_la_asistencia_y_el_estado_previos` | Tiene una asistencia previa, marca el lote y lo deshace. | Restaura estado, hora y docente anteriores; borra la asistencia nueva; estados de párvulos vueltos atrás; lote deshecho con evento `DESHACER_ASISTENCIA`. | E3-A · deshacer atómico |
+| docente/tests.py | `AsistenciaMasivaYDeshacerTest.test_un_docente_no_puede_deshacer_el_lote_de_otro` | Otro docente intenta deshacer un lote ajeno. | HTTP 403; el lote sigue vigente. | E3-A · permisos de deshacer |
+| docente/tests.py | `AsistenciaMasivaYDeshacerTest.test_una_fecha_futura_cae_a_hoy_y_advierte` | Envía una fecha futura en el marcaje. | 302; se guarda con la fecha real de hoy; aviso visible al volver. | E3-A · validación de fecha |
+| docente/tests.py | `AsistenciaMasivaYDeshacerTest.test_una_fecha_valida_del_periodo_se_respeta` | Marca asistencia con la fecha de inicio del período activo. | Asistencia y lote con esa fecha; período activo. | E3-A · fecha dentro del período |
+| docente/tests.py | `AsistenciaMasivaYDeshacerTest.test_la_fecha_elegida_viaja_en_las_tarjetas_de_salas` | Abre "Mi sala" con una fecha elegida. | Contexto con esa fecha y las 10 tarjetas de sala conservan `fecha=`. | E3-A · filtros y navegación |
+| docente/tests.py | `AnotacionesDeLaFichaTest.test_una_anotacion_nueva_queda_pendiente_de_acuse` | Crea una anotación directamente en el modelo. | Estado PENDIENTE y visible en `objects.visibles()`. | E3-B · estado inicial |
+| docente/tests.py | `AnotacionesDeLaFichaTest.test_retirar_oculta_la_anotacion_y_deja_auditoria` | Retira una anotación con motivo y abre la ficha. | 302; estado RETIRADA con usuario, fecha y motivo; sale de `visibles()`; la ficha oculta el texto y muestra la auditoría; evento `RETIRAR_ANOTACION`. | E3-B · baja lógica auditable |
+| docente/tests.py | `AnotacionesDeLaFichaTest.test_retirar_sin_motivo_no_cambia_la_anotacion` | Intenta retirar con un motivo en blanco. | 302; anotación sigue PENDIENTE; sin evento de auditoría. | E3-B · validación del motivo |
+| docente/tests.py | `AnotacionesDeLaFichaTest.test_restaurar_devuelve_la_anotacion_a_la_ficha` | Retira y restaura una anotación. | 302; vuelve a PENDIENTE sin datos de retiro; visible en la ficha; evento `RESTAURAR_ANOTACION`. | E3-B · restauración |
+| docente/tests.py | `AnotacionesDeLaFichaTest.test_el_administrador_tambien_puede_retirar_anotaciones` | El administrador retira una anotación desde la ficha. | 302; `retirada_por` es el administrador. | E3-B · permisos admin |
 
 ---
 
@@ -115,7 +133,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | notificaciones/tests.py | `AvisoGlobalViewTest.test_un_get_no_publica_el_aviso` | Intenta publicar mediante GET. | HTTP 405; ningún mensaje creado. | Validación · método |
 | notificaciones/tests.py | `LimpiezaDiariaTest.test_los_mensajes_de_otro_dia_se_borran_al_entrar_al_chat` | Crea mensajes de ayer y de hoy y abre el chat. | El viejo se elimina; el de hoy permanece. | Borrado diario · acceso |
 | notificaciones/tests.py | `LimpiezaDiariaTest.test_el_comando_borra_solo_los_mensajes_anteriores` | Ejecuta `limpiar_chat_diario`. | Solo se borran los mensajes de jornadas anteriores. | Borrado diario · comando |
-| notificaciones/tests.py | `MensajeriaPorPeriodoTest.test_el_historial_muestra_solo_el_periodo_consultado` | Crea mensajes en dos períodos y consulta el histórico. | El contexto contiene solo los mensajes del período elegido. | Multianualidad · historial |
+| notificaciones/tests.py | `MensajeriaPorPeriodoTest.test_el_historial_del_docente_es_siempre_del_periodo_activo` | Crea mensajes en dos períodos y abre el chat forzando el histórico. | El contexto contiene solo el mensaje del período activo. | Período · chat docente |
 | notificaciones/tests.py | `MensajeriaPorPeriodoTest.test_el_aviso_nuevo_va_al_activo_aunque_se_consulte_otro_periodo` | Publica un aviso con `?periodo` histórico. | El mensaje queda en el período activo. | E1 · altas al activo |
 | notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_el_docente_recibe_historial_y_envia_texto_a_su_sala` | Conecta al socket privado, recibe historial y envía texto. | Historial marcado; eco propio; mensaje guardado en su sala y período activo. | WebSocket · chat privado |
 | notificaciones/tests.py | `ChatPrivadoWebSocketTest.test_un_docente_no_puede_conectarse_a_otra_sala` | Un docente intenta abrir la sala de otro. | Conexión rechazada. | WebSocket · aislamiento |
@@ -128,7 +146,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `recepcion/tests.py` — 18 pruebas
+## `recepcion/tests.py` — 23 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -137,6 +155,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_registra_retiro_con_hash_e_invalida_el_qr` | Confirma un retiro con firma canvas y reintenta con el mismo QR. | 200; retiro con SHA-256 correcto; estado RETIRADO; token nulo; segundo intento 410 y un solo retiro. | Retiro QR · un solo uso |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_exige_firma_para_confirmar` | Envía la confirmación sin firma. | HTTP 400; ningún retiro creado. | Validación de firma |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_dashboard_muestra_movimientos_del_dia` | Crea una entrada y una salida y abre el dashboard. | HTTP 200; movimientos del día incluyen ENTRADA y SALIDA. | Dashboard de recepción |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_el_historial_diario_muestra_quien_confirmo_la_asistencia` | Crea una asistencia confirmada por una docente y abre el historial diario. | HTTP 200; columna "Confirmada por" con el nombre completo de la docente. | Asistencia · firma del docente |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_retiro_de_autorizado_crea_aviso_sin_leer_para_el_titular` | Un autorizado retira al párvulo. | HTTP 200; `AvisoRetiro` para el titular con `leido=False`. | Avisos in-app |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_qr_vencido_no_valida_ni_confirma` | Vence el token y prueba validación y confirmación. | HTTP 410 en ambas; ningún retiro creado. | Vigencia del QR |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_formato_de_firma_no_permitido_se_rechaza` | Envía una firma con MIME `image/gif`. | HTTP 400 con mensaje "no permitido"; ningún retiro creado. | Validación de firma · MIME |
@@ -150,10 +169,14 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `PeriodosRecepcionTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca ingreso por RUN revisando 2026-1. | Asistencia creada en 2026-2; redirección conserva 2026-1. | E1 · altas al activo |
 | recepcion/tests.py | `ChatDeRecepcionTest.test_el_dashboard_enlaza_el_chat_y_no_incrusta_el_canal_viejo` | Abre el panel de recepción. | HTTP 200; enlaza al chat y no aparece `id="chat-docente"`. | Mensajería · acceso recepción |
 | recepcion/tests.py | `ChatDeRecepcionTest.test_la_recepcion_ve_su_conversacion_aislada` | Abre el chat con usuario de recepción. | HTTP 200; sala `privado_<id>`; sin input de archivo. | Chat aislado · vista recepción |
+| recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_la_lista_separa_los_retiros_de_hoy_por_periodo` | Crea retiros hoy en dos períodos y uno de ayer; consulta cada período. | Cada consulta muestra solo los retiros de hoy de su período; total, titulares y firma verificada correctos. | E3-C · lista de retiros por período |
+| recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_la_lista_filtra_por_sala_y_cuenta_autorizados` | Crea retiros en las salas 3 y 7, uno por autorizado. | El filtro por sala devuelve solo el retiro de esa sala; el total separa 1 titular y 1 autorizado; enlaza al comprobante. | E3-C · filtro por sala y tipos |
+| recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_el_comprobante_es_imprimible_y_muestra_la_firma_verificada` | Abre el comprobante de un retiro con firma válida. | HTTP 200; datos del párvulo y apoderado; "Firma verificada"; `@media print` y `window.print()`. | E3-C · comprobante web |
+| recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_roles_no_autorizados_no_ven_la_lista_ni_el_comprobante` | Docente y apoderado intentan abrir lista y comprobante; luego entra el admin. | HTTP 403 para ambos roles no autorizados; HTTP 200 para administración. | E3-C · permisos |
 
 ---
 
-## `reportes/tests.py` — 12 pruebas
+## `reportes/tests.py` — 13 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -169,6 +192,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | reportes/tests.py | `ReportesYExportacionTest.test_un_docente_no_puede_imprimir_la_ficha` | Un docente abre la ficha imprimible. | HTTP 403. | E2-C · permisos |
 | reportes/tests.py | `ReportesYExportacionTest.test_una_ficha_inexistente_devuelve_404` | Pide una ficha con ID inexistente. | HTTP 404. | E2-C · manejo de errores |
 | reportes/tests.py | `ReportesYExportacionTest.test_el_listado_de_parvulos_ofrece_la_ficha_imprimible` | Abre el listado administrativo de párvulos. | Enlaza a la ficha imprimible conservando `?periodo=`. | E2-C · navegación |
+| reportes/tests.py | `ReportesYExportacionTest.test_el_excel_y_la_ficha_excluyen_anotaciones_retiradas` | Retira una anotación, acusa otra y exporta el Excel y la ficha imprimible. | El Excel y la ficha omiten la anotación retirada; muestran estado "Acusada por el titular", quién y cuándo; el resumen cuenta solo 1 observación. | E3-B · reportes con baja lógica y acuse |
 
 ---
 
@@ -177,12 +201,12 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | Módulo | Pruebas |
 |---|---:|
 | administrador/tests.py | 30 |
-| apoderado/tests.py | 20 |
-| docente/tests.py | 19 |
+| apoderado/tests.py | 24 |
+| docente/tests.py | 33 |
 | notificaciones/tests.py | 24 |
-| recepcion/tests.py | 18 |
-| reportes/tests.py | 12 |
-| **Total** | **123** |
+| recepcion/tests.py | 23 |
+| reportes/tests.py | 13 |
+| **Total** | **147** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -195,4 +219,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 123 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (41 compilados)`.
+Última ejecución: `Ran 147 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (43 compilados)`.

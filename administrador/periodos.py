@@ -17,8 +17,21 @@ def periodos_para_selector():
 
 
 def resolver_periodo(request):
-    """Resuelve el período a consultar: GET, sesión y, por último, el activo."""
+    """Resuelve el período a consultar: GET, sesión y, por último, el activo.
+
+    Los docentes siempre consultan el período activo: no pueden cambiarlo por
+    GET, POST ni sesión. El resto de roles conserva el selector global.
+    """
     sesion = getattr(request, 'session', {})
+    usuario = getattr(request, 'user', None)
+    if (
+        getattr(usuario, 'is_authenticated', False)
+        and not getattr(usuario, 'is_superuser', False)
+        and getattr(usuario, 'rol', None) == 'DOCENTE'
+    ):
+        sesion.pop(SESION_PERIODO_KEY, None)
+        return periodo_activo()
+
     solicitado = request.GET.get('periodo') or request.POST.get('periodo')
 
     if solicitado:

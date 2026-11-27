@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Lista de Retiros - GESPARVU{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-list-check text-primary me-2"></i>Lista de retiros de hoy</h2>
+            <p class="text-muted mb-0">
+                Retiros ya registrados en recepción ·
+                {% if periodo_seleccionado %}{{ periodo_seleccionado.etiqueta }}{% endif %}
+            </p>
+        </div>
+        <a href="{% url 'recepcion:dashboard' %}?periodo={{ periodo_seleccionado.pk|default:'' }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Volver al panel
+        </a>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold">Retiros de hoy</div>
+                    <div class="fs-3 fw-bold">{{ total }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold">Titulares</div>
+                    <div class="fs-3 fw-bold text-primary">{{ titulares }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold">Autorizados</div>
+                    <div class="fs-3 fw-bold text-info">{{ autorizados }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-bold">QR rechazados hoy</div>
+                    <div class="fs-3 fw-bold text-danger">{{ rechazos_qr }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
+                <div class="col-md-4">
+                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <select name="sala" id="sala" class="form-select">
+                        <option value="">Todas las salas</option>
+                        {% for valor, etiqueta in salas %}
+                            <option value="{{ valor }}" {% if sala_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                        <i class="bi bi-funnel me-1"></i>Filtrar
+                    </button>
+                    <a href="{% url 'recepcion:lista_retiros' %}?periodo={{ periodo_seleccionado.pk|default:'' }}"
+                       class="btn btn-outline-secondary" title="Limpiar filtros">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-body border-0 pt-3">
+            <h5 class="fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Detalle de la jornada</h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Hora</th>
+                            <th>Párvulo</th>
+                            <th>RUN</th>
+                            <th>Sala</th>
+                            <th>Retirado por</th>
+                            <th>Tipo</th>
+                            <th>Método</th>
+                            <th>Firma</th>
+                            <th class="text-end">Comprobante</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fila in retiros %}
+                        {% with retiro=fila.retiro %}
+                        <tr>
+                            <td>{{ retiro.fecha_hora|date:"H:i" }}</td>
+                            <td class="fw-bold">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</td>
+                            <td>{{ retiro.parvulo.rut }}</td>
+                            <td>{{ retiro.parvulo.get_sala_display|default:"Sin sala" }}</td>
+                            <td>{{ retiro.retirado_por.nombres }} {{ retiro.retirado_por.apellidos }}</td>
+                            <td>
+                                {% if retiro.retirado_por.es_titular %}
+                                    <span class="badge bg-primary">Titular</span>
+                                {% else %}
+                                    <span class="badge bg-info text-dark">Autorizado</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ retiro.get_metodo_validacion_display }}</td>
+                            <td>
+                                {% if fila.firma_valida %}
+                                    <span class="badge bg-success">Verificada</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark">No verificable</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <a href="{% url 'recepcion:comprobante_retiro' retiro.pk %}?periodo={{ periodo_seleccionado.pk|default:'' }}"
+                                   class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-printer me-1"></i>Ver comprobante
+                                </a>
+                            </td>
+                        </tr>
+                        {% endwith %}
+                        {% empty %}
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-4">
+                                No hay retiros registrados hoy con estos filtros.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

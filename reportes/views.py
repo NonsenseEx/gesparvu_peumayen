@@ -6,7 +6,7 @@ from django.urls import reverse
 from administrador.mixins import rol_requerido
 from administrador.models import Usuario
 from administrador.periodos import resolver_periodo, url_con_periodo
-from docente.models import Parvulo
+from docente.models import ObservacionPersonal, Parvulo
 
 from .services import generar_excel, obtener_filtros, resumen_para_vista
 
@@ -62,7 +62,9 @@ def parvulo_imprimir_view(request, parvulo_id):
     )
 
     novedades = parvulo.novedades.select_related('registrado_por')
-    observaciones = parvulo.observaciones_personales.select_related('registrado_por')
+    observaciones = ObservacionPersonal.objects.visibles().filter(
+        parvulo=parvulo
+    ).select_related('registrado_por', 'acusada_por')
     informaciones = parvulo.informaciones_importantes.select_related('registrado_por')
     if periodo is not None:
         novedades = novedades.filter(periodo=periodo)

@@ -4,6 +4,7 @@ from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import BooleanField, Case, F, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -11,9 +12,13 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from administrador.models import Usuario, periodo_activo as obtener_periodo_activo
+from administrador.models import (
+    EventoAuditoria,
+    Usuario,
+    periodo_activo as obtener_periodo_activo,
+)
 from administrador.periodos import resolver_periodo, url_con_periodo
-from docente.models import InformacionImportante, Parvulo
+from docente.models import InformacionImportante, ObservacionPersonal, Parvulo
 from recepcion.models import Retiro
 
 from .forms import (
@@ -171,17 +176,53 @@ def ficha_parvulo_view(request, parvulo_id):
     )
 
     informaciones = parvulo.informaciones_importantes.select_related('registrado_por')
+    anotaciones = ObservacionPersonal.objects.visibles().filter(
+        parvulo=parvulo
+    ).select_related('registrado_por')
     if periodo is not None:
         informaciones = informaciones.filter(periodo=periodo)
+        anotaciones = anotaciones.filter(periodo=periodo)
 
     context = {
         'apoderado': apoderado,
         'parvulo': parvulo,
         'es_titular': es_titular,
         'informaciones': informaciones[:10],
+        'anotaciones': anotaciones[:10],
         'periodo_seleccionado': periodo,
     }
     return render(request, 'apoderado/ficha_parvulo.html', context)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def acusar_observacion_view(request, observacion_id):
+    """El titular acusa recibo de una anotación del docente."""
+    observacion = get_object_or_404(ObservacionPersonal, pk=observacion_id)
+    apoderado, parvulo = _parvulo_del_apoderado(request.user, observacion.parvulo_id)
+    _exigir_titular(apoderado, parvulo)
+
+    if observacion.estado == ObservacionPersonal.Estados.PENDIENTE:
+        observacion.estado = ObservacionPersonal.Estados.ACUSADA
+        observacion.acusada_por = apoderado
+        observacion.acusada_en = timezone.now()
+        observacion.save(update_fields=['estado', 'acusada_por', 'acusada_en'])
+        EventoAuditoria.objects.create(
+            usuario=request.user,
+            accion=EventoAuditoria.Acciones.ACUSAR_ANOTACION,
+            parvulo=parvulo,
+            detalle=f'Anotación {observacion.pk} acusada por {apoderado.rut}',
+            periodo=observacion.periodo,
+        )
+        messages.success(request, 'Acuse de recibo registrado.')
+    else:
+        messages.error(request, 'Esta anotación ya estaba acusada o no está disponible.')
+
+    return redirect(url_con_periodo(
+        reverse('apoderado:ficha_parvulo', args=[parvulo.pk]),
+        resolver_periodo(request),
+    ))
 
 
 @login_required

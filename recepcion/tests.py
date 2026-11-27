@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -162,6 +163,36 @@ class AsistenciaYRetiroTest(TestCase):
         self.assertEqual(
             {movimiento['tipo'] for movimiento in movimientos},
             {'ENTRADA', 'SALIDA'},
+        )
+
+    def test_el_historial_diario_muestra_quien_confirmo_la_asistencia(self):
+        self.activo = periodo_activo()
+        docente = Usuario.objects.create_user(
+            username='docente-confirma',
+            rut='14141414-1',
+            rol=Usuario.Roles.DOCENTE,
+            first_name='María',
+            last_name='González',
+            password='ClaveSegura123!',
+        )
+        asistencia = Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=timezone.localdate(),
+            hora_ingreso='09:15',
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            docente_responsable=docente,
+            periodo=self.activo,
+        )
+
+        respuesta = self.client.get(
+            reverse('recepcion:registro_asistencia'), {'periodo': self.activo.pk}
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Confirmada por')
+        self.assertContains(respuesta, docente.get_full_name())
+        self.assertEqual(
+            respuesta.context['asistencias_hoy'][0].pk, asistencia.pk
         )
 
     def test_retiro_de_autorizado_crea_aviso_sin_leer_para_el_titular(self):
@@ -403,4 +434,168 @@ class ChatDeRecepcionTest(TestCase):
         )
         self.assertContains(respuesta, 'Chat con administración')
         self.assertNotContains(respuesta, 'type="file"')
+
+
+class ListaYComprobanteDeRetirosTest(TestCase):
+    """La lista de retiros es un historial del día, no una cola de solicitudes."""
+
+    def setUp(self):
+        self.media_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media_root, ignore_errors=True)
+        ajustes = self.settings(MEDIA_ROOT=self.media_root)
+        ajustes.enable()
+        self.addCleanup(ajustes.disable)
+
+        self.recepcionista = Usuario.objects.create_user(
+            username='recepcion-lista',
+            rut='61616161-6',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.admin = Usuario.objects.create_user(
+            username='admin-lista',
+            rut='62626262-6',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.docente = Usuario.objects.create_user(
+            username='docente-lista',
+            rut='63636363-6',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+        self.apoderado_usuario = Usuario.objects.create_user(
+            username='titular-lista',
+            rut='64646464-6',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            usuario=self.apoderado_usuario,
+            rut='64646464-6',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+            es_titular=True,
+        )
+        self.autorizado = Apoderado.objects.create(
+            rut='65656565-6',
+            nombres='Carlos',
+            apellidos='Soto',
+            telefono_contacto='+56922222222',
+            es_titular=False,
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='66666666-6',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.titular,
+        )
+        self.parvulo.terceros_autorizados.add(self.autorizado)
+        self.otro_parvulo = Parvulo.objects.create(
+            rut='67676767-6',
+            nombre='Marta',
+            apellido='Díaz',
+            fecha_nacimiento=date(2020, 8, 1),
+            sala_nivel=Parvulo.Niveles.TRANSICION,
+            sala=Usuario.Salas.SALA_7,
+            apoderado_titular=self.titular,
+        )
+        self.activo = periodo_activo()
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+        self.url = reverse('recepcion:lista_retiros')
+        self.client.force_login(self.recepcionista)
+
+    def _crear_retiro(self, parvulo=None, apoderado=None, periodo=None, cuando=None):
+        contenido = base64.b64decode(FIRMA_PNG.split(',', 1)[1])
+        firma = SimpleUploadedFile(
+            'firma.png', contenido, content_type='image/png'
+        )
+        retiro = Retiro.objects.create(
+            parvulo=parvulo or self.parvulo,
+            retirado_por=apoderado or self.titular,
+            recepcionista=self.recepcionista,
+            firma_digital=firma,
+            hash_firma=hashlib.sha256(contenido).hexdigest(),
+            periodo=periodo or self.activo,
+        )
+        if cuando is not None:
+            Retiro.objects.filter(pk=retiro.pk).update(fecha_hora=cuando)
+            retiro.refresh_from_db()
+        return retiro
+
+    def test_la_lista_separa_los_retiros_de_hoy_por_periodo(self):
+        de_hoy = self._crear_retiro()
+        de_hoy_historico = self._crear_retiro(periodo=self.historico)
+        self._crear_retiro(
+            cuando=timezone.now() - timedelta(days=1)
+        )
+
+        presente = self.client.get(self.url, {'periodo': self.activo.pk})
+        pasado = self.client.get(self.url, {'periodo': self.historico.pk})
+
+        self.assertEqual(presente.status_code, 200)
+        self.assertEqual(
+            [fila['retiro'].pk for fila in presente.context['retiros']],
+            [de_hoy.pk],
+        )
+        self.assertEqual(
+            [fila['retiro'].pk for fila in pasado.context['retiros']],
+            [de_hoy_historico.pk],
+        )
+        self.assertEqual(presente.context['total'], 1)
+        self.assertEqual(presente.context['titulares'], 1)
+        self.assertEqual(presente.context['autorizados'], 0)
+        self.assertTrue(presente.context['retiros'][0]['firma_valida'])
+
+    def test_la_lista_filtra_por_sala_y_cuenta_autorizados(self):
+        self._crear_retiro()
+        de_siete = self._crear_retiro(
+            parvulo=self.otro_parvulo, apoderado=self.autorizado
+        )
+
+        filtrada = self.client.get(self.url, {'sala': Usuario.Salas.SALA_3})
+        completa = self.client.get(self.url)
+
+        self.assertEqual(
+            [fila['retiro'].pk for fila in filtrada.context['retiros']],
+            [Retiro.objects.filter(parvulo=self.parvulo).get().pk],
+        )
+        self.assertEqual(completa.context['total'], 2)
+        self.assertEqual(completa.context['titulares'], 1)
+        self.assertEqual(completa.context['autorizados'], 1)
+        self.assertContains(completa, 'Lista de retiros de hoy')
+        self.assertContains(completa, reverse(
+            'recepcion:comprobante_retiro', args=[de_siete.pk]
+        ))
+
+    def test_el_comprobante_es_imprimible_y_muestra_la_firma_verificada(self):
+        retiro = self._crear_retiro()
+        url = reverse('recepcion:comprobante_retiro', args=[retiro.pk])
+
+        respuesta = self.client.get(url)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Luis Gómez')
+        self.assertContains(respuesta, 'Ana Pérez')
+        self.assertContains(respuesta, 'Firma verificada')
+        self.assertContains(respuesta, 'window.print()')
+        self.assertContains(respuesta, '@media print')
+
+    def test_roles_no_autorizados_no_ven_la_lista_ni_el_comprobante(self):
+        retiro = self._crear_retiro()
+        comprobante = reverse('recepcion:comprobante_retiro', args=[retiro.pk])
+
+        for usuario in (self.docente, self.apoderado_usuario):
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                self.assertEqual(self.client.get(self.url).status_code, 403)
+                self.assertEqual(self.client.get(comprobante).status_code, 403)
+
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertEqual(self.client.get(comprobante).status_code, 200)
 

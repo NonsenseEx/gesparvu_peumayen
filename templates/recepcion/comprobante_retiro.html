@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Comprobante de retiro N° {{ retiro.pk }} - GESPARVU{% endblock %}
+
+{% block content %}
+<style>
+    @page { margin: 15mm; }
+    @media print {
+        .navbar, #sidebar, .toast-container, .no-print { display: none !important; }
+        .wrapper, #content { display: block !important; width: 100% !important; padding: 0 !important; }
+        .card { border: 0 !important; box-shadow: none !important; }
+    }
+</style>
+<div class="container" style="max-width: 800px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
+        <h2 class="fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Comprobante de retiro</h2>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i>Imprimir comprobante
+            </button>
+            <a href="{% url 'recepcion:lista_retiros' %}?periodo={{ periodo_seleccionado.pk|default:'' }}"
+               class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Volver
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-body border-0 pt-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h4 class="fw-bold mb-1 mb-0">GESPARVU · Comprobante de retiro</h4>
+                <p class="text-muted small mb-0">N° {{ retiro.pk }} · {% if periodo_seleccionado %}{{ periodo_seleccionado.etiqueta }}{% endif %}</p>
+            </div>
+            <span class="badge
+                {% if firma_valida %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                {% if firma_valida %}Firma verificada{% else %}Firma no verificable{% endif %}
+            </span>
+        </div>
+        <div class="card-body p-4">
+            <h6 class="fw-bold text-uppercase text-muted small">Párvulo retirado</h6>
+            <dl class="row mb-4">
+                <dt class="col-sm-5">Nombre completo</dt>
+                <dd class="col-sm-7">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</dd>
+                <dt class="col-sm-5">RUN</dt>
+                <dd class="col-sm-7">{{ retiro.parvulo.rut }}</dd>
+                <dt class="col-sm-5">Nivel / Sala</dt>
+                <dd class="col-sm-7">{{ retiro.parvulo.get_sala_nivel_display }} · {{ retiro.parvulo.get_sala_display|default:"Sin sala" }}</dd>
+            </dl>
+
+            <h6 class="fw-bold text-uppercase text-muted small">Retiro</h6>
+            <dl class="row mb-4">
+                <dt class="col-sm-5">Fecha y hora</dt>
+                <dd class="col-sm-7">{{ retiro.fecha_hora|date:"d/m/Y H:i" }}</dd>
+                <dt class="col-sm-5">Retirado por</dt>
+                <dd class="col-sm-7">{{ retiro.retirado_por.nombres }} {{ retiro.retirado_por.apellidos }} · RUN {{ retiro.retirado_por.rut }}</dd>
+                <dt class="col-sm-5">Tipo de apoderado</dt>
+                <dd class="col-sm-7">{% if retiro.retirado_por.es_titular %}Titular{% else %}Tercero autorizado{% endif %}</dd>
+                <dt class="col-sm-5">Método de validación</dt>
+                <dd class="col-sm-7">{{ retiro.get_metodo_validacion_display }}</dd>
+                <dt class="col-sm-5">Recepcionista</dt>
+                <dd class="col-sm-7">{{ retiro.recepcionista.get_full_name|default:retiro.recepcionista.username }}</dd>
+                <dt class="col-sm-5">Hash de la firma</dt>
+                <dd class="col-sm-7"><code>{{ retiro.hash_firma|default:"Sin hash" }}</code></dd>
+            </dl>
+
+            <p class="text-muted small mb-0">
+                Documento generado por GESPARVU. La validez de la firma se verifica contra la imagen almacenada en el sistema.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

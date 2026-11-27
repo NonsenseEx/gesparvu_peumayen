@@ -16,25 +16,106 @@
         </a>
     </div>
 
-    <!-- Selector ordenado de las 10 salas: 1-2 Sala Cuna, 3-6 Nivel Medio, 7-10 Transición -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="nivel" class="form-label fw-bold mb-1">
+                        <i class="bi bi-funnel me-1 text-primary"></i>Filtra por nivel
+                    </label>
+                    <select id="nivel" class="form-select" onchange="filtrarSalasPorNivel()">
+                        <option value="">Todos los niveles</option>
+                        {% for valor, etiqueta in niveles %}
+                            <option value="{{ valor }}" {% if nivel_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="fecha" class="form-label fw-bold mb-1">Fecha del marcaje</label>
+                    <input type="date" id="fecha" class="form-control" value="{{ fecha|date:'Y-m-d' }}">
+                </div>
+                <div class="col-md-4 d-grid">
+                    <button type="button" class="btn btn-outline-primary" onclick="irASalaSeleccionada()">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Abrir sala
+                    </button>
+                </div>
+            </div>
+            {% if fecha_invalida %}
+                <div class="alert alert-warning mt-3 mb-0 small">
+                    La fecha indicada no es válida o está fuera del período activo; se usó la fecha de hoy.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Las tarjetas se filtran en vivo según el nivel elegido; al hacer clic se abre la lista. -->
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-body border-0 pt-3">
             <h5 class="fw-bold mb-0"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Salas disponibles</h5>
         </div>
         <div class="card-body">
-            <div class="row row-cols-2 row-cols-md-5 g-2">
+            <div class="row row-cols-2 row-cols-md-5 g-2" id="salasDisponibles">
                 {% for sala in salas %}
-                <div class="col">
+                <div class="col" data-nivel="{{ sala.nivel }}">
                     <a href="{{ sala.url }}"
                        class="btn w-100 h-100 py-3 {% if sala_seleccionada == sala.numero %}btn-primary{% else %}btn-outline-primary{% endif %}">
                         <span class="d-block fw-bold fs-5">{{ sala.nombre }}</span>
-                        <span class="d-block small">{{ sala.nivel }}</span>
+                        <span class="d-block small">{{ sala.etiqueta_nivel }}</span>
                     </a>
                 </div>
                 {% endfor %}
             </div>
+            <p class="text-muted small mb-0 mt-3" id="salasVacio" style="display: none;">
+                No hay salas para el nivel seleccionado.
+            </p>
         </div>
     </div>
+
+    <script>
+        function urlDeSala(sala) {
+            const enlace = sala.querySelector('a');
+            if (!enlace) {
+                return '';
+            }
+            const url = new URL(enlace.href, window.location.origin);
+            const fecha = document.getElementById('fecha');
+            if (fecha && fecha.value) {
+                url.searchParams.set('fecha', fecha.value);
+            }
+            return url.toString();
+        }
+
+        function filtrarSalasPorNivel() {
+            const nivel = document.getElementById('nivel').value;
+            const contenedor = document.getElementById('salasDisponibles');
+            const vacio = document.getElementById('salasVacio');
+            let visibles = 0;
+            contenedor.querySelectorAll('.col').forEach(function (columna) {
+                const mostrar = !nivel || columna.dataset.nivel === nivel;
+                columna.style.display = mostrar ? '' : 'none';
+                if (mostrar) {
+                    visibles += 1;
+                }
+            });
+            if (vacio) {
+                vacio.style.display = visibles ? 'none' : 'block';
+            }
+        }
+
+        function irASalaSeleccionada() {
+            const seleccionadas = document.querySelectorAll('#salasDisponibles .col');
+            const visibles = Array.from(seleccionadas).filter(function (columna) {
+                return columna.style.display !== 'none';
+            });
+            if (visibles.length === 1) {
+                window.location.assign(urlDeSala(visibles[0]));
+            } else {
+                document.getElementById('salasDisponibles').scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', filtrarSalasPorNivel);
+    </script>
 
     {% if sala_seleccionada %}
     <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -56,6 +137,8 @@
                 {% csrf_token %}
                 <input type="hidden" name="nivel" value="{{ nivel_seleccionado }}">
                 <input type="hidden" name="sala" value="{{ sala_seleccionada }}">
+                <input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
+                <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -64,7 +147,7 @@
                                 <th>Párvulo</th>
                                 <th>RUN</th>
                                 <th>Titular</th>
-                                <th>Registro de hoy</th>
+                                <th>Registro de la fecha</th>
                                 <th class="text-end">Ficha</th>
                             </tr>
                         </thead>
@@ -132,6 +215,62 @@
         <div class="card-body text-center text-muted py-5">
             <i class="bi bi-house-door fs-1 d-block mb-2"></i>
             Selecciona una sala para ver su nivel, el listado de párvulos y marcar la asistencia.
+        </div>
+    </div>
+    {% endif %}
+
+    {% if lotes_recientes %}
+    <div class="card shadow-sm mt-4">
+        <div class="card-header bg-body border-0 pt-3">
+            <h5 class="fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Últimos marcajes masivos</h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Sala</th>
+                            <th>Párvulos</th>
+                            <th>Registrado por</th>
+                            <th>Estado</th>
+                            <th class="text-end">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for lote in lotes_recientes %}
+                        <tr>
+                            <td>{{ lote.fecha|date:"d/m/Y" }}</td>
+                            <td>{{ lote.get_sala_display }}</td>
+                            <td>{{ lote.cambios|length }}</td>
+                            <td>{{ lote.creado_por.get_full_name|default:lote.creado_por.username }}</td>
+                            <td>
+                                {% if lote.deshecho %}
+                                    <span class="badge bg-secondary">Deshecho</span>
+                                {% else %}
+                                    <span class="badge bg-success">Vigente</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                {% if not lote.deshecho %}
+                                    {% if es_admin or request.user == lote.creado_por %}
+                                    <form method="post" action="{% url 'docente:deshacer_asistencia' lote.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="nivel" value="{{ nivel_seleccionado }}">
+                                        <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                onclick="return confirm('¿Deshacer este marcaje masivo?');">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i>Deshacer
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
     {% endif %}

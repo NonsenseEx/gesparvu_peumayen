@@ -217,16 +217,16 @@
             </div>
         </div>
 
-        <!-- Historial personal de observaciones (hora, gravedad, descripción y sugerencia) -->
+        <!-- Anotaciones: fecha, texto, gravedad, estado de acuse y baja lógica auditable -->
         <div class="col-12">
             <div class="card shadow-sm">
                 <div class="card-header bg-body border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <h5 class="fw-bold mb-0">
-                        <i class="bi bi-journal-medical me-2 text-warning"></i>Historial de observaciones personales
+                        <i class="bi bi-journal-medical me-2 text-warning"></i>Anotaciones de la ficha
                     </h5>
                     {% if puede_registrar_observacion %}
                         <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-sm btn-outline-warning">
-                            <i class="bi bi-plus-lg me-1"></i>Nueva observación
+                            <i class="bi bi-plus-lg me-1"></i>Nueva anotación
                         </a>
                     {% endif %}
                 </div>
@@ -236,7 +236,7 @@
                         <li class="list-group-item py-3">
                             <div class="d-flex flex-wrap justify-content-between gap-3">
                                 <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                                         <span class="badge
                                             {% if observacion.gravedad == 'CRITICA' %}bg-danger
                                             {% elif observacion.gravedad == 'ALTA' %}bg-warning text-dark
@@ -247,6 +247,14 @@
                                         <strong class="small">
                                             {{ observacion.fecha|date:"d/m/Y" }} · {{ observacion.hora|time:"H:i" }}
                                         </strong>
+                                        {% if observacion.estado == 'ACUSADA' %}
+                                            <span class="badge bg-info text-dark">
+                                                Acusada por {{ observacion.acusada_por.nombres|default:"—" }}
+                                                · {{ observacion.acusada_en|date:"d/m/Y H:i" }}
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-light text-dark">Pendiente de acuse</span>
+                                        {% endif %}
                                     </div>
                                     <p class="mb-1">{{ observacion.descripcion|linebreaksbr }}</p>
                                     {% if observacion.sugerencia %}
@@ -260,16 +268,74 @@
                                     {{ observacion.registrado_por.get_full_name|default:observacion.registrado_por.username }}
                                 </div>
                             </div>
+                            {% if puede_registrar_observacion %}
+                                <div class="mt-3 d-flex flex-wrap justify-content-end">
+                                    <form method="post" action="{% url 'docente:retirar_observacion' observacion.pk %}" class="d-flex gap-2">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="nivel" value="{{ request.GET.nivel }}">
+                                        <input type="hidden" name="sala" value="{{ request.GET.sala }}">
+                                        <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
+                                        <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo del retiro" required>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-eye-slash me-1"></i>Retirar de la ficha
+                                        </button>
+                                    </form>
+                                </div>
+                            {% endif %}
                         </li>
                         {% empty %}
                         <li class="list-group-item text-center text-muted py-4">
-                            Aún no hay observaciones personales registradas.
+                            Aún no hay anotaciones registradas en este período.
                         </li>
                         {% endfor %}
                     </ul>
                 </div>
             </div>
         </div>
+
+        <!-- Auditoría: anotaciones retiradas de la ficha, visibles solo para docente/admin. -->
+        {% if puede_registrar_observacion and observaciones_retiradas %}
+        <div class="col-12">
+            <div class="card shadow-sm border-secondary-subtle">
+                <div class="card-header bg-body border-0 pt-3">
+                    <h5 class="fw-bold mb-0">
+                        <i class="bi bi-archive me-2 text-secondary"></i>Anotaciones retiradas (auditoría)
+                    </h5>
+                </div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for observacion in observaciones_retiradas %}
+                        <li class="list-group-item py-3">
+                            <div class="d-flex flex-wrap justify-content-between gap-3">
+                                <div>
+                                    <strong class="small">
+                                        Anotación del {{ observacion.fecha|date:"d/m/Y" }}
+                                        · {{ observacion.get_gravedad_display }}
+                                    </strong>
+                                    <p class="text-muted small mb-0">
+                                        Retirada por
+                                        {{ observacion.retirada_por.get_full_name|default:observacion.retirada_por.username }}
+                                        · {{ observacion.retirada_en|date:"d/m/Y H:i" }}
+                                        · Motivo: {{ observacion.motivo_retiro }}
+                                    </p>
+                                </div>
+                                <form method="post" action="{% url 'docente:restaurar_observacion' observacion.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="nivel" value="{{ request.GET.nivel }}">
+                                    <input type="hidden" name="sala" value="{{ request.GET.sala }}">
+                                    <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar
+                                    </button>
+                                </form>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+        {% endif %}
 
         <!-- Información enviada por el apoderado titular: se integra al historial. -->
         <div class="col-12">

@@ -32,6 +32,8 @@ class ReportesYExportacionTest(TestCase):
             username='docente-reportes',
             rut='22222222-2',
             rol=Usuario.Roles.DOCENTE,
+            first_name='Ana',
+            last_name='Docente',
             password='ClaveSegura123!',
         )
         usuario_apoderado = Usuario.objects.create_user(
@@ -80,6 +82,7 @@ class ReportesYExportacionTest(TestCase):
             parvulo=self.parvulo,
             fecha=timezone.localdate(),
             estado=Asistencia.EstadosAsistencia.PRESENTE,
+            docente_responsable=self.docente,
             periodo=self.activo,
         )
         Asistencia.objects.create(
@@ -250,6 +253,8 @@ class ReportesYExportacionTest(TestCase):
         self.assertEqual(historico['Asistencia'].max_row, 2)
         self.assertEqual(historico['Retiros'].max_row, 2)
         self.assertEqual(historico['Observaciones'].max_row, 2)
+        self.assertEqual(actual['Asistencia']['G1'].value, 'Confirmada por')
+        self.assertEqual(actual['Asistencia']['G2'].value, self.docente.get_full_name())
         self.assertEqual(actual['Asistencia']['H2'].value, '2026 · 2° semestre')
         self.assertEqual(historico['Asistencia']['H2'].value, '2026 · 1° semestre')
 
@@ -286,6 +291,49 @@ class ReportesYExportacionTest(TestCase):
         self.assertContains(respuesta, '@media print')
         self.assertContains(respuesta, 'window.print()')
         self.assertNotContains(respuesta, 'Historial de alergias.')
+
+    def test_el_excel_y_la_ficha_excluyen_anotaciones_retiradas(self):
+        ObservacionPersonal.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.docente,
+            fecha=timezone.localdate(),
+            gravedad=ObservacionPersonal.Gravedades.CRITICA,
+            descripcion='Anotación retirada que no debe aparecer',
+            estado=ObservacionPersonal.Estados.RETIRADA,
+            periodo=self.activo,
+        )
+        visible = ObservacionPersonal.objects.get(descripcion='Observación actual')
+        visible.estado = ObservacionPersonal.Estados.ACUSADA
+        visible.acusada_por = self.titular
+        visible.acusada_en = timezone.now()
+        visible.save(update_fields=['estado', 'acusada_por', 'acusada_en'])
+
+        libro = self._libro({'periodo': self.activo.pk})
+        hoja = libro['Observaciones']
+        valores = [
+            valor
+            for fila in hoja.iter_rows(min_row=2, values_only=True)
+            for valor in fila
+        ]
+
+        self.assertEqual(hoja.max_row, 2)
+        self.assertNotIn('Anotación retirada que no debe aparecer', valores)
+        self.assertEqual(hoja['I2'].value, 'Acusada por el titular')
+        self.assertEqual(hoja['J2'].value, 'Ana Pérez')
+        self.assertIsNotNone(hoja['K2'].value)
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(
+            reverse('reportes:reportes'), {'periodo': self.activo.pk}
+        )
+        self.assertEqual(respuesta.context['resumen']['observaciones'], 1)
+
+        ficha = self.client.get(
+            reverse('reportes:parvulo_imprimir', args=[self.parvulo.pk]),
+            {'periodo': self.activo.pk},
+        )
+        self.assertNotContains(ficha, 'Anotación retirada que no debe aparecer')
+        self.assertContains(ficha, 'Acusada por el titular')
 
     def test_un_docente_no_puede_imprimir_la_ficha(self):
         self.client.force_login(self.docente)

@@ -12,7 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import JsonResponse
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -270,6 +270,68 @@ def validar_qr_view(request):
             for p in parvulos_unicos.values()
         ],
         'expira': apoderado.token_qr_expira.strftime('%d/%m/%Y %H:%M'),
+    })
+
+
+# -----------------------------------------------------------------------------
+# Lista de retiros del día y comprobante imprimible (no es una cola de solicitudes).
+@rol_requerido(Usuario.Roles.RECEPCION, Usuario.Roles.ADMINISTRADOR)
+def lista_retiros_view(request):
+    """Lista los retiros ya registrados hoy, separados por período y sala."""
+    periodo = resolver_periodo(request)
+    sala = (request.GET.get('sala') or '').strip()
+    if sala not in dict(Usuario.Salas.choices):
+        sala = ''
+
+    hoy = timezone.localdate()
+    consulta = Retiro.objects.filter(fecha_hora__date=hoy)
+    if periodo is not None:
+        consulta = consulta.filter(periodo=periodo)
+    if sala:
+        consulta = consulta.filter(parvulo__sala=sala)
+
+    retiros = consulta.select_related(
+        'parvulo', 'retirado_por', 'recepcionista', 'periodo'
+    ).order_by('-fecha_hora')
+    filas = [
+        {
+            'retiro': retiro,
+            'firma_valida': retiro.verificar_integridad_firma(),
+        }
+        for retiro in retiros
+    ]
+    total = consulta.count()
+    titulares = consulta.filter(retirado_por__es_titular=True).count()
+    rechazos_qr = EventoAuditoria.objects.filter(
+        accion=EventoAuditoria.Acciones.QR_RECHAZADO,
+        fecha_hora__date=hoy,
+    ).count()
+
+    return render(request, 'recepcion/lista_retiros.html', {
+        'retiros': filas,
+        'total': total,
+        'titulares': titulares,
+        'autorizados': total - titulares,
+        'rechazos_qr': rechazos_qr,
+        'salas': Usuario.Salas.choices,
+        'sala_seleccionada': sala,
+        'periodo_seleccionado': periodo,
+    })
+
+
+@rol_requerido(Usuario.Roles.RECEPCION, Usuario.Roles.ADMINISTRADOR)
+def comprobante_retiro_view(request, retiro_id):
+    """Comprobante imprimible de un retiro ya confirmado."""
+    retiro = get_object_or_404(
+        Retiro.objects.select_related(
+            'parvulo', 'retirado_por', 'recepcionista', 'periodo'
+        ),
+        pk=retiro_id,
+    )
+    return render(request, 'recepcion/comprobante_retiro.html', {
+        'retiro': retiro,
+        'firma_valida': retiro.verificar_integridad_firma(),
+        'periodo_seleccionado': resolver_periodo(request),
     })
 
 

@@ -106,6 +106,9 @@
                         <li class="nav-item mb-1">
                             <a href="{% url 'reportes:reportes' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-earmark-bar-graph me-2"></i>Reportes</a>
                         </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'recepcion:lista_retiros' %}" class="nav-link link-body-emphasis"><i class="bi bi-list-check me-2"></i>Lista de retiros</a>
+                        </li>
                         <li><span class="nav-section-label">Configuración</span></li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'administrador:periodos' %}" class="nav-link link-body-emphasis"><i class="bi bi-calendar3-range me-2"></i>Períodos escolares</a>
@@ -153,6 +156,9 @@
                         </li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'recepcion:registro_asistencia' %}" class="nav-link link-body-emphasis"><i class="bi bi-calendar-check me-2"></i>Marcaje Asistencia</a>
+                        </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'recepcion:lista_retiros' %}" class="nav-link link-body-emphasis"><i class="bi bi-list-check me-2"></i>Lista de retiros</a>
                         </li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'recepcion:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Chat con administración</a>

@@ -248,7 +248,7 @@ class MensajeriaPorPeriodoTest(TestCase):
         self.activo, self.historico = _asegurar_periodos()
         self.client.force_login(self.docente)
 
-    def test_el_historial_muestra_solo_el_periodo_consultado(self):
+    def test_el_historial_del_docente_es_siempre_del_periodo_activo(self):
         actual = Mensaje.objects.create(
             autor=self.docente,
             destinatario=self.docente,
@@ -268,8 +268,8 @@ class MensajeriaPorPeriodoTest(TestCase):
             reverse('docente:chat'), {'periodo': self.historico.pk}
         )
 
-        self.assertEqual([m.pk for m in respuesta.context['mensajes']], [historico.pk])
-        self.assertNotIn(actual, respuesta.context['mensajes'])
+        self.assertEqual([m.pk for m in respuesta.context['mensajes']], [actual.pk])
+        self.assertNotIn(historico, respuesta.context['mensajes'])
 
     def test_el_aviso_nuevo_va_al_activo_aunque_se_consulte_otro_periodo(self):
         self.client.force_login(self.admin)

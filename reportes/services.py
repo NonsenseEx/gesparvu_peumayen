@@ -65,8 +65,8 @@ def consultar_retiros(filtros):
 
 def consultar_observaciones(filtros):
     """Historial de observaciones personales del período."""
-    consulta = ObservacionPersonal.objects.select_related(
-        'parvulo', 'registrado_por', 'periodo'
+    consulta = ObservacionPersonal.objects.visibles().select_related(
+        'parvulo', 'registrado_por', 'acusada_por', 'periodo'
     )
     consulta = _del_periodo(consulta, filtros)
     consulta = _entre_fechas(consulta, filtros, 'fecha')
@@ -124,7 +124,7 @@ def generar_excel(filtros):
     asistencia.title = 'Asistencia'
     _escribir_hoja(
         asistencia,
-        ['Párvulo', 'RUN', 'Sala', 'Fecha', 'Estado', 'Justificación', 'Docente', 'Período'],
+        ['Párvulo', 'RUN', 'Sala', 'Fecha', 'Estado', 'Justificación', 'Confirmada por', 'Período'],
         [
             [
                 f'{registro.parvulo.nombre} {registro.parvulo.apellido}',
@@ -134,7 +134,10 @@ def generar_excel(filtros):
                 registro.get_estado_display(),
                 registro.justificacion or '',
                 (
-                    registro.docente_responsable.get_full_name()
+                    (
+                        registro.docente_responsable.get_full_name()
+                        or registro.docente_responsable.username
+                    )
                     if registro.docente_responsable_id
                     else ''
                 ),
@@ -171,7 +174,8 @@ def generar_excel(filtros):
         observaciones,
         [
             'Fecha', 'Hora', 'Párvulo', 'RUN', 'Sala', 'Gravedad',
-            'Descripción', 'Sugerencia', 'Período',
+            'Descripción', 'Sugerencia', 'Estado', 'Acusada por',
+            'Fecha de acuse', 'Período',
         ],
         [
             [
@@ -183,6 +187,17 @@ def generar_excel(filtros):
                 registro.get_gravedad_display(),
                 registro.descripcion,
                 registro.sugerencia,
+                registro.get_estado_display(),
+                (
+                    f'{registro.acusada_por.nombres} {registro.acusada_por.apellidos}'
+                    if registro.acusada_por_id
+                    else ''
+                ),
+                (
+                    registro.acusada_en.strftime('%d/%m/%Y %H:%M')
+                    if registro.acusada_en
+                    else ''
+                ),
                 _etiqueta_periodo(registro),
             ]
             for registro in consultar_observaciones(filtros)

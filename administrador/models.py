@@ -160,6 +160,11 @@ class EventoAuditoria(models.Model):
         ALTA_AUTORIZADO = 'ALTA_AUTORIZADO', 'Alta de autorizado'
         BAJA_AUTORIZADO = 'BAJA_AUTORIZADO', 'Baja de autorizado'
         QR_RECHAZADO = 'QR_RECHAZADO', 'QR rechazado'
+        ASISTENCIA_MASIVA = 'ASISTENCIA_MASIVA', 'Asistencia masiva'
+        DESHACER_ASISTENCIA = 'DESHACER_ASISTENCIA', 'Deshacer asistencia masiva'
+        RETIRAR_ANOTACION = 'RETIRAR_ANOTACION', 'Retirar anotación de la ficha'
+        RESTAURAR_ANOTACION = 'RESTAURAR_ANOTACION', 'Restaurar anotación en la ficha'
+        ACUSAR_ANOTACION = 'ACUSAR_ANOTACION', 'Acuse de anotación por el titular'
 
     usuario = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'

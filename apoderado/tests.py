@@ -9,8 +9,8 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from administrador.models import PeriodoEscolar, Usuario, periodo_activo
-from docente.models import InformacionImportante, Parvulo
+from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
+from docente.models import InformacionImportante, ObservacionPersonal, Parvulo
 from recepcion.models import Retiro
 
 from .models import Apoderado, AvisoRetiro
@@ -577,3 +577,130 @@ class AvisoIndividualTest(TestCase):
 
         self.assertEqual(respuesta.status_code, 302)
         self.assertEqual(respuesta.url, reverse('apoderado:historial_retiros'))
+
+
+class AnotacionesDelTitularTest(TestCase):
+    """Solo el titular ve las anotaciones y puede acusar recibo de ellas."""
+
+    def setUp(self):
+        self.titular_usuario = Usuario.objects.create_user(
+            username='titular-anot',
+            rut='17171717-1',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.autorizado_usuario = Usuario.objects.create_user(
+            username='autorizado-anot',
+            rut='18181818-1',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.docente = Usuario.objects.create_user(
+            username='docente-anot-ap',
+            rut='19191919-1',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            usuario=self.titular_usuario,
+            rut='17171717-1',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.autorizado = Apoderado.objects.create(
+            usuario=self.autorizado_usuario,
+            rut='18181818-1',
+            nombres='Carlos',
+            apellidos='Soto',
+            telefono_contacto='+56922222222',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='20202020-1',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala='3',
+            apoderado_titular=self.titular,
+        )
+        self.parvulo.terceros_autorizados.add(self.autorizado)
+        self.activo = periodo_activo()
+        self.ficha_url = reverse('apoderado:ficha_parvulo', args=[self.parvulo.pk])
+        self.anotacion = ObservacionPersonal.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.docente,
+            gravedad=ObservacionPersonal.Gravedades.MEDIA,
+            descripcion='Anotación visible para la familia.',
+            fecha=date(2026, 11, 20),
+            hora='10:30',
+            periodo=self.activo,
+        )
+
+    def test_el_titular_ve_la_anotacion_y_puede_acusar_recibo(self):
+        self.client.force_login(self.titular_usuario)
+        ficha = self.client.get(self.ficha_url)
+
+        self.assertContains(ficha, 'Anotación visible para la familia.')
+        self.assertContains(ficha, 'Acusar recibo')
+
+        respuesta = self.client.post(
+            reverse('apoderado:acusar_observacion', args=[self.anotacion.pk]),
+            {'periodo': self.activo.pk},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.anotacion.refresh_from_db()
+        self.assertEqual(self.anotacion.estado, ObservacionPersonal.Estados.ACUSADA)
+        self.assertEqual(self.anotacion.acusada_por, self.titular)
+        self.assertIsNotNone(self.anotacion.acusada_en)
+        self.assertEqual(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.ACUSAR_ANOTACION
+            ).count(),
+            1,
+        )
+        ficha = self.client.get(self.ficha_url)
+        self.assertContains(ficha, 'Acusada el')
+
+    def test_un_tercero_autorizado_no_ve_ni_acusa_la_anotacion(self):
+        self.client.force_login(self.autorizado_usuario)
+
+        ficha = self.client.get(self.ficha_url)
+        self.assertEqual(ficha.status_code, 200)
+        self.assertNotContains(ficha, 'Anotación visible para la familia.')
+        self.assertNotContains(ficha, 'Acusar recibo')
+
+        respuesta = self.client.post(
+            reverse('apoderado:acusar_observacion', args=[self.anotacion.pk]), {}
+        )
+        self.assertEqual(respuesta.status_code, 403)
+        self.anotacion.refresh_from_db()
+        self.assertEqual(self.anotacion.estado, ObservacionPersonal.Estados.PENDIENTE)
+
+    def test_una_anotacion_retirada_no_aparece_en_el_portal(self):
+        self.anotacion.estado = ObservacionPersonal.Estados.RETIRADA
+        self.anotacion.save(update_fields=['estado'])
+        self.client.force_login(self.titular_usuario)
+
+        ficha = self.client.get(self.ficha_url)
+
+        self.assertNotContains(ficha, 'Anotación visible para la familia.')
+        self.assertContains(ficha, 'No hay anotaciones del docente')
+
+    def test_un_apoderado_no_relacionado_no_puede_acusar(self):
+        otro_usuario = Usuario.objects.create_user(
+            username='otro-anot',
+            rut='21212121-1',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(otro_usuario)
+
+        respuesta = self.client.post(
+            reverse('apoderado:acusar_observacion', args=[self.anotacion.pk]), {}
+        )
+
+        self.assertEqual(respuesta.status_code, 403)
+        self.anotacion.refresh_from_db()
+        self.assertEqual(self.anotacion.estado, ObservacionPersonal.Estados.PENDIENTE)

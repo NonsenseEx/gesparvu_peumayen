@@ -31,4 +31,9 @@ urlpatterns = [
         views.marcar_aviso_leido_view,
         name='aviso_marcar_leido',
     ),
+    path(
+        'anotaciones/<int:observacion_id>/acusar/',
+        views.acusar_observacion_view,
+        name='acusar_observacion',
+    ),
 ]

@@ -115,6 +115,41 @@ class Asistencia(models.Model):
         return f"{self.parvulo.nombre} - {self.fecha} ({self.estado})"
 
 
+class LoteAsistencia(models.Model):
+    """Marcaje masivo por sala/fecha; guarda el estado previo para poder deshacerlo."""
+
+    fecha = models.DateField()
+    sala = models.CharField(max_length=2, choices=Usuario.Salas.choices)
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        related_name='lotes_asistencia',
+    )
+    creado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='lotes_asistencia'
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    cambios = models.JSONField(default=list, verbose_name="Estado previo de cada párvulo")
+    deshecho = models.BooleanField(default=False)
+    deshecho_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='lotes_deshechos',
+    )
+    deshecho_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Lote de asistencia masiva"
+        verbose_name_plural = "Lotes de asistencia masiva"
+        ordering = ['-creado']
+
+    def __str__(self):
+        estado = 'deshecho' if self.deshecho else 'vigente'
+        return f"Sala {self.sala} · {self.fecha} · {estado}"
+
+
 def _hora_actual():
     """Devuelve la hora local actual para usar como valor por defecto."""
     return timezone.localtime().time()
@@ -167,6 +202,13 @@ class Novedad(models.Model):
 
 # -----------------------------------------------------------------------------
 # Observaciones personales: historial individual con hora, gravedad y sugerencia.
+class ObservacionPersonalManager(models.Manager):
+    """Permite consultar solo las anotaciones que siguen en la ficha."""
+
+    def visibles(self):
+        return self.exclude(estado=ObservacionPersonal.Estados.RETIRADA)
+
+
 class ObservacionPersonal(models.Model):
     """Registro subjetivo del docente sobre un párvulo, con seguimiento histórico."""
 
@@ -175,6 +217,11 @@ class ObservacionPersonal(models.Model):
         MEDIA = 'MEDIA', 'Media'
         ALTA = 'ALTA', 'Alta'
         CRITICA = 'CRITICA', 'Crítica'
+
+    class Estados(models.TextChoices):
+        PENDIENTE = 'PENDIENTE', 'Pendiente de acuse'
+        ACUSADA = 'ACUSADA', 'Acusada por el titular'
+        RETIRADA = 'RETIRADA', 'Retirada de la ficha'
 
     parvulo = models.ForeignKey(
         Parvulo, on_delete=models.CASCADE, related_name='observaciones_personales'
@@ -190,6 +237,25 @@ class ObservacionPersonal(models.Model):
     descripcion = models.TextField(verbose_name="Descripción")
     sugerencia = models.TextField(blank=True, verbose_name="Sugerencia")
     creado = models.DateTimeField(auto_now_add=True)
+    # Seguimiento del acuse del titular y baja lógica de la anotación.
+    estado = models.CharField(max_length=10, choices=Estados.choices, default=Estados.PENDIENTE)
+    acusada_por = models.ForeignKey(
+        'apoderado.Apoderado',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='observaciones_acusadas',
+    )
+    acusada_en = models.DateTimeField(null=True, blank=True)
+    retirada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='observaciones_retiradas',
+    )
+    retirada_en = models.DateTimeField(null=True, blank=True)
+    motivo_retiro = models.TextField(blank=True, verbose_name="Motivo del retiro")
     # Período escolar al que pertenece el registro (multianualidad).
     periodo = models.ForeignKey(
         'administrador.PeriodoEscolar',
@@ -199,6 +265,8 @@ class ObservacionPersonal(models.Model):
         default=get_default_periodo_id,
         related_name='observaciones_personales',
     )
+
+    objects = ObservacionPersonalManager()
 
     class Meta:
         verbose_name = "Observación personal del párvulo"

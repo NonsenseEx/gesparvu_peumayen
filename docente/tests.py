@@ -1,16 +1,17 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from administrador.models import PeriodoEscolar, Usuario, periodo_activo
+from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado
 
 from .forms import ObservacionPersonalForm, PerfilDocenteForm
 from .models import (
     Asistencia,
     InformacionImportante,
+    LoteAsistencia,
     Novedad,
     ObservacionPersonal,
     Parvulo,
@@ -178,9 +179,22 @@ class EstructuraDelMenuDocenteTest(TestCase):
         tarjetas = respuesta.context['salas']
         self.assertEqual([s['numero'] for s in tarjetas], [str(n) for n in range(1, 11)])
         self.assertEqual(
-            [s['nivel'] for s in tarjetas],
+            [s['etiqueta_nivel'] for s in tarjetas],
             ['Sala Cuna'] * 2 + ['Nivel Medio'] * 4 + ['Transición'] * 4,
         )
+
+    def test_filtrar_por_nivel_muestra_solo_las_salas_correspondientes(self):
+        respuesta = self.client.get(
+            reverse('docente:mi_sala'),
+            {'nivel': Parvulo.Niveles.NIVEL_MEDIO},
+        )
+
+        self.assertEqual(
+            [s['numero'] for s in respuesta.context['salas']], ['3', '4', '5', '6']
+        )
+        self.assertContains(respuesta, 'onchange="filtrarSalasPorNivel()"')
+        self.assertNotContains(respuesta, 'name="sala"')
+        self.assertNotContains(respuesta, 'Filtrar</button>')
 
     def test_el_nivel_se_deriva_de_la_sala_elegida(self):
         respuesta = self.client.get(
@@ -249,7 +263,7 @@ class ObservacionPersonalTest(TestCase):
 
         ficha = self.client.get(reverse('docente:ficha_parvulo', args=[self.parvulo.pk]))
         self.assertEqual(ficha.status_code, 200)
-        self.assertContains(ficha, 'Historial de observaciones personales')
+        self.assertContains(ficha, 'Anotaciones de la ficha')
         self.assertContains(ficha, 'Se aisló durante el juego.')
         self.assertContains(ficha, 'Acompañarlo en grupos pequeños.')
 
@@ -336,7 +350,7 @@ class PerfilDocenteTest(TestCase):
 
 
 class PeriodosDocenteTest(TestCase):
-    """El docente consulta un período pero siempre registra en el activo."""
+    """El docente trabaja siempre en el período activo, sin selector ni consultas pasadas."""
 
     def setUp(self):
         self.docente = Usuario.objects.create_user(
@@ -366,8 +380,7 @@ class PeriodosDocenteTest(TestCase):
         self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
         self.client.force_login(self.docente)
 
-    def test_la_ficha_separa_novedades_y_observaciones_por_periodo(self):
-        """El historial de la ficha solo muestra lo que corresponde al período."""
+    def test_la_ficha_solo_muestra_la_informacion_del_periodo_activo(self):
         Novedad.objects.create(
             parvulo=self.parvulo,
             categoria=Novedad.Categorias.ALIMENTACION,
@@ -384,20 +397,25 @@ class PeriodosDocenteTest(TestCase):
         )
         url = reverse('docente:ficha_parvulo', args=[self.parvulo.pk])
 
-        pasado = self.client.get(url, {'periodo': self.historico.pk})
-        presente = self.client.get(url, {'periodo': self.activo.pk})
+        respuesta = self.client.get(url, {'periodo': self.historico.pk})
 
-        self.assertEqual(len(pasado.context['novedades']), 1)
-        self.assertEqual(len(pasado.context['observaciones_personales']), 0)
-        self.assertEqual(len(presente.context['novedades']), 0)
-        self.assertEqual(len(presente.context['observaciones_personales']), 1)
+        self.assertEqual(respuesta.context['periodo_seleccionado'], self.activo)
+        self.assertEqual(len(respuesta.context['novedades']), 0)
+        self.assertEqual(len(respuesta.context['observaciones_personales']), 1)
+
+    def test_el_docente_no_tiene_selector_de_periodos(self):
+        respuesta = self.client.get(reverse('docente:mi_sala'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, 'id="periodoSelector"')
+        self.assertEqual(respuesta.context['periodos_disponibles'], [])
+        self.assertEqual(respuesta.context['periodo_actual'], self.activo)
+        self.assertEqual(respuesta.context['periodo_seleccionado'], self.activo)
 
     def test_las_novedades_y_observaciones_nuevas_van_al_periodo_activo(self):
-        """Aunque se esté revisando 2026-1, las altas quedan en 2026-2."""
-        consulta = f'?periodo={self.historico.pk}'
-        url_novedad = reverse('docente:registrar_actividad') + consulta
-        url_observacion = (
-            reverse('docente:registrar_observacion', args=[self.parvulo.pk]) + consulta
+        url_novedad = reverse('docente:registrar_actividad')
+        url_observacion = reverse(
+            'docente:registrar_observacion', args=[self.parvulo.pk]
         )
 
         respuesta_novedad = self.client.post(url_novedad, {
@@ -417,37 +435,378 @@ class PeriodosDocenteTest(TestCase):
         self.assertEqual(respuesta_observacion.status_code, 302)
         self.assertEqual(Novedad.objects.get().periodo, self.activo)
         self.assertEqual(ObservacionPersonal.objects.get().periodo, self.activo)
-        self.assertIn(f'periodo={self.historico.pk}', respuesta_novedad.url)
-        self.assertIn(f'periodo={self.historico.pk}', respuesta_observacion.url)
 
-    def test_la_asistencia_marcada_respeta_el_periodo_consultado(self):
-        """Los estados de "Mi sala" son los del período elegido, sin mezclar."""
+    def test_la_asistencia_marcada_ignora_el_periodo_del_get(self):
+        """Los estados de "Mi sala" siempre son los del período activo."""
         url = reverse('docente:mi_sala')
         filtros = {'nivel': Parvulo.Niveles.NIVEL_MEDIO, 'sala': Usuario.Salas.SALA_3}
+        otra_fecha = timezone.localdate() - timedelta(days=1)
+        Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=otra_fecha,
+            hora_ingreso='09:00',
+            estado=Asistencia.EstadosAsistencia.AUSENTE,
+            periodo=self.historico,
+        )
         Asistencia.objects.create(
             parvulo=self.parvulo,
             fecha=timezone.localdate(),
             hora_ingreso='09:00',
             estado=Asistencia.EstadosAsistencia.PRESENTE,
-            periodo=self.historico,
+            periodo=self.activo,
         )
 
-        pasado = self.client.get(url, {**filtros, 'periodo': self.historico.pk})
-        presente = self.client.get(url, {**filtros, 'periodo': self.activo.pk})
+        respuesta = self.client.get(url, {**filtros, 'periodo': self.historico.pk})
 
-        self.assertTrue(pasado.context['filas'][0]['presente'])
-        self.assertFalse(presente.context['filas'][0]['presente'])
+        self.assertTrue(respuesta.context['filas'][0]['presente'])
 
     def test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo(self):
-        """El POST de asistencia ignora el período histórico que se está viendo."""
+        """El POST de asistencia ignora el período histórico que se intenta enviar."""
         url = reverse('docente:mi_sala')
-        consulta = (
-            f'?periodo={self.historico.pk}'
-            f'&nivel={Parvulo.Niveles.NIVEL_MEDIO}&sala={Usuario.Salas.SALA_3}'
-        )
 
-        respuesta = self.client.post(url + consulta, {'presentes': [self.parvulo.pk]})
+        respuesta = self.client.post(url + '?periodo=' + str(self.historico.pk), {
+            'nivel': Parvulo.Niveles.NIVEL_MEDIO,
+            'sala': Usuario.Salas.SALA_3,
+            'presentes': [self.parvulo.pk],
+        })
 
         self.assertEqual(respuesta.status_code, 302)
         self.assertEqual(Asistencia.objects.get().periodo, self.activo)
-        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
+        self.assertNotIn(f'periodo={self.historico.pk}', respuesta.url)
+
+    def test_el_docente_no_puede_forzar_el_periodo_por_sesion(self):
+        sesion = self.client.session
+        sesion['periodo_escolar_id'] = self.historico.pk
+        sesion.save()
+
+        respuesta = self.client.get(reverse('docente:mi_sala'))
+
+        self.assertEqual(respuesta.context['periodo_seleccionado'], self.activo)
+        self.assertNotIn('periodo_escolar_id', self.client.session)
+
+
+class AsistenciaMasivaYDeshacerTest(TestCase):
+    """El marcaje por sala/fecha guarda un snapshot que permite deshacerlo."""
+
+    def setUp(self):
+        self.docente = Usuario.objects.create_user(
+            username='docente-lote',
+            rut='50505050-5',
+            rol=Usuario.Roles.DOCENTE,
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            password='ClaveSegura123!',
+        )
+        self.otro_docente = Usuario.objects.create_user(
+            username='docente-lote-otro',
+            rut='51515151-5',
+            rol=Usuario.Roles.DOCENTE,
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            password='ClaveSegura123!',
+        )
+        self.apoderado = Apoderado.objects.create(
+            rut='52525252-5',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo_a = Parvulo.objects.create(
+            rut='53535353-5',
+            nombre='Nina',
+            apellido='Ruiz',
+            fecha_nacimiento=date(2020, 3, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.apoderado,
+        )
+        self.parvulo_b = Parvulo.objects.create(
+            rut='54545454-5',
+            nombre='Bruno',
+            apellido='Ruiz',
+            fecha_nacimiento=date(2020, 4, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.apoderado,
+        )
+        self.activo = periodo_activo()
+        self.hoy = timezone.localdate()
+        self.url = reverse('docente:mi_sala')
+        self.filtros = {
+            'nivel': Parvulo.Niveles.NIVEL_MEDIO,
+            'sala': Usuario.Salas.SALA_3,
+            'fecha': self.hoy.isoformat(),
+        }
+        self.client.force_login(self.docente)
+
+    def test_el_marcaje_crea_un_lote_con_snapshot_y_auditoria(self):
+        respuesta = self.client.post(
+            self.url, {**self.filtros, 'presentes': [self.parvulo_a.pk]}
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        lote = LoteAsistencia.objects.get()
+        self.assertEqual(lote.sala, Usuario.Salas.SALA_3)
+        self.assertEqual(lote.fecha, self.hoy)
+        self.assertEqual(lote.periodo, self.activo)
+        self.assertEqual(lote.creado_por, self.docente)
+        self.assertFalse(lote.deshecho)
+        self.assertEqual(len(lote.cambios), 2)
+        self.assertTrue(all(not cambio['existia'] for cambio in lote.cambios))
+        self.assertEqual(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.ASISTENCIA_MASIVA
+            ).count(),
+            1,
+        )
+        marcadas = Asistencia.objects.filter(fecha=self.hoy)
+        self.assertEqual(
+            marcadas.filter(
+                estado=Asistencia.EstadosAsistencia.PRESENTE
+            ).count(),
+            1,
+        )
+        self.assertTrue(
+            all(
+                registro.docente_responsable == self.docente
+                for registro in marcadas
+            )
+        )
+
+    def test_deshacer_restaura_la_asistencia_y_el_estado_previos(self):
+        Asistencia.objects.create(
+            parvulo=self.parvulo_a,
+            fecha=self.hoy,
+            hora_ingreso='08:15',
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            docente_responsable=self.docente,
+            periodo=self.activo,
+        )
+        self.parvulo_a.estado_actual = Parvulo.Estados.PRESENTE
+        self.parvulo_a.save(update_fields=['estado_actual'])
+        self.client.post(self.url, {**self.filtros, 'presentes': [self.parvulo_b.pk]})
+        lote = LoteAsistencia.objects.get()
+
+        respuesta = self.client.post(
+            reverse('docente:deshacer_asistencia', args=[lote.pk]),
+            {'nivel': Parvulo.Niveles.NIVEL_MEDIO, 'periodo': self.activo.pk},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        restaurada = Asistencia.objects.get(parvulo=self.parvulo_a, fecha=self.hoy)
+        self.assertEqual(restaurada.estado, Asistencia.EstadosAsistencia.PRESENTE)
+        self.assertEqual(str(restaurada.hora_ingreso), '08:15:00')
+        self.assertEqual(restaurada.docente_responsable, self.docente)
+        self.assertFalse(
+            Asistencia.objects.filter(parvulo=self.parvulo_b, fecha=self.hoy).exists()
+        )
+        self.parvulo_a.refresh_from_db()
+        self.parvulo_b.refresh_from_db()
+        self.assertEqual(self.parvulo_a.estado_actual, Parvulo.Estados.PRESENTE)
+        self.assertEqual(self.parvulo_b.estado_actual, Parvulo.Estados.AUSENTE)
+
+        lote.refresh_from_db()
+        self.assertTrue(lote.deshecho)
+        self.assertEqual(lote.deshecho_por, self.docente)
+        self.assertIsNotNone(lote.deshecho_en)
+        self.assertEqual(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.DESHACER_ASISTENCIA
+            ).count(),
+            1,
+        )
+
+    def test_un_docente_no_puede_deshacer_el_lote_de_otro(self):
+        self.client.post(self.url, {**self.filtros, 'presentes': [self.parvulo_a.pk]})
+        lote = LoteAsistencia.objects.get()
+        self.client.force_login(self.otro_docente)
+
+        respuesta = self.client.post(
+            reverse('docente:deshacer_asistencia', args=[lote.pk]), {}
+        )
+
+        self.assertEqual(respuesta.status_code, 403)
+        lote.refresh_from_db()
+        self.assertFalse(lote.deshecho)
+
+    def test_una_fecha_futura_cae_a_hoy_y_advierte(self):
+        respuesta = self.client.post(
+            self.url,
+            {
+                **self.filtros,
+                'fecha': '2099-01-01',
+                'presentes': [self.parvulo_a.pk],
+            },
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(
+            {a.fecha for a in Asistencia.objects.all()}, {self.hoy}
+        )
+        pagina = self.client.get(respuesta.url)
+        self.assertContains(pagina, 'se registró con la fecha de hoy')
+
+    def test_una_fecha_valida_del_periodo_se_respeta(self):
+        fecha = self.activo.fecha_inicio
+
+        respuesta = self.client.post(
+            self.url,
+            {**self.filtros, 'fecha': fecha.isoformat(),
+             'presentes': [self.parvulo_a.pk]},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual({a.fecha for a in Asistencia.objects.all()}, {fecha})
+        lote = LoteAsistencia.objects.get()
+        self.assertEqual(lote.fecha, fecha)
+        self.assertEqual(lote.periodo, self.activo)
+
+    def test_la_fecha_elegida_viaja_en_las_tarjetas_de_salas(self):
+        fecha = self.activo.fecha_inicio
+
+        respuesta = self.client.get(self.url, {**self.filtros, 'fecha': fecha.isoformat()})
+
+        self.assertEqual(respuesta.context['fecha'], fecha)
+        self.assertTrue(all(
+            f'fecha={fecha.isoformat()}' in tarjeta['url']
+            for tarjeta in respuesta.context['salas']
+        ))
+        self.assertContains(respuesta, 'Abrir sala')
+
+
+class AnotacionesDeLaFichaTest(TestCase):
+    """Las anotaciones pueden retirarse con baja lógica y restaurarse."""
+
+    def setUp(self):
+        self.docente = Usuario.objects.create_user(
+            username='docente-anot',
+            rut='60606060-6',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+        self.admin = Usuario.objects.create_user(
+            username='admin-anot',
+            rut='61616161-6',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.apoderado = Apoderado.objects.create(
+            rut='62626262-6',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='63636363-6',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.TRANSICION,
+            sala=Usuario.Salas.SALA_7,
+            apoderado_titular=self.apoderado,
+        )
+        self.activo = periodo_activo()
+        self.ficha_url = reverse('docente:ficha_parvulo', args=[self.parvulo.pk])
+        self.client.force_login(self.docente)
+
+    def _crear_anotacion(self, descripcion='Anotación de prueba'):
+        return ObservacionPersonal.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.docente,
+            gravedad=ObservacionPersonal.Gravedades.MEDIA,
+            descripcion=descripcion,
+            fecha=date(2026, 11, 20),
+            hora='10:30',
+            periodo=self.activo,
+        )
+
+    def test_una_anotacion_nueva_queda_pendiente_de_acuse(self):
+        anotacion = self._crear_anotacion()
+
+        self.assertEqual(anotacion.estado, ObservacionPersonal.Estados.PENDIENTE)
+        self.assertEqual(
+            list(ObservacionPersonal.objects.visibles()), [anotacion]
+        )
+
+    def test_retirar_oculta_la_anotacion_y_deja_auditoria(self):
+        anotacion = self._crear_anotacion('Texto que debe ocultarse')
+        url = reverse('docente:retirar_observacion', args=[anotacion.pk])
+
+        respuesta = self.client.post(url, {'motivo': 'Error de redacción'})
+
+        self.assertEqual(respuesta.status_code, 302)
+        anotacion.refresh_from_db()
+        self.assertEqual(anotacion.estado, ObservacionPersonal.Estados.RETIRADA)
+        self.assertEqual(anotacion.retirada_por, self.docente)
+        self.assertEqual(anotacion.motivo_retiro, 'Error de redacción')
+        self.assertIsNotNone(anotacion.retirada_en)
+        self.assertEqual(
+            list(ObservacionPersonal.objects.visibles()), []
+        )
+        ficha = self.client.get(self.ficha_url)
+        self.assertNotContains(ficha, 'Texto que debe ocultarse')
+        self.assertContains(ficha, 'Retirada por')
+        self.assertEqual(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.RETIRAR_ANOTACION
+            ).count(),
+            1,
+        )
+
+    def test_retirar_sin_motivo_no_cambia_la_anotacion(self):
+        anotacion = self._crear_anotacion()
+        respuesta = self.client.post(
+            reverse('docente:retirar_observacion', args=[anotacion.pk]),
+            {'motivo': '   '},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        anotacion.refresh_from_db()
+        self.assertEqual(anotacion.estado, ObservacionPersonal.Estados.PENDIENTE)
+        self.assertFalse(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.RETIRAR_ANOTACION
+            ).exists()
+        )
+
+    def test_restaurar_devuelve_la_anotacion_a_la_ficha(self):
+        anotacion = self._crear_anotacion('Texto restaurado')
+        self.client.post(
+            reverse('docente:retirar_observacion', args=[anotacion.pk]),
+            {'motivo': 'Retiro temporal'},
+        )
+
+        respuesta = self.client.post(
+            reverse('docente:restaurar_observacion', args=[anotacion.pk]), {}
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        anotacion.refresh_from_db()
+        self.assertEqual(anotacion.estado, ObservacionPersonal.Estados.PENDIENTE)
+        self.assertIsNone(anotacion.retirada_por)
+        self.assertIsNone(anotacion.retirada_en)
+        self.assertEqual(anotacion.motivo_retiro, '')
+        self.assertEqual(
+            list(ObservacionPersonal.objects.visibles()), [anotacion]
+        )
+        ficha = self.client.get(self.ficha_url)
+        self.assertContains(ficha, 'Texto restaurado')
+        self.assertEqual(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.RESTAURAR_ANOTACION
+            ).count(),
+            1,
+        )
+
+    def test_el_administrador_tambien_puede_retirar_anotaciones(self):
+        anotacion = self._crear_anotacion()
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.post(
+            reverse('docente:retirar_observacion', args=[anotacion.pk]),
+            {'motivo': 'Solicitud de la familia'},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        anotacion.refresh_from_db()
+        self.assertEqual(anotacion.retirada_por, self.admin)
