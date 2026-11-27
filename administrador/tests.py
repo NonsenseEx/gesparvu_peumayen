@@ -12,7 +12,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apoderado.models import Apoderado
-from docente.models import Asistencia, Parvulo
+from docente.models import Asistencia, InformacionImportante, Parvulo
+from recepcion.models import Retiro
 
 from .models import PeriodoEscolar, Usuario, periodo_activo
 from .periodos import SESION_PERIODO_KEY, activar_periodo
@@ -616,3 +617,161 @@ class EstiloDelModuloAdministradorTest(TestCase):
                 respuesta = self.client.get(reverse(nombre))
                 self.assertEqual(respuesta.status_code, 200)
                 self.assertContains(respuesta, 'admin-page-head')
+
+
+class KpisDelDashboardTest(TestCase):
+    """E2: los nuevos KPIs respetan el período sin alterar 'Asistencia hoy'."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin_kpis',
+            rut='17171717-6',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            rut='18181818-7',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.autorizado = Apoderado.objects.create(
+            rut='19191919-8',
+            nombres='Renata',
+            apellidos='Soto',
+            telefono_contacto='+56922222222',
+            es_titular=False,
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='20202020-9',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.titular,
+        )
+        self.activo = periodo_activo()
+        self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
+
+        Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=timezone.localdate(),
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            periodo=self.activo,
+        )
+        Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=date(2026, 3, 10),
+            estado=Asistencia.EstadosAsistencia.AUSENTE,
+            periodo=self.historico,
+        )
+        Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=date(2026, 4, 10),
+            estado=Asistencia.EstadosAsistencia.JUSTIFICADO,
+            periodo=self.historico,
+        )
+
+        for apoderado, periodo in (
+            (self.titular, self.activo),
+            (self.autorizado, self.activo),
+            (self.titular, self.historico),
+        ):
+            Retiro.objects.create(
+                parvulo=self.parvulo,
+                retirado_por=apoderado,
+                recepcionista=self.admin,
+                firma_digital='firmas/prueba.png',
+                hash_firma='abc',
+                periodo=periodo,
+            )
+
+        InformacionImportante.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.titular,
+            fecha=timezone.localdate(),
+            asunto='Vacunas',
+            descripcion='Esquema al día.',
+            periodo=self.activo,
+        )
+        InformacionImportante.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.titular,
+            fecha=timezone.localdate(),
+            asunto='Contacto',
+            descripcion='Teléfono actualizado.',
+            periodo=self.activo,
+        )
+        InformacionImportante.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.titular,
+            fecha=date(2026, 3, 11),
+            asunto='Alergias',
+            descripcion='Sin cambios.',
+            periodo=self.historico,
+        )
+        self.client.force_login(self.admin)
+
+    def _dashboard(self, periodo):
+        return self.client.get(
+            reverse('administrador:dashboard'), {'periodo': periodo.pk}
+        )
+
+    def test_los_retiros_se_separan_entre_titulares_y_autorizados(self):
+        respuesta = self._dashboard(self.activo)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.context['retiros_kpi'],
+            {
+                'total': 2,
+                'titulares': 1,
+                'autorizados': 1,
+                'porcentaje_titulares': 50,
+            },
+        )
+        self.assertContains(respuesta, 'Retiros del período')
+
+    def test_la_tasa_de_asistencia_usa_los_registros_guardados(self):
+        actual = self._dashboard(self.activo)
+        pasado = self._dashboard(self.historico)
+        sin_datos = self._dashboard(
+            PeriodoEscolar.objects.get(anio=2027, semestre=1)
+        )
+
+        self.assertEqual(
+            actual.context['asistencia_periodo_kpi'],
+            {
+                'total': 1,
+                'presentes': 1,
+                'ausentes': 0,
+                'justificados': 0,
+                'porcentaje': 100,
+            },
+        )
+        self.assertEqual(
+            pasado.context['asistencia_periodo_kpi'],
+            {
+                'total': 2,
+                'presentes': 0,
+                'ausentes': 1,
+                'justificados': 1,
+                'porcentaje': 0,
+            },
+        )
+        self.assertEqual(sin_datos.context['asistencia_periodo_kpi']['porcentaje'], 0)
+
+    def test_la_informacion_importante_respeta_el_periodo(self):
+        self.assertEqual(self._dashboard(self.activo).context['informacion_kpi'], 2)
+        self.assertEqual(self._dashboard(self.historico).context['informacion_kpi'], 1)
+
+    def test_los_kpis_cambian_con_el_periodo_pero_asistencia_hoy_no(self):
+        actual = self._dashboard(self.activo)
+        pasado = self._dashboard(self.historico)
+
+        self.assertEqual(actual.context['retiros_kpi']['total'], 2)
+        self.assertEqual(pasado.context['retiros_kpi']['total'], 1)
+        self.assertEqual(pasado.context['asistencia_periodo_kpi']['total'], 2)
+        self.assertEqual(actual.context['asistencia_hoy'], 100)
+        self.assertEqual(pasado.context['asistencia_hoy'], 100)

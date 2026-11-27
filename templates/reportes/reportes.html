@@ -1,0 +1,103 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Reportes - GESPARVU{% endblock %}
+
+{% block admin_title %}Reportes{% endblock %}
+{% block admin_subtitle %}Consulta y exporta la operación del período · {% if periodo_seleccionado %}{{ periodo_seleccionado.etiqueta }}{% endif %}{% endblock %}
+
+{% block admin_actions %}
+    <a href="{{ exportar_url }}" class="btn btn-primary btn-sm">
+        <i class="bi bi-file-earmark-excel me-1"></i>Descargar Excel
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+    <div class="admin-panel mb-4">
+        <div class="admin-panel-body">
+            <form method="get" class="row g-3 align-items-end">
+                <input type="hidden" name="periodo" value="{{ periodo_actual.pk }}">
+                <div class="col-lg-3">
+                    <label for="desde" class="form-label fw-bold">Desde</label>
+                    <input type="date" name="desde" id="desde" class="form-control"
+                           value="{{ filtros.desde_texto }}">
+                </div>
+                <div class="col-lg-3">
+                    <label for="hasta" class="form-label fw-bold">Hasta</label>
+                    <input type="date" name="hasta" id="hasta" class="form-control"
+                           value="{{ filtros.hasta_texto }}">
+                </div>
+                <div class="col-lg-3">
+                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <select name="sala" id="sala" class="form-select">
+                        <option value="">Todas las salas</option>
+                        {% for valor, etiqueta in salas %}
+                            <option value="{{ valor }}" {% if filtros.sala == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-lg-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                        <i class="bi bi-funnel me-1"></i>Filtrar
+                    </button>
+                    <a href="{% url 'reportes:reportes' %}?periodo={{ periodo_actual.pk }}"
+                       class="btn btn-outline-secondary" title="Limpiar filtros">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-success);">
+                <div class="admin-kpi-label">Asistencias</div>
+                <div class="admin-kpi-value">{{ resumen.asistencias }}</div>
+                <div class="admin-kpi-meta">{{ resumen.presentes }} presentes</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-info);">
+                <div class="admin-kpi-label">Retiros</div>
+                <div class="admin-kpi-value">{{ resumen.retiros }}</div>
+                <div class="admin-kpi-meta">{{ resumen.titulares }} titulares · {{ resumen.autorizados }} autorizados</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-warning);">
+                <div class="admin-kpi-label">Observaciones</div>
+                <div class="admin-kpi-value">{{ resumen.observaciones }}</div>
+                <div class="admin-kpi-meta">Historial personal del período</div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-primary);">
+                <div class="admin-kpi-label">Información importante</div>
+                <div class="admin-kpi-value">{{ resumen.informaciones }}</div>
+                <div class="admin-kpi-meta">Antecedentes de titulares</div>
+            </div>
+        </div>
+    </div>
+
+    <section class="admin-panel">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-file-spreadsheet me-2 text-primary"></i>Exportación disponible</h2>
+            <span class="admin-chip">3 hojas · filtros aplicados</span>
+        </div>
+        <div class="admin-panel-body">
+            <p class="text-muted">
+                El archivo incluye el detalle de <strong>asistencia</strong>, <strong>retiros</strong> y
+                <strong>observaciones</strong> del período y rango de fechas seleccionados.
+                Las fechas inválidas se ignoran automáticamente.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ exportar_url }}" class="btn btn-success btn-sm">
+                    <i class="bi bi-download me-1"></i>Descargar Excel
+                </a>
+                <a href="{% url 'administrador:parvulos' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-printer me-1"></i>Imprimir una ficha desde Párvulos
+                </a>
+            </div>
+        </div>
+    </section>
+{% endblock %}

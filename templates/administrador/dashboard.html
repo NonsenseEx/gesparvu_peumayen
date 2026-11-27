@@ -50,6 +50,49 @@
         </div>
     </div>
 
+    <!-- KPIs del período consultado (la tarjeta de hoy, más arriba, usa fecha real). -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-4">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-info);">
+                <i class="bi bi-door-open admin-kpi-icon"></i>
+                <div class="admin-kpi-label">Retiros del período</div>
+                <div class="admin-kpi-value">{{ retiros_kpi.total }}</div>
+                <div class="admin-kpi-meta">
+                    {{ retiros_kpi.titulares }} titulares · {{ retiros_kpi.autorizados }} autorizados
+                </div>
+                <div class="admin-meter mt-2">
+                    <div class="admin-meter-bar bg-info" style="width: {{ retiros_kpi.porcentaje_titulares }}%;"></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="admin-kpi" style="--admin-accent: var(--bs-success);">
+                <i class="bi bi-calendar-check admin-kpi-icon"></i>
+                <div class="admin-kpi-label">Asistencia acumulada</div>
+                <div class="admin-kpi-value">{{ asistencia_periodo_kpi.porcentaje }}%</div>
+                <div class="admin-kpi-meta">
+                    {{ asistencia_periodo_kpi.presentes }} presentes de
+                    {{ asistencia_periodo_kpi.total }} registros
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-2 small text-muted">
+                    <span>{{ asistencia_periodo_kpi.ausentes }} ausentes</span>
+                    <span>·</span>
+                    <span>{{ asistencia_periodo_kpi.justificados }} justificados</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <a href="{% url 'administrador:parvulos' %}" class="text-decoration-none">
+                <div class="admin-kpi" style="--admin-accent: var(--bs-purple, var(--bs-primary));">
+                    <i class="bi bi-megaphone admin-kpi-icon"></i>
+                    <div class="admin-kpi-label">Información importante</div>
+                    <div class="admin-kpi-value">{{ informacion_kpi }}</div>
+                    <div class="admin-kpi-meta">Antecedentes enviados por titulares en el período</div>
+                </div>
+            </a>
+        </div>
+    </div>
+
     <div class="row g-4">
         <div class="col-xl-8">
             <section class="admin-panel">

@@ -91,6 +91,7 @@ INSTALLED_APPS = [
     'docente',
     'recepcion',
     'notificaciones',
+    'reportes',
     'guarderiaV1',
 ]
 

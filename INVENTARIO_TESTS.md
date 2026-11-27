@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 26/11/2026 · Estado: **107 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 26/11/2026 · Estado: **123 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 26 pruebas
+## `administrador/tests.py` — 30 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -37,6 +37,10 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `EstiloDelModuloAdministradorTest.test_el_dashboard_es_una_rejilla_analitica` | Verifica el nuevo diseño del dashboard. | HTML con `admin-page-head`, KPIs, barras de ocupación y tabla de salas. | E2 · dashboard executive/analytical |
 | administrador/tests.py | `EstiloDelModuloAdministradorTest.test_la_navegacion_admin_no_repite_accesos_ni_muestra_filtros_de_nivel` | Revisa el sidebar del administrador. | Menú agrupado, con Períodos y Auditoría; sin "Mi Panel", sin filtros de nivel y un solo enlace al catálogo. | E2 · navegación sin redundancias |
 | administrador/tests.py | `EstiloDelModuloAdministradorTest.test_las_vistas_del_modulo_comparten_la_misma_base_visual` | Recorre listados, chat y períodos buscando la cabecera común. | Las seis vistas responden 200 y contienen `admin-page-head`. | E2 · consistencia visual del módulo |
+| administrador/tests.py | `KpisDelDashboardTest.test_los_retiros_se_separan_entre_titulares_y_autorizados` | Consulta el dashboard del período activo con retiros de ambos tipos. | KPI con 2 retiros: 1 titular y 1 autorizado; 50% en la barra. | E2-A · retiros por tipo |
+| administrador/tests.py | `KpisDelDashboardTest.test_la_tasa_de_asistencia_usa_los_registros_guardados` | Compara tres períodos: activo, histórico y sin registros. | 100% con 1 presente; 0% con ausente/justificado; 0% sin datos. | E2-A · tasa del período |
+| administrador/tests.py | `KpisDelDashboardTest.test_la_informacion_importante_respeta_el_periodo` | Cuenta informaciones en el activo y en el histórico. | 2 en 2026-2 y 1 en 2026-1. | E2-A · información importante |
+| administrador/tests.py | `KpisDelDashboardTest.test_los_kpis_cambian_con_el_periodo_pero_asistencia_hoy_no` | Compara los KPIs entre el activo y el histórico. | Retiros 2 vs. 1 y asistencia acumulada distinta; "Asistencia hoy" = 100 en ambos. | E2-A · multianualidad vs. fecha real |
 
 ---
 
@@ -149,11 +153,22 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `reportes/tests.py` — 0 pruebas
+## `reportes/tests.py` — 12 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
-| reportes/tests.py | — | Archivo sin casos de prueba; la app `reportes` está reservada para KPIs y exportación (E2). | N/A (sin ejecución). | Reportes · pendiente de implementación |
+| reportes/tests.py | `ReportesYExportacionTest.test_el_admin_ve_el_modulo_y_el_acceso_en_el_menu` | Abre el módulo con usuario administrador. | HTTP 200; cabecera ejecutiva, enlace de exportación y entrada en el menú. | E2-B · acceso admin |
+| reportes/tests.py | `ReportesYExportacionTest.test_un_docente_no_puede_abrir_reportes` | Un docente abre el módulo. | HTTP 403. | E2-B · permisos |
+| reportes/tests.py | `ReportesYExportacionTest.test_un_apoderado_no_puede_descargar_el_excel` | Un apoderado intenta descargar el Excel. | HTTP 403. | E2-B · permisos de exportación |
+| reportes/tests.py | `ReportesYExportacionTest.test_los_filtros_reducen_la_vista_previa` | Filtra por período/sala y luego por rango de fechas. | Histórico sala 3: 1 asistencia, 1 retiro, 1 observación; sala 7 vacía; rango de hoy coherente. | E2-B · filtros |
+| reportes/tests.py | `ReportesYExportacionTest.test_una_fecha_invalida_se_ignora` | Envía `desde=no-es-una-fecha`. | La fecha se ignora y se cuentan las 2 asistencias del activo. | E2-B · validación de fechas |
+| reportes/tests.py | `ReportesYExportacionTest.test_la_descarga_es_un_xlsx_con_tres_hojas` | Descarga el reporte y abre el libro con openpyxl. | MIME `.xlsx`, `Content-Disposition` con `gesparvu_reporte_2026_s2.xlsx` y hojas Asistencia/Retiros/Observaciones. | E2-B · exportación |
+| reportes/tests.py | `ReportesYExportacionTest.test_el_excel_solo_incluye_el_periodo_elegido` | Compara los libros del activo y del histórico. | Filas y etiquetas de período correctas en cada hoja. | E2-B · multianualidad del Excel |
+| reportes/tests.py | `ReportesYExportacionTest.test_el_excel_respeta_la_sala_y_el_rango_de_fechas` | Exporta activo, sala 3 y rango de hoy. | Una fila por hoja; tipo "Titular" y gravedad "Alta" correctas. | E2-B · Excel filtrado |
+| reportes/tests.py | `ReportesYExportacionTest.test_la_ficha_imprimible_muestra_los_datos_y_el_periodo` | Abre la ficha imprimible del párvulo en el activo. | HTTP 200; datos, novedades, observaciones e información del período; `@media print` y `window.print()`; sin datos del histórico. | E2-C · impresión |
+| reportes/tests.py | `ReportesYExportacionTest.test_un_docente_no_puede_imprimir_la_ficha` | Un docente abre la ficha imprimible. | HTTP 403. | E2-C · permisos |
+| reportes/tests.py | `ReportesYExportacionTest.test_una_ficha_inexistente_devuelve_404` | Pide una ficha con ID inexistente. | HTTP 404. | E2-C · manejo de errores |
+| reportes/tests.py | `ReportesYExportacionTest.test_el_listado_de_parvulos_ofrece_la_ficha_imprimible` | Abre el listado administrativo de párvulos. | Enlaza a la ficha imprimible conservando `?periodo=`. | E2-C · navegación |
 
 ---
 
@@ -161,13 +176,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 26 |
+| administrador/tests.py | 30 |
 | apoderado/tests.py | 20 |
 | docente/tests.py | 19 |
 | notificaciones/tests.py | 24 |
 | recepcion/tests.py | 18 |
-| reportes/tests.py | 0 |
-| **Total** | **107** |
+| reportes/tests.py | 12 |
+| **Total** | **123** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -180,4 +195,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 107 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (39 compilados)`.
+Última ejecución: `Ran 123 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (41 compilados)`.

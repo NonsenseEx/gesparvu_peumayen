@@ -121,6 +121,10 @@
                                         <a href="{% url 'docente:ficha_parvulo' parvulo.id %}" class="btn btn-outline-primary">
                                             <i class="bi bi-eye me-1"></i>Ver ficha
                                         </a>
+                                        <a href="{% url 'reportes:parvulo_imprimir' parvulo.id %}?periodo={{ periodo_actual.pk }}"
+                                           class="btn btn-outline-secondary" title="Imprimir ficha">
+                                            <i class="bi bi-printer me-1"></i>Imprimir
+                                        </a>
                                         <a href="{% url 'administrador:parvulo_editar' parvulo.id %}" class="btn btn-outline-secondary">
                                             <i class="bi bi-pencil-square me-1"></i>Editar
                                         </a>

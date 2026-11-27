@@ -20,6 +20,12 @@ from .validators import formatear_rut
 from apoderado.models import Apoderado
 from docente.models import Parvulo, Asistencia, Novedad
 
+from .kpis import (
+    asistencia_del_periodo,
+    informacion_importante_del_periodo,
+    retiros_por_tipo,
+)
+
 
 ROLES_GESTIONADOS = [
     Usuario.Roles.DOCENTE,
@@ -207,6 +213,9 @@ def dashboard_view(request):
         'asistencia_hoy': asistencia_hoy,
         'docentes_activos': docentes_activos,
         'alertas_activas': alertas_activas,
+        'retiros_kpi': retiros_por_tipo(periodo),
+        'asistencia_periodo_kpi': asistencia_del_periodo(periodo),
+        'informacion_kpi': informacion_importante_del_periodo(periodo),
         'salas': salas,
         'niveles_resumen': niveles_resumen,
         'hoy': timezone.localdate(),

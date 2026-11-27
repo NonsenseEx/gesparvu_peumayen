@@ -1,0 +1,181 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Ficha imprimible de {{ parvulo.nombre }} {{ parvulo.apellido }} - GESPARVU{% endblock %}
+
+{% block admin_extra_css %}
+    .ficha-print table { break-inside: avoid; }
+    .ficha-print tr { break-inside: avoid; }
+    .ficha-print .admin-panel { box-shadow: none; }
+@page { margin: 15mm; }
+@media print {
+    body { display: block !important; }
+    .navbar, #sidebar, .toast-container, .admin-actions, .no-print { display: none !important; }
+    .wrapper, #content { display: block !important; width: 100% !important; padding: 0 !important; }
+    .admin-page { padding: 0 !important; }
+    .admin-page-head { margin-bottom: 1rem !important; }
+    .admin-panel { border: 0 !important; }
+    .admin-table thead th { color: #000 !important; }
+    .ficha-print table { break-inside: avoid; }
+    .ficha-print tr { break-inside: avoid; }
+}
+{% endblock %}
+
+{% block admin_title %}Ficha de {{ parvulo.nombre }} {{ parvulo.apellido }}{% endblock %}
+{% block admin_subtitle %}Documento para impresión · {% if periodo_seleccionado %}{{ periodo_seleccionado.etiqueta }}{% endif %}{% endblock %}
+
+{% block admin_actions %}
+    <button type="button" class="btn btn-primary btn-sm no-print" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>Imprimir ficha
+    </button>
+    <a href="{% url 'administrador:parvulos' %}" class="btn btn-outline-secondary btn-sm no-print">
+        <i class="bi bi-arrow-left me-1"></i>Volver
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="ficha-print">
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <section class="admin-panel h-100">
+                <div class="admin-panel-head">
+                    <h2 class="admin-panel-title"><i class="bi bi-person-vcard me-2 text-primary"></i>Datos personales</h2>
+                </div>
+                <div class="admin-panel-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-5">Nombre completo</dt>
+                        <dd class="col-sm-7">{{ parvulo.nombre }} {{ parvulo.apellido }}</dd>
+                        <dt class="col-sm-5">RUN</dt>
+                        <dd class="col-sm-7">{{ parvulo.rut }}</dd>
+                        <dt class="col-sm-5">Fecha de nacimiento</dt>
+                        <dd class="col-sm-7">{{ parvulo.fecha_nacimiento|date:"d/m/Y" }} ({{ parvulo.edad }} años)</dd>
+                        <dt class="col-sm-5">Nivel / Sala</dt>
+                        <dd class="col-sm-7">{{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }}</dd>
+                        <dt class="col-sm-5">Estado actual</dt>
+                        <dd class="col-sm-7">{{ parvulo.get_estado_actual_display }}</dd>
+                    </dl>
+                </div>
+            </section>
+        </div>
+        <div class="col-lg-6">
+            <section class="admin-panel h-100">
+                <div class="admin-panel-head">
+                    <h2 class="admin-panel-title"><i class="bi bi-heart-pulse me-2 text-danger"></i>Salud y contacto</h2>
+                </div>
+                <div class="admin-panel-body">
+                    <p class="fw-bold mb-1">Alergias / condiciones de salud</p>
+                    <p class="mb-3">{{ parvulo.detalles_medicos|default:"Sin alergias ni condiciones registradas."|linebreaksbr }}</p>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-5">Titular</dt>
+                        <dd class="col-sm-7">{{ titular.nombres }} {{ titular.apellidos }} · RUN {{ titular.rut }}</dd>
+                        <dt class="col-sm-5">Teléfono titular</dt>
+                        <dd class="col-sm-7">{{ titular.telefono_contacto|default:"No registrado" }}</dd>
+                        <dt class="col-sm-5">Contacto de emergencia</dt>
+                        <dd class="col-sm-7">{{ parvulo.contacto_emergencia_nombre|default:titular.nombres }}</dd>
+                        <dt class="col-sm-5">Teléfono emergencia</dt>
+                        <dd class="col-sm-7">{{ parvulo.contacto_emergencia_telefono|default:titular.telefono_contacto|default:"No registrado" }}</dd>
+                    </dl>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <section class="admin-panel mt-4">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-journal-text me-2 text-primary"></i>Novedades del período</h2>
+            <span class="admin-chip">{{ novedades|length }} registros</span>
+        </div>
+        <div class="admin-panel-body admin-panel-body--flush">
+            <div class="table-responsive">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Categoría</th>
+                            <th>Observaciones</th>
+                            <th>Registrado por</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for novedad in novedades %}
+                        <tr>
+                            <td>{{ novedad.fecha_hora|date:"d/m/Y H:i" }}</td>
+                            <td>{{ novedad.get_categoria_display }}</td>
+                            <td>{{ novedad.observaciones|linebreaksbr }}</td>
+                            <td>{{ novedad.registrado_por.get_full_name|default:novedad.registrado_por.username }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Sin novedades en el período.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="admin-panel mt-4">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-eye me-2 text-warning"></i>Observaciones personales</h2>
+            <span class="admin-chip">{{ observaciones_personales|length }} registros</span>
+        </div>
+        <div class="admin-panel-body admin-panel-body--flush">
+            <div class="table-responsive">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Gravedad</th>
+                            <th>Descripción</th>
+                            <th>Sugerencia</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for observacion in observaciones_personales %}
+                        <tr>
+                            <td>{{ observacion.fecha|date:"d/m/Y" }} {{ observacion.hora|time:"H:i" }}</td>
+                            <td>{{ observacion.get_gravedad_display }}</td>
+                            <td>{{ observacion.descripcion|linebreaksbr }}</td>
+                            <td>{{ observacion.sugerencia|default:"—" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Sin observaciones en el período.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="admin-panel mt-4">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-megaphone me-2 text-primary"></i>Información importante</h2>
+            <span class="admin-chip">{{ informaciones_importantes|length }} registros</span>
+        </div>
+        <div class="admin-panel-body admin-panel-body--flush">
+            <div class="table-responsive">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Asunto</th>
+                            <th>Descripción</th>
+                            <th>Enviado por</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for informacion in informaciones_importantes %}
+                        <tr>
+                            <td>{{ informacion.fecha|date:"d/m/Y" }}</td>
+                            <td>{{ informacion.asunto }}</td>
+                            <td>{{ informacion.descripcion|linebreaksbr }}</td>
+                            <td>{{ informacion.registrado_por.nombres }} {{ informacion.registrado_por.apellidos }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted py-3">Sin información registrada en el período.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

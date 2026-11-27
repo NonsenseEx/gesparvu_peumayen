@@ -28,6 +28,7 @@ urlpatterns = [
     path('apoderado/', include('apoderado.urls')),
     path('docente/', include('docente.urls')),
     path('recepcion/', include('recepcion.urls')),
+    path('reportes/', include('reportes.urls')),
 ]
 
 if settings.DEBUG:
