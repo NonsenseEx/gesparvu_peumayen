@@ -48,7 +48,7 @@
         </div>
     </div>
 
-    {# Se renderizan las 10 salas siempre: el filtro de nivel solo oculta tarjetas. #}
+    {# Se renderizan todas las salas activas: el filtro de nivel solo oculta tarjetas. #}
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-body border-0 pt-3">
             <h5 class="fw-bold mb-0"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Salas disponibles</h5>
@@ -58,9 +58,12 @@
                 {% for sala in salas %}
                 <div class="col" data-nivel="{{ sala.nivel }}">
                     <a href="{{ sala.url }}"
-                       class="btn w-100 h-100 py-3 {% if sala_seleccionada == sala.numero %}btn-primary{% else %}btn-outline-primary{% endif %}">
+                       class="btn w-100 h-100 py-3 {% if sala_seleccionada == sala.numero %}btn-primary{% elif sala_asignada == sala.numero %}btn-outline-success{% else %}btn-outline-primary{% endif %}">
                         <span class="d-block fw-bold fs-5">{{ sala.nombre }}</span>
                         <span class="d-block small">{{ sala.etiqueta_nivel }}</span>
+                        {% if sala_asignada == sala.numero %}
+                            <span class="d-block small mt-1"><i class="bi bi-star-fill me-1"></i>Tu sala</span>
+                        {% endif %}
                     </a>
                 </div>
                 {% endfor %}

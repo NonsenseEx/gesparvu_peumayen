@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
+from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado, AvisoRetiro
 from docente.models import Asistencia, BloqueAsistencia, Parvulo
 
@@ -72,6 +72,17 @@ class AsistenciaYRetiroTest(TestCase):
             apoderado_titular=self.apoderado,
         )
         self.client.force_login(self.recepcionista)
+
+    def test_un_parvulo_egresado_no_genera_ingreso(self):
+        self.parvulo.activo = False
+        self.parvulo.save(update_fields=['activo'])
+
+        respuesta = self.client.post(
+            reverse('recepcion:registro_asistencia'), {'rut': '22.333.444-5'}
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertFalse(Asistencia.objects.exists())
 
     def test_marca_asistencia_y_no_duplica_el_mismo_dia(self):
         url = reverse('recepcion:registro_asistencia')
@@ -528,7 +539,7 @@ class ListaYComprobanteDeRetirosTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.titular,
         )
         self.parvulo.terceros_autorizados.add(self.autorizado)
@@ -538,7 +549,7 @@ class ListaYComprobanteDeRetirosTest(TestCase):
             apellido='Díaz',
             fecha_nacimiento=date(2020, 8, 1),
             sala_nivel=Parvulo.Niveles.TRANSICION,
-            sala=Usuario.Salas.SALA_7,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_7),
             apoderado_titular=self.titular,
         )
         self.activo = periodo_activo()

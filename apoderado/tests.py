@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
+from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from docente.models import InformacionImportante, ObservacionPersonal, Parvulo
 from recepcion.models import Retiro
 
@@ -59,7 +59,7 @@ class FichaDelApoderadoTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_1,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_1),
             apoderado_titular=self.titular,
         )
         self.url = reverse('apoderado:ficha_parvulo', args=[self.parvulo.pk])
@@ -170,7 +170,7 @@ class GestionesDelTitularTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.SALA_CUNA,
-            sala=Usuario.Salas.SALA_1,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_1),
             apoderado_titular=self.titular,
         )
         self.client.force_login(self.titular_usuario)
@@ -353,7 +353,7 @@ class FiltrosDelApoderadoTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala='3',
+            sala=Sala.objects.get(pk='3'),
             apoderado_titular=self.titular,
         )
         self.activo = periodo_activo()
@@ -412,7 +412,7 @@ class FiltrosDelApoderadoTest(TestCase):
             apellido='Díaz',
             fecha_nacimiento=date(2020, 8, 1),
             sala_nivel=Parvulo.Niveles.TRANSICION,
-            sala='7',
+            sala=Sala.objects.get(pk='7'),
             apoderado_titular=self.titular,
         )
         retiro_tres = self._crear_retiro(self.activo)
@@ -621,7 +621,7 @@ class AnotacionesDelTitularTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala='3',
+            sala=Sala.objects.get(pk='3'),
             apoderado_titular=self.titular,
         )
         self.parvulo.terceros_autorizados.add(self.autorizado)

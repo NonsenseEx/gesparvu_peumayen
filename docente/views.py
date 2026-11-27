@@ -13,8 +13,10 @@ from django.views.decorators.http import require_POST
 from administrador.mixins import rol_requerido
 from administrador.models import (
     EventoAuditoria,
+    Sala,
     Usuario,
     periodo_activo as obtener_periodo_activo,
+    salas_choices,
 )
 from administrador.periodos import resolver_periodo, url_con_periodo
 
@@ -35,7 +37,7 @@ from .models import (
 
 
 # -----------------------------------------------------------------------------
-# Utilidades de acceso: el docente puede elegir libremente entre las 10 salas.
+# Utilidades de acceso: el docente puede elegir libremente entre las salas activas.
 def _es_admin(user):
     """Indica si el usuario tiene acceso global."""
     return user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR
@@ -47,12 +49,13 @@ def _niveles_visibles():
 
 
 def _salas_cards(fecha=None, bloque=None):
-    """Devuelve las 10 salas ordenadas con su nivel y URL de acceso."""
+    """Devuelve las salas activas ordenadas con su nivel y URL de acceso."""
     niveles = dict(Parvulo.Niveles.choices)
     base = reverse('docente:mi_sala')
     tarjetas = []
-    for valor, etiqueta in Usuario.Salas.choices:
-        nivel = Usuario.Salas.nivel_de(valor)
+    for sala in Sala.objects.filter(activa=True):
+        valor = sala.pk
+        nivel = sala.nivel
         parametros = {'nivel': nivel, 'sala': valor, 'modal': '1'}
         if fecha is not None:
             parametros['fecha'] = fecha
@@ -61,7 +64,7 @@ def _salas_cards(fecha=None, bloque=None):
         consulta = urlencode(parametros)
         tarjetas.append({
             'numero': valor,
-            'nombre': etiqueta.split(' · ')[0],
+            'nombre': str(sala),
             'nivel': nivel,
             'etiqueta_nivel': niveles.get(nivel, ''),
             'url': f'{base}?{consulta}',
@@ -72,9 +75,11 @@ def _salas_cards(fecha=None, bloque=None):
 def _filtro_de_sala(request):
     """Lee y valida la sala elegida; el nivel se deriva de la sala."""
     niveles = dict(_niveles_visibles())
-    salas = dict(Usuario.Salas.choices)
+    salas = dict(salas_choices())
 
     sala = (request.GET.get('sala') or request.POST.get('sala') or '').strip()
+    if not sala and getattr(request.user, 'sala_id', None):
+        sala = request.user.sala_id
     if sala not in salas:
         sala = ''
 
@@ -91,8 +96,8 @@ def _filtro_de_sala(request):
 
 
 def _parvulos_visibles(user):
-    """Devuelve los párvulos que el docente/administrador puede gestionar."""
-    return Parvulo.objects.all()
+    """Devuelve los párvulos activos que el docente/administrador puede gestionar."""
+    return Parvulo.objects.filter(activo=True)
 
 
 def _url_con_filtros(nivel, sala, periodo=None, fecha=None, **extras):
@@ -208,7 +213,7 @@ def perfil_view(request):
 
 @rol_requerido(Usuario.Roles.DOCENTE, Usuario.Roles.ADMINISTRADOR)
 def mi_sala_view(request):
-    """Selector de las 10 salas con marcaje masivo por sala/fecha y deshacer."""
+    """Selector de salas activas con marcaje masivo por sala/fecha y deshacer."""
     periodo = resolver_periodo(request)
     nivel, sala = _filtro_de_sala(request)
     fecha, fecha_invalida = _fecha_elegida(request)
@@ -257,6 +262,7 @@ def mi_sala_view(request):
                         hora_real if marca_presente else None
                     ),
                     'justificacion_anterior': anterior.justificacion if anterior else '',
+                    'sala_anterior': anterior.sala if anterior else '',
                     'docente_anterior_id': (
                         anterior.docente_responsable_id if anterior else None
                     ),
@@ -272,6 +278,8 @@ def mi_sala_view(request):
                         'hora_ingreso': cambio['hora_ingreso_nuevo'],
                         'estado': cambio['estado_nuevo'],
                         'docente_responsable': request.user,
+                        # Sala congelada: un cambio posterior no reescribe el registro.
+                        'sala': cambio['sala_anterior'] or sala,
                         # Las altas siempre van al período activo, no al consultado.
                         'periodo': activo,
                     },
@@ -355,7 +363,7 @@ def mi_sala_view(request):
         else []
     )
     niveles = dict(_niveles_visibles())
-    salas = dict(Usuario.Salas.choices)
+    salas = dict(salas_choices())
     tarjetas = _salas_cards(
         fecha.isoformat(), bloque.pk if bloque is not None else None
     )
@@ -366,6 +374,7 @@ def mi_sala_view(request):
         'nivel_seleccionado': nivel,
         'sala_seleccionada': sala,
         'sala_etiqueta': salas.get(sala, ''),
+        'sala_asignada': request.user.sala_id or '',
         'sala_nivel': niveles.get(nivel, ''),
         'total_parvulos': len(parvulos),
         'fecha': fecha,
@@ -512,6 +521,7 @@ def registrar_observacion_view(request, parvulo_id):
             observacion.parvulo = parvulo
             observacion.registrado_por = request.user
             observacion.periodo = obtener_periodo_activo()
+            observacion.sala = parvulo.sala_id or ''
             observacion.save()
             messages.success(
                 request,

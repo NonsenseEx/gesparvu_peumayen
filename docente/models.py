@@ -2,7 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 from datetime import date
-from administrador.models import Usuario, get_default_periodo_id
+from administrador.models import Usuario, etiqueta_sala, get_default_periodo_id
 from administrador.validators import validar_imagen_perfil
 
 class Parvulo(models.Model):
@@ -22,13 +22,17 @@ class Parvulo(models.Model):
     apellido = models.CharField(max_length=80)
     fecha_nacimiento = models.DateField()
     sala_nivel = models.CharField(max_length=20, choices=Niveles.choices)
-    sala = models.CharField(
-        max_length=2,
-        choices=Usuario.Salas.choices,
+    sala = models.ForeignKey(
+        'administrador.Sala',
+        on_delete=models.PROTECT,
+        null=True,
         blank=True,
+        db_column='sala',
+        related_name='parvulos',
         verbose_name="Sala",
-        help_text="Sala 1 a 10 según el orden definido por nivel.",
+        help_text="Sala vigente del párvulo; se puede cambiar en la promoción.",
     )
+    activo = models.BooleanField(default=True, verbose_name="Párvulo activo")
     estado_actual = models.CharField(max_length=20, choices=Estados.choices, default=Estados.AUSENTE)
     foto = models.ImageField(
         upload_to='parvulos/%Y/%m/',
@@ -70,6 +74,11 @@ class Parvulo(models.Model):
 
     def __str__(self):
         return f"{self.nombre} {self.apellido} ({self.sala_nivel})"
+
+    @property
+    def get_sala_display(self):
+        """Compatibilidad con plantillas: etiqueta de la sala vigente."""
+        return str(self.sala) if self.sala_id else ''
 
     @property
     def edad(self):
@@ -149,6 +158,8 @@ class Asistencia(models.Model):
         related_name='asistencias',
         verbose_name='Bloque horario',
     )
+    # Sala congelada al registrar: la promoción no reescribe el histórico.
+    sala = models.CharField(max_length=3, blank=True, verbose_name="Sala del registro")
 
     class Meta:
         unique_together = ('parvulo', 'fecha', 'bloque')
@@ -158,12 +169,17 @@ class Asistencia(models.Model):
     def __str__(self):
         return f"{self.parvulo.nombre} - {self.fecha} ({self.estado})"
 
+    @property
+    def sala_historica(self):
+        """Sala congelada al registrar, con fallback para datos anteriores."""
+        return etiqueta_sala(self.sala or self.parvulo.sala_id)
+
 
 class LoteAsistencia(models.Model):
     """Marcaje masivo por sala/fecha/bloque; guarda el estado previo para deshacer."""
 
     fecha = models.DateField()
-    sala = models.CharField(max_length=2, choices=Usuario.Salas.choices)
+    sala = models.CharField(max_length=3, choices=Usuario.Salas.choices)
     bloque = models.ForeignKey(
         BloqueAsistencia,
         on_delete=models.PROTECT,
@@ -319,6 +335,8 @@ class ObservacionPersonal(models.Model):
         default=get_default_periodo_id,
         related_name='observaciones_personales',
     )
+    # Sala congelada al registrar: la promoción no reescribe el histórico.
+    sala = models.CharField(max_length=3, blank=True, verbose_name="Sala del registro")
 
     objects = ObservacionPersonalManager()
 
@@ -332,6 +350,11 @@ class ObservacionPersonal(models.Model):
             f"{self.parvulo.nombre} · {self.get_gravedad_display()} "
             f"({self.fecha.strftime('%d/%m/%Y')} {self.hora.strftime('%H:%M')})"
         )
+
+    @property
+    def sala_historica(self):
+        """Sala congelada al registrar, con fallback para datos anteriores."""
+        return etiqueta_sala(self.sala or self.parvulo.sala_id)
 
 
 # -----------------------------------------------------------------------------

@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
+from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado
 
 from .bloques import bloque_para_hora, nota_fuera_de_horario
@@ -44,7 +44,7 @@ class RegistroDeNovedadesTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         self.url = reverse('docente:registrar_actividad')
@@ -71,7 +71,7 @@ class RegistroDeNovedadesTest(TestCase):
             apellido='López',
             fecha_nacimiento=date(2020, 1, 1),
             sala_nivel=Parvulo.Niveles.TRANSICION,
-            sala=Usuario.Salas.SALA_7,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_7),
             apoderado_titular=self.apoderado,
         )
 
@@ -118,7 +118,7 @@ class AsistenciaPorSalaTest(TestCase):
             apellido='Ruiz',
             fecha_nacimiento=date(2021, 3, 1),
             sala_nivel=Parvulo.Niveles.SALA_CUNA,
-            sala=Usuario.Salas.SALA_1,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_1),
             apoderado_titular=self.apoderado,
         )
         self.en_sala_b = Parvulo.objects.create(
@@ -127,7 +127,7 @@ class AsistenciaPorSalaTest(TestCase):
             apellido='Ruiz',
             fecha_nacimiento=date(2021, 4, 1),
             sala_nivel=Parvulo.Niveles.SALA_CUNA,
-            sala=Usuario.Salas.SALA_2,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_2),
             apoderado_titular=self.apoderado,
         )
         self.url = reverse('docente:asistencia_sala')
@@ -161,6 +161,39 @@ class AsistenciaPorSalaTest(TestCase):
             [fila['parvulo'] for fila in respuesta.context['filas']],
             [self.en_sala_b],
         )
+
+    def test_la_sala_asignada_solo_preselecciona_y_no_restringe(self):
+        self.docente.sala = Sala.objects.get(pk=Usuario.Salas.SALA_1)
+        self.docente.save(update_fields=['sala'])
+
+        sin_parametro = self.client.get(reverse('docente:mi_sala'))
+        self.assertEqual(
+            sin_parametro.context['sala_seleccionada'], Usuario.Salas.SALA_1
+        )
+        self.assertEqual(
+            [fila['parvulo'] for fila in sin_parametro.context['filas']],
+            [self.en_sala_a],
+        )
+
+        otra_sala = self.client.get(
+            reverse('docente:mi_sala'), {'sala': Usuario.Salas.SALA_2}
+        )
+        self.assertEqual(otra_sala.context['sala_seleccionada'], Usuario.Salas.SALA_2)
+        self.assertEqual(
+            [fila['parvulo'] for fila in otra_sala.context['filas']],
+            [self.en_sala_b],
+        )
+
+    def test_los_parvulos_egresados_no_aparecen_en_el_marcaje(self):
+        self.en_sala_a.activo = False
+        self.en_sala_a.save(update_fields=['activo'])
+
+        respuesta = self.client.get(
+            self.url,
+            {'nivel': Parvulo.Niveles.SALA_CUNA, 'sala': Usuario.Salas.SALA_1},
+        )
+
+        self.assertEqual(respuesta.context['filas'], [])
 
 
 class EstructuraDelMenuDocenteTest(TestCase):
@@ -250,7 +283,7 @@ class ObservacionPersonalTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.TRANSICION,
-            sala=Usuario.Salas.SALA_8,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_8),
             apoderado_titular=self.apoderado,
         )
         self.client.force_login(self.docente)
@@ -369,7 +402,7 @@ class PeriodosDocenteTest(TestCase):
             rut='40404040-4',
             rol=Usuario.Roles.DOCENTE,
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             password='ClaveSegura123!',
         )
         self.apoderado = Apoderado.objects.create(
@@ -384,7 +417,7 @@ class PeriodosDocenteTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         self.activo = periodo_activo()
@@ -505,7 +538,7 @@ class AsistenciaMasivaYDeshacerTest(TestCase):
             rut='50505050-5',
             rol=Usuario.Roles.DOCENTE,
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             password='ClaveSegura123!',
         )
         self.otro_docente = Usuario.objects.create_user(
@@ -513,7 +546,7 @@ class AsistenciaMasivaYDeshacerTest(TestCase):
             rut='51515151-5',
             rol=Usuario.Roles.DOCENTE,
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             password='ClaveSegura123!',
         )
         self.apoderado = Apoderado.objects.create(
@@ -528,7 +561,7 @@ class AsistenciaMasivaYDeshacerTest(TestCase):
             apellido='Ruiz',
             fecha_nacimiento=date(2020, 3, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         self.parvulo_b = Parvulo.objects.create(
@@ -537,7 +570,7 @@ class AsistenciaMasivaYDeshacerTest(TestCase):
             apellido='Ruiz',
             fecha_nacimiento=date(2020, 4, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         self.activo = periodo_activo()
@@ -713,7 +746,7 @@ class AnotacionesDeLaFichaTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.TRANSICION,
-            sala=Usuario.Salas.SALA_7,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_7),
             apoderado_titular=self.apoderado,
         )
         self.activo = periodo_activo()
@@ -845,7 +878,7 @@ class BloquesHorariosYModalTest(TestCase):
             apellido='Ruiz',
             fecha_nacimiento=date(2020, 3, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         self.parvulo_b = Parvulo.objects.create(
@@ -854,7 +887,7 @@ class BloquesHorariosYModalTest(TestCase):
             apellido='Ruiz',
             fecha_nacimiento=date(2020, 4, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         self.activo = periodo_activo()

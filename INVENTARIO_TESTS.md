@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 27/11/2026 · Estado: **157 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 27/11/2026 · Estado: **165 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 30 pruebas
+## `administrador/tests.py` — 35 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -41,6 +41,11 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `KpisDelDashboardTest.test_la_tasa_de_asistencia_usa_parvulos_unicos` | Compara tres períodos: activo, histórico y sin registros; el histórico tiene dos bloques del mismo párvulo. | 100% con 1 presente; 0% con ausente/justificado; el histórico cuenta 1 párvulo (no 2 registros); 0% sin datos. | E2-A · tasa del período sin duplicados por bloque |
 | administrador/tests.py | `KpisDelDashboardTest.test_la_informacion_importante_respeta_el_periodo` | Cuenta informaciones en el activo y en el histórico. | 2 en 2026-2 y 1 en 2026-1. | E2-A · información importante |
 | administrador/tests.py | `KpisDelDashboardTest.test_los_kpis_cambian_con_el_periodo_pero_asistencia_hoy_no` | Compara los KPIs entre el activo y el histórico. | Retiros 2 vs. 1 y asistencia acumulada distinta; "Asistencia hoy" = 100 en ambos. | E2-A · multianualidad vs. fecha real |
+| administrador/tests.py | `PromocionParvulosTest.test_solo_administracion_puede_promover` | Abre la promoción con docente y luego con administrador. | HTTP 403 para el docente; HTTP 200 para el admin; solo el párvulo activo de la sala 3 con destino sugerido 4. | E4-A · permisos y propuesta |
+| administrador/tests.py | `PromocionParvulosTest.test_la_promocion_actualiza_sala_y_nivel_y_deja_auditoria` | Aplica el destino sugerido desde la sala 3. | 302; sala 4, nivel Nivel Medio, párvulo activo y evento `PROMOCION_PARVULOS`. | E4-A · promoción auditada |
+| administrador/tests.py | `PromocionParvulosTest.test_el_administrador_puede_corregir_el_destino_sugerido` | Cambia manualmente el destino a la sala 7. | Sala 7 y nivel Transición; la propuesta automática no es obligatoria. | E4-A · corrección administrativa |
+| administrador/tests.py | `PromocionParvulosTest.test_el_egreso_marca_inactivo_y_conserva_la_ultima_sala` | Aplica "Egreso" desde la sala 3. | 302; `activo=False`; la última sala asignada se conserva. | E4-A · egreso |
+| administrador/tests.py | `PromocionParvulosTest.test_el_historico_no_cambia_cuando_el_parvulo_se_promueve` | Promueve al párvulo y revisa asistencia, retiro y anotación previas. | Las tres mantienen la sala 3 congelada y ninguna queda en la sala 4. | E4-A · snapshot histórico |
 
 ---
 
@@ -75,7 +80,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `docente/tests.py` — 40 pruebas
+## `docente/tests.py` — 42 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -84,6 +89,8 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `RegistroDeNovedadesTest.test_rechaza_una_categoria_inexistente` | Envía una categoría fuera de las opciones válidas. | Redirección 302 y ninguna novedad creada. | Validación de novedades |
 | docente/tests.py | `AsistenciaPorSalaTest.test_el_docente_puede_elegir_la_sala_y_marcar_asistencia` | Marca presentes enviando párvulos de dos salas distintas. | 302; solo se crea la asistencia del párvulo de la sala elegida y su estado pasa a PRESENTE. | Asistencia por sala |
 | docente/tests.py | `AsistenciaPorSalaTest.test_la_sala_no_seleccionada_no_se_ve_afectada` | Consulta el marcaje de la sala 2. | HTTP 200; las filas contienen únicamente al párvulo de la sala 2. | Asistencia · aislamiento por sala |
+| docente/tests.py | `AsistenciaPorSalaTest.test_la_sala_asignada_solo_preselecciona_y_no_restringe` | Asigna la sala 1 al docente y abre "Mi sala" sin parámetro y con `?sala=2`. | Sin parámetro preselecciona la sala 1; con `?sala=2` muestra la sala 2; el docente puede cambiar libremente. | E4-A · preselección sin restricción |
+| docente/tests.py | `AsistenciaPorSalaTest.test_los_parvulos_egresados_no_aparecen_en_el_marcaje` | Marca un párvulo como inactivo y abre su sala. | HTTP 200; el marcaje no incluye al párvulo egresado. | E4-A · baja lógica en marcaje |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_10_salas_estan_ordenadas_por_nivel` | Revisa el listado de salas de "Mi sala de clases". | Salas 1 a 10 en orden; 2 Sala Cuna, 4 Nivel Medio y 4 Transición. | Menú docente · 10 salas |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_filtrar_por_nivel_muestra_solo_las_salas_correspondientes` | Filtra "Mi sala" por Nivel Medio. | Las 10 tarjetas siguen en el contexto (4 de Nivel Medio) para poder cambiar de sala; el filtro oculta en el navegador; no hay selector redundante ni botón "Filtrar". | Mi sala · filtro visual por nivel |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_nivel_se_deriva_de_la_sala_elegida` | Selecciona la sala 5 y comprueba el nivel calculado. | Nivel Medio y sala 5 en el contexto. | Nivel derivado · `Usuario.Salas.nivel_de` |
@@ -153,10 +160,11 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `recepcion/tests.py` — 25 pruebas
+## `recepcion/tests.py` — 26 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_un_parvulo_egresado_no_genera_ingreso` | Marca un párvulo como egresado y envía su RUN. | 302; no se crea ninguna asistencia. | E4-A · egreso sin altas nuevas |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_marca_asistencia_y_no_duplica_el_mismo_dia` | Registra la entrada por RUN dos veces el mismo día. | 302; una sola asistencia PRESENTE con hora; párvulo en estado PRESENTE. | Asistencia en recepción |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_validar_qr_exige_rol_de_recepcion` | Un apoderado intenta validar un QR. | HTTP 403. | Permisos · validación QR |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_registra_retiro_con_hash_e_invalida_el_qr` | Confirma un retiro con firma canvas y reintenta con el mismo QR. | 200; retiro con SHA-256 correcto; estado RETIRADO; token nulo; segundo intento 410 y un solo retiro. | Retiro QR · un solo uso |
@@ -210,13 +218,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 30 |
+| administrador/tests.py | 35 |
 | apoderado/tests.py | 24 |
-| docente/tests.py | 40 |
+| docente/tests.py | 42 |
 | notificaciones/tests.py | 24 |
-| recepcion/tests.py | 25 |
+| recepcion/tests.py | 26 |
 | reportes/tests.py | 14 |
-| **Total** | **157** |
+| **Total** | **165** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -229,4 +237,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 157 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (43 compilados)`.
+Última ejecución: `Ran 165 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (44 compilados)`.

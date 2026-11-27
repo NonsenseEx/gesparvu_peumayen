@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from administrador.models import PeriodoEscolar, Usuario, periodo_activo
+from administrador.models import Sala, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado
 from docente.models import (
     Asistencia,
@@ -63,7 +63,7 @@ class ReportesYExportacionTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.titular,
             detalles_medicos='Alergia a los frutos secos',
         )
@@ -73,7 +73,7 @@ class ReportesYExportacionTest(TestCase):
             apellido='López',
             fecha_nacimiento=date(2021, 2, 3),
             sala_nivel=Parvulo.Niveles.TRANSICION,
-            sala=Usuario.Salas.SALA_7,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_7),
             apoderado_titular=self.titular,
         )
         self.activo = periodo_activo()
@@ -84,6 +84,7 @@ class ReportesYExportacionTest(TestCase):
             fecha=timezone.localdate(),
             estado=Asistencia.EstadosAsistencia.PRESENTE,
             docente_responsable=self.docente,
+            bloque=BloqueAsistencia.objects.get(codigo='M0809'),
             periodo=self.activo,
         )
         Asistencia.objects.create(

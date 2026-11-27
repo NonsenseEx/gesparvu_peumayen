@@ -105,7 +105,7 @@
                             <td>{{ retiro.fecha_hora|date:"H:i" }}</td>
                             <td class="fw-bold">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</td>
                             <td>{{ retiro.parvulo.rut }}</td>
-                            <td>{{ retiro.parvulo.get_sala_display|default:"Sin sala" }}</td>
+                            <td>{{ retiro.sala_historica|default:"Sin sala" }}</td>
                             <td>{{ retiro.retirado_por.nombres }} {{ retiro.retirado_por.apellidos }}</td>
                             <td>
                                 {% if retiro.retirado_por.es_titular %}

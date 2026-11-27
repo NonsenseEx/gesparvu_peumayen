@@ -12,10 +12,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apoderado.models import Apoderado
-from docente.models import Asistencia, InformacionImportante, Parvulo
+from docente.models import Asistencia, InformacionImportante, ObservacionPersonal, Parvulo
 from recepcion.models import Retiro
 
-from .models import PeriodoEscolar, Usuario, periodo_activo
+from administrador.models import Sala
+from .models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from .periodos import SESION_PERIODO_KEY, activar_periodo
 from .validators import calcular_dv, formatear_rut
 
@@ -49,7 +50,7 @@ class DashboardAdministradorTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.apoderado,
         )
         Asistencia.objects.create(
@@ -170,7 +171,7 @@ class ApoderadosAdministradorTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.titular,
         )
         self.parvulo.terceros_autorizados.add(self.autorizado)
@@ -435,7 +436,7 @@ class DashboardPorPeriodoTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=titular,
         )
         Asistencia.objects.create(
@@ -648,7 +649,7 @@ class KpisDelDashboardTest(TestCase):
             apellido='Gómez',
             fecha_nacimiento=date(2020, 5, 1),
             sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
-            sala=Usuario.Salas.SALA_3,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
             apoderado_titular=self.titular,
         )
         self.activo = periodo_activo()
@@ -775,3 +776,145 @@ class KpisDelDashboardTest(TestCase):
         self.assertEqual(pasado.context['asistencia_periodo_kpi']['total'], 1)
         self.assertEqual(actual.context['asistencia_hoy'], 100)
         self.assertEqual(pasado.context['asistencia_hoy'], 100)
+
+
+class PromocionParvulosTest(TestCase):
+    """E4-A: promoción administrativa, egreso y congelamiento del histórico."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin-promocion',
+            rut='30303030-3',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.docente = Usuario.objects.create_user(
+            username='docente-promocion',
+            rut='31313131-4',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            rut='32323232-5',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='33333333-6',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
+            apoderado_titular=self.titular,
+        )
+        self.egresado = Parvulo.objects.create(
+            rut='34343434-7',
+            nombre='Sofía',
+            apellido='López',
+            fecha_nacimiento=date(2020, 6, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_3),
+            apoderado_titular=self.titular,
+            activo=False,
+        )
+        self.activo = periodo_activo()
+        self.asistencia = Asistencia.objects.create(
+            parvulo=self.parvulo,
+            fecha=timezone.localdate(),
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            sala=Usuario.Salas.SALA_3,
+            periodo=self.activo,
+        )
+        self.retiro = Retiro.objects.create(
+            parvulo=self.parvulo,
+            retirado_por=self.titular,
+            recepcionista=self.admin,
+            firma_digital='firmas/prueba.png',
+            sala=Usuario.Salas.SALA_3,
+            periodo=self.activo,
+        )
+        self.observacion = ObservacionPersonal.objects.create(
+            parvulo=self.parvulo,
+            registrado_por=self.docente,
+            fecha=timezone.localdate(),
+            gravedad=ObservacionPersonal.Gravedades.BAJA,
+            descripcion='Registro anterior a la promoción.',
+            sala=Usuario.Salas.SALA_3,
+            periodo=self.activo,
+        )
+        self.url = reverse('administrador:promocion')
+
+    def test_solo_administracion_puede_promover(self):
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(self.url, {'sala': Usuario.Salas.SALA_3})
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(respuesta.context['filas']), 1)
+        self.assertEqual(respuesta.context['filas'][0]['parvulo'], self.parvulo)
+        self.assertEqual(respuesta.context['filas'][0]['sugerido'], '4')
+
+    def test_la_promocion_actualiza_sala_y_nivel_y_deja_auditoria(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.post(self.url, {
+            'sala': Usuario.Salas.SALA_3,
+            f'destino_{self.parvulo.pk}': '4',
+        })
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.parvulo.refresh_from_db()
+        self.assertEqual(self.parvulo.sala_id, '4')
+        self.assertEqual(self.parvulo.sala_nivel, Parvulo.Niveles.NIVEL_MEDIO)
+        self.assertTrue(self.parvulo.activo)
+        self.assertTrue(EventoAuditoria.objects.filter(
+            accion=EventoAuditoria.Acciones.PROMOCION_PARVULOS,
+            parvulo=self.parvulo,
+        ).exists())
+
+    def test_el_administrador_puede_corregir_el_destino_sugerido(self):
+        self.client.force_login(self.admin)
+
+        self.client.post(self.url, {
+            'sala': Usuario.Salas.SALA_3,
+            f'destino_{self.parvulo.pk}': '7',
+        })
+
+        self.parvulo.refresh_from_db()
+        self.assertEqual(self.parvulo.sala_id, '7')
+        self.assertEqual(self.parvulo.sala_nivel, Parvulo.Niveles.TRANSICION)
+
+    def test_el_egreso_marca_inactivo_y_conserva_la_ultima_sala(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.post(self.url, {
+            'sala': Usuario.Salas.SALA_3,
+            f'destino_{self.parvulo.pk}': 'EGRESO',
+        })
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.parvulo.refresh_from_db()
+        self.assertFalse(self.parvulo.activo)
+        self.assertEqual(self.parvulo.sala_id, Usuario.Salas.SALA_3)
+
+    def test_el_historico_no_cambia_cuando_el_parvulo_se_promueve(self):
+        self.client.force_login(self.admin)
+
+        self.client.post(self.url, {
+            'sala': Usuario.Salas.SALA_3,
+            f'destino_{self.parvulo.pk}': '4',
+        })
+
+        self.asistencia.refresh_from_db()
+        self.retiro.refresh_from_db()
+        self.observacion.refresh_from_db()
+        for registro in (self.asistencia, self.retiro, self.observacion):
+            self.assertEqual(registro.sala, Usuario.Salas.SALA_3)
+            self.assertEqual(registro.sala_historica, 'Sala 3 · Nivel Medio')
+        self.assertFalse(Asistencia.objects.filter(sala='4').exists())
+        self.assertFalse(Retiro.objects.filter(sala='4').exists())
+        self.assertFalse(ObservacionPersonal.objects.filter(sala='4').exists())

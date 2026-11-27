@@ -114,6 +114,9 @@
                             <a href="{% url 'administrador:periodos' %}" class="nav-link link-body-emphasis"><i class="bi bi-calendar3-range me-2"></i>Períodos escolares</a>
                         </li>
                         <li class="nav-item mb-1">
+                            <a href="{% url 'administrador:promocion' %}" class="nav-link link-body-emphasis"><i class="bi bi-arrow-up-right-circle me-2"></i>Promoción de párvulos</a>
+                        </li>
+                        <li class="nav-item mb-1">
                             <a href="{% url 'admin:administrador_eventoauditoria_changelist' %}" class="nav-link link-body-emphasis"><i class="bi bi-shield-check me-2"></i>Auditoría</a>
                         </li>
                     {% elif user.perfil_apoderado or user.rol == 'APODERADO' %}

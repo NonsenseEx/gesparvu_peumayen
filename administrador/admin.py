@@ -1,8 +1,17 @@
 """Registro en el admin de Django de los modelos de control del sistema."""
 from django.contrib import admin, messages
 
-from .models import EventoAuditoria, PeriodoEscolar
+from .models import EventoAuditoria, PeriodoEscolar, Sala
 from .periodos import activar_periodo
+
+
+@admin.register(Sala)
+class SalaAdmin(admin.ModelAdmin):
+    """Altas, cambios de nivel y baja lógica de salas."""
+
+    list_display = ('numero', 'nombre', 'nivel', 'activa', 'capacidad')
+    list_filter = ('nivel', 'activa')
+    ordering = ('orden', 'numero')
 
 
 @admin.register(PeriodoEscolar)

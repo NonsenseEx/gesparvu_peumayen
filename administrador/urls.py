@@ -51,6 +51,7 @@ urlpatterns = [
     path('dashboard/', views.dashboard_view, name='dashboard'),
     path('periodos/', views.periodos_view, name='periodos'),
     path('periodos/<int:periodo_id>/activar/', views.periodo_activar_view, name='periodo_activar'),
+    path('promocion/', views.promocion_view, name='promocion'),
     path('chat/', chat_views.inbox_view, name='chat'),
     path('chat/estado/', chat_views.chat_estado_view, name='chat_estado'),
     path('chat/aviso-global/', chat_views.aviso_global_view, name='aviso_global'),

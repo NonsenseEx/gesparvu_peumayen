@@ -119,6 +119,7 @@
                                     <td>
                                         <div class="fw-semibold">{{ sala.nombre }}</div>
                                         <span class="admin-chip mt-1">{{ sala.nivel_etiqueta }}</span>
+                                        {% if not sala.activa %}<span class="badge text-bg-secondary mt-1 ms-1">Inactiva</span>{% endif %}
                                     </td>
                                     <td>{{ sala.educadora.get_full_name|default:"Sin asignar" }}</td>
                                     <td class="fw-semibold">{{ sala.matriculados_count|default:"0" }}</td>

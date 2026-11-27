@@ -3,12 +3,20 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db import transaction
 from django.db.models import Count, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from .models import Usuario, PeriodoEscolar, periodo_activo
-from .periodos import resolver_periodo, activar_periodo
+from .models import (
+    EventoAuditoria,
+    Usuario,
+    PeriodoEscolar,
+    Sala,
+    periodo_activo,
+    salas_choices,
+)
+from .periodos import resolver_periodo, activar_periodo, url_con_periodo
 from .forms import (
     RegistroApoderadoForm,
     UsuarioAdminCreateForm,
@@ -37,6 +45,15 @@ DESTINOS_USUARIOS = {
     'docentes': 'administrador:docentes',
     'apoderados': 'administrador:apoderados',
 }
+
+# Destino natural al cerrar un período: solo avanza dentro de cada nivel.
+# Los saltos entre niveles quedan a criterio de la administración.
+PROMOCION_SUGERIDA = {
+    '1': '2',
+    '3': '4', '4': '5', '5': '6',
+    '7': '8', '8': '9', '9': '10', '10': 'EGRESO',
+}
+EGRESO = 'EGRESO'
 
 
 # -----------------------------------------------------------------------------
@@ -133,7 +150,7 @@ def registro_view(request):
 # -----------------------------------------------------------------------------
 # Resumen por sala: matrícula y asistencia de hoy agrupadas por nivel y sala.
 def _resumen_salas(periodo=None):
-    """Resumen de las 10 salas; los presentes se filtran por período."""
+    """Resumen de las salas; los presentes usan la sala guardada en cada registro."""
     presentes = {}
     asistencias = Asistencia.objects.filter(
         fecha=timezone.localdate(),
@@ -141,29 +158,36 @@ def _resumen_salas(periodo=None):
     )
     if periodo is not None:
         asistencias = asistencias.filter(periodo=periodo)
-    for nivel, sala, total in asistencias.values_list(
-        'parvulo__sala_nivel', 'parvulo__sala'
+    catalogo = {sala.pk: sala.nivel for sala in Sala.objects.all()}
+    for sala_registro, sala_actual, total in asistencias.values_list(
+        'sala', 'parvulo__sala'
     ).annotate(total=Count('parvulo_id', distinct=True)):
-        presentes[(nivel, sala)] = total
+        sala_id = sala_registro or sala_actual
+        nivel = catalogo.get(sala_id)
+        if nivel:
+            presentes[(nivel, sala_id)] = total
 
     etiquetas_nivel = dict(Usuario.NivelesSala.choices)
     salas = []
-    for sala, etiqueta_sala in Usuario.Salas.choices:
-        nivel = Usuario.Salas.nivel_de(sala)
-        parvulos = Parvulo.objects.filter(sala_nivel=nivel, sala=sala)
+    for sala in Sala.objects.all():
+        nivel = sala.nivel
+        parvulos = Parvulo.objects.filter(
+            activo=True, sala_nivel=nivel, sala=sala.pk
+        )
         matriculados = parvulos.count()
-        presentes_hoy = presentes.get((nivel, sala), 0)
+        presentes_hoy = presentes.get((nivel, sala.pk), 0)
         salas.append({
             'nivel': nivel,
             'nivel_etiqueta': etiquetas_nivel.get(nivel, nivel),
-            'sala': sala,
-            'nombre': etiqueta_sala,
+            'sala': sala.pk,
+            'nombre': str(sala),
+            'activa': sala.activa,
             'matriculados_count': matriculados,
             'presentes_count': presentes_hoy,
             'porcentaje': round(presentes_hoy / matriculados * 100) if matriculados else 0,
             'educadora': Usuario.objects.filter(
                 rol=Usuario.Roles.DOCENTE,
-                sala=sala,
+                sala=sala.pk,
                 is_active=True,
             ).first(),
             'parvulos': parvulos.order_by('apellido', 'nombre'),
@@ -176,7 +200,7 @@ def dashboard_view(request):
     """Panel general de administración con datos reales de la base de datos."""
     periodo = resolver_periodo(request)
 
-    total_parvulos = Parvulo.objects.count()
+    total_parvulos = Parvulo.objects.filter(activo=True).count()
     asistentes_hoy = Asistencia.objects.filter(
         fecha=timezone.localdate(),
         estado=Asistencia.EstadosAsistencia.PRESENTE,
@@ -271,6 +295,104 @@ def periodo_activar_view(request, periodo_id):
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def promocion_view(request):
+    """Promueve párvulos activos de una sala a la siguiente, con egreso opcional."""
+    periodo = resolver_periodo(request)
+    destinos = salas_choices(solo_activas=True)
+    etiquetas = dict(destinos)
+    origen = (request.GET.get('sala') or request.POST.get('sala') or '').strip()
+    if origen not in etiquetas:
+        origen = ''
+
+    if request.method == 'POST':
+        if not origen:
+            messages.error(request, 'Selecciona una sala de origen.')
+            return redirect(url_con_periodo(
+                reverse('administrador:promocion'), periodo
+            ))
+
+        cambios = []
+        with transaction.atomic():
+            parvulos = Parvulo.objects.filter(
+                activo=True, sala=origen
+            ).select_related('sala')
+            for parvulo in parvulos:
+                destino = (request.POST.get(f'destino_{parvulo.pk}') or '').strip()
+                if not destino or destino == (parvulo.sala_id or ''):
+                    continue
+
+                if destino == EGRESO:
+                    parvulo.activo = False
+                    parvulo.save(update_fields=['activo'])
+                    detalle = (
+                        f'{parvulo.nombre} {parvulo.apellido} ({parvulo.rut}) · '
+                        f'egreso desde sala {origen}'
+                    )
+                elif destino in etiquetas:
+                    sala_destino = Sala.objects.get(pk=destino)
+                    parvulo.sala = sala_destino
+                    parvulo.sala_nivel = sala_destino.nivel
+                    parvulo.activo = True
+                    parvulo.save(
+                        update_fields=['sala', 'sala_nivel', 'activo']
+                    )
+                    detalle = (
+                        f'{parvulo.nombre} {parvulo.apellido} ({parvulo.rut}) · '
+                        f'sala {origen} → {destino}'
+                    )
+                else:
+                    continue
+
+                EventoAuditoria.objects.create(
+                    usuario=request.user,
+                    accion=EventoAuditoria.Acciones.PROMOCION_PARVULOS,
+                    parvulo=parvulo,
+                    detalle=detalle,
+                    ip=request.META.get('REMOTE_ADDR'),
+                    periodo=periodo_activo(),
+                )
+                cambios.append(detalle)
+
+        if cambios:
+            messages.success(
+                request,
+                f'Promoción aplicada a {len(cambios)} párvulo(s). '
+                'El histórico de asistencia, retiros y anotaciones se conservó.',
+            )
+        else:
+            messages.info(request, 'No hubo cambios para aplicar.')
+        return redirect(url_con_periodo(
+            reverse('administrador:promocion'), periodo, sala=origen
+        ))
+
+    filas = []
+    if origen:
+        parvulos = Parvulo.objects.filter(
+            activo=True, sala=origen
+        ).select_related('sala', 'apoderado_titular').order_by('apellido', 'nombre')
+        for parvulo in parvulos:
+            sugerido = PROMOCION_SUGERIDA.get(str(parvulo.sala_id), '')
+            if sugerido != EGRESO and sugerido not in etiquetas:
+                sugerido = ''
+            filas.append({
+                'parvulo': parvulo,
+                'sugerido': sugerido,
+                'destinos': destinos,
+            })
+
+    return render(request, 'administrador/promocion.html', {
+        'filas': filas,
+        'destinos': destinos,
+        'salas': salas_choices(),
+        'sala_origen': origen,
+        'origen_etiqueta': etiquetas.get(origen, ''),
+        'egreso': EGRESO,
+        'total_filas': len(filas),
+        'periodo_seleccionado': periodo,
+    })
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def docentes_lista_view(request):
     """Listado de docentes con filtros por nivel, sala y estado."""
     busqueda = request.GET.get('q', '').strip()
@@ -296,13 +418,13 @@ def docentes_lista_view(request):
         docentes = docentes.filter(is_active=False)
     if nivel in dict(Parvulo.Niveles.choices):
         docentes = docentes.filter(sala_nivel=nivel)
-    if sala in dict(Usuario.Salas.choices):
+    if sala in dict(salas_choices()):
         docentes = docentes.filter(sala=sala)
 
     context = {
         'docentes': docentes,
         'niveles': Parvulo.Niveles.choices,
-        'salas': Usuario.Salas.choices,
+        'salas': salas_choices(),
         'busqueda': busqueda,
         'estado_seleccionado': estado,
         'nivel_seleccionado': nivel,
@@ -562,13 +684,13 @@ def parvulos_lista_view(request):
     if nivel_seleccionado in dict(Parvulo.Niveles.choices):
         parvulos = parvulos.filter(sala_nivel=nivel_seleccionado)
 
-    if sala_seleccionada in dict(Usuario.Salas.choices):
+    if sala_seleccionada in dict(salas_choices()):
         parvulos = parvulos.filter(sala=sala_seleccionada)
 
     context = {
         'parvulos': parvulos,
         'niveles': Parvulo.Niveles.choices,
-        'salas': Usuario.Salas.choices,
+        'salas': salas_choices(),
         'busqueda': busqueda,
         'nivel_seleccionado': nivel_seleccionado,
         'sala_seleccionada': sala_seleccionada,

@@ -1,13 +1,14 @@
 """Servicios de reportes: filtros compartidos, consultas y exportación Excel."""
 from io import BytesIO
 
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-from administrador.models import Usuario
+from administrador.models import salas_choices
 from administrador.periodos import resolver_periodo
 from docente.models import Asistencia, InformacionImportante, ObservacionPersonal
 from recepcion.models import Retiro
@@ -24,7 +25,7 @@ def obtener_filtros(request):
         'hasta_texto': hasta_texto,
         'desde': parse_date(desde_texto),
         'hasta': parse_date(hasta_texto),
-        'sala': sala if sala in dict(Usuario.Salas.choices) else '',
+        'sala': sala if sala in dict(salas_choices()) else '',
     }
 
 
@@ -41,6 +42,14 @@ def _entre_fechas(consulta, filtros, campo):
     return consulta
 
 
+def _filtrar_por_sala(consulta, filtros):
+    """Usa la sala congelada y, para datos antiguos, la sala vigente."""
+    sala = filtros['sala']
+    if not sala:
+        return consulta
+    return consulta.filter(Q(sala=sala) | Q(sala='', parvulo__sala=sala))
+
+
 def consultar_asistencia(filtros):
     """Asistencia del período con fecha real de cada registro."""
     consulta = Asistencia.objects.select_related(
@@ -48,8 +57,7 @@ def consultar_asistencia(filtros):
     )
     consulta = _del_periodo(consulta, filtros)
     consulta = _entre_fechas(consulta, filtros, 'fecha')
-    if filtros['sala']:
-        consulta = consulta.filter(parvulo__sala=filtros['sala'])
+    consulta = _filtrar_por_sala(consulta, filtros)
     return consulta.order_by(
         'fecha', 'parvulo__apellido', 'parvulo__nombre', 'bloque__orden'
     )
@@ -60,8 +68,7 @@ def consultar_retiros(filtros):
     consulta = Retiro.objects.select_related('parvulo', 'retirado_por', 'periodo')
     consulta = _del_periodo(consulta, filtros)
     consulta = _entre_fechas(consulta, filtros, 'fecha_hora__date')
-    if filtros['sala']:
-        consulta = consulta.filter(parvulo__sala=filtros['sala'])
+    consulta = _filtrar_por_sala(consulta, filtros)
     return consulta.order_by('-fecha_hora')
 
 
@@ -72,8 +79,7 @@ def consultar_observaciones(filtros):
     )
     consulta = _del_periodo(consulta, filtros)
     consulta = _entre_fechas(consulta, filtros, 'fecha')
-    if filtros['sala']:
-        consulta = consulta.filter(parvulo__sala=filtros['sala'])
+    consulta = _filtrar_por_sala(consulta, filtros)
     return consulta.order_by('-fecha', '-hora', '-creado')
 
 
@@ -99,6 +105,13 @@ def _etiqueta_periodo(registro):
     return registro.periodo.etiqueta if registro.periodo_id else 'Sin período'
 
 
+def _sala_en(registro, etiquetas):
+    """Muestra la sala guardada en el registro, no la sala actual del párvulo."""
+    if registro.sala:
+        return etiquetas.get(registro.sala, registro.sala)
+    return registro.parvulo.get_sala_display
+
+
 def _escribir_hoja(hoja, encabezados, filas):
     """Escribe encabezado, filas, filtro, congelación y anchos de columna."""
     hoja.append(encabezados)
@@ -122,6 +135,7 @@ def _escribir_hoja(hoja, encabezados, filas):
 def generar_excel(filtros):
     """Devuelve un .xlsx en memoria con tres hojas, sin archivos temporales."""
     libro = Workbook()
+    etiquetas_sala = dict(salas_choices())
     asistencia = libro.active
     asistencia.title = 'Asistencia'
     _escribir_hoja(
@@ -134,7 +148,7 @@ def generar_excel(filtros):
             [
                 f'{registro.parvulo.nombre} {registro.parvulo.apellido}',
                 registro.parvulo.rut,
-                registro.parvulo.get_sala_display(),
+                _sala_en(registro, etiquetas_sala),
                 registro.fecha.isoformat(),
                 registro.get_estado_display(),
                 registro.justificacion or '',
@@ -166,7 +180,7 @@ def generar_excel(filtros):
                 timezone.localtime(registro.fecha_hora).strftime('%d/%m/%Y %H:%M'),
                 f'{registro.parvulo.nombre} {registro.parvulo.apellido}',
                 registro.parvulo.rut,
-                registro.parvulo.get_sala_display(),
+                _sala_en(registro, etiquetas_sala),
                 f'{registro.retirado_por.nombres} {registro.retirado_por.apellidos}',
                 'Titular' if registro.retirado_por.es_titular else 'Autorizado',
                 registro.get_metodo_validacion_display(),
@@ -190,7 +204,7 @@ def generar_excel(filtros):
                 registro.hora.strftime('%H:%M'),
                 f'{registro.parvulo.nombre} {registro.parvulo.apellido}',
                 registro.parvulo.rut,
-                registro.parvulo.get_sala_display(),
+                _sala_en(registro, etiquetas_sala),
                 registro.get_gravedad_display(),
                 registro.descripcion,
                 registro.sugerencia,

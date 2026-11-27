@@ -1,0 +1,126 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Promoción de párvulos - GESPARVU{% endblock %}
+
+{% block admin_title %}Promoción de párvulos{% endblock %}
+{% block admin_subtitle %}Cambio de sección por período · el histórico de asistencia, retiros y anotaciones queda congelado{% endblock %}
+
+{% block admin_actions %}
+    <a href="{% url 'administrador:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Dashboard
+    </a>
+    <a href="{% url 'admin:administrador_sala_changelist' %}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-grid-1x2 me-1"></i>Administrar salas
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+    <div class="admin-panel mb-4">
+        <div class="admin-panel-head">
+            <h2 class="admin-panel-title"><i class="bi bi-funnel me-2 text-primary"></i>Sala de origen</h2>
+            <span class="admin-chip"><i class="bi bi-info-circle me-1"></i>Solo párvulos activos</span>
+        </div>
+        <div class="admin-panel-body">
+            <form method="get" action="{% url 'administrador:promocion' %}" class="row g-2 align-items-end">
+                {% if periodo_seleccionado %}
+                    <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk }}">
+                {% endif %}
+                <div class="col-sm-8 col-lg-5">
+                    <label for="sala" class="form-label fw-bold">Sala actual</label>
+                    <select name="sala" id="sala" class="form-select">
+                        <option value="">Selecciona una sala</option>
+                        {% for valor, etiqueta in salas %}
+                            <option value="{{ valor }}" {% if sala_origen == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-sm-4 col-lg-2">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-search me-1"></i>Consultar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if not sala_origen %}
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle me-2"></i>Elige una sala de origen para ver la propuesta de promoción.
+        </div>
+    {% else %}
+        <section class="admin-panel">
+            <div class="admin-panel-head">
+                <h2 class="admin-panel-title">
+                    <i class="bi bi-arrow-up-right-circle me-2 text-primary"></i>Promover desde {{ origen_etiqueta }}
+                </h2>
+                <span class="admin-chip">{{ total_filas }} párvulo{{ total_filas|pluralize:"s" }} activo{{ total_filas|pluralize:"s" }}</span>
+            </div>
+            <div class="admin-panel-body admin-panel-body--flush">
+                {% if filas %}
+                    <form method="post" action="{% url 'administrador:promocion' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="sala" value="{{ sala_origen }}">
+                        {% if periodo_seleccionado %}
+                            <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk }}">
+                        {% endif %}
+                        <div class="table-responsive">
+                            <table class="table admin-table align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Párvulo</th>
+                                        <th>RUN</th>
+                                        <th>Nivel actual</th>
+                                        <th>Destino sugerido</th>
+                                        <th>Destino a aplicar</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for fila in filas %}
+                                        <tr>
+                                            <td class="fw-semibold">{{ fila.parvulo.nombre }} {{ fila.parvulo.apellido }}</td>
+                                            <td class="small text-muted">{{ fila.parvulo.rut }}</td>
+                                            <td>{{ fila.parvulo.get_sala_nivel_display }}</td>
+                                            <td>
+                                                {% if fila.sugerido == egreso %}
+                                                    <span class="badge text-bg-warning text-dark">Egreso</span>
+                                                {% elif fila.sugerido %}
+                                                    {{ fila.sugerido }}
+                                                {% else %}
+                                                    <span class="text-muted">Sin propuesta automática</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <select name="destino_{{ fila.parvulo.pk }}" class="form-select form-select-sm">
+                                                    <option value="">Sin cambio</option>
+                                                    {% for valor, etiqueta in fila.destinos %}
+                                                        {% if valor != sala_origen %}
+                                                            <option value="{{ valor }}" {% if fila.sugerido == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                                                        {% endif %}
+                                                    {% endfor %}
+                                                    <option value="{{ egreso }}" {% if fila.sugerido == egreso %}selected{% endif %}>Egreso (marcar inactivo)</option>
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="admin-panel-body d-flex flex-wrap gap-2 align-items-center">
+                            <button type="submit" class="btn btn-success"
+                                    onclick="return confirm('¿Aplicar la promoción? El histórico no se modificará.');">
+                                <i class="bi bi-check2-circle me-1"></i>Aplicar promoción
+                            </button>
+                            <span class="small text-muted">
+                                El egreso conserva la última sala y marca al párvulo como inactivo.
+                            </span>
+                        </div>
+                    </form>
+                {% else %}
+                    <div class="admin-panel-body">
+                        <p class="text-muted mb-0">No hay párvulos activos en esta sala.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}

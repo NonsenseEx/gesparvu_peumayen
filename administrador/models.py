@@ -122,8 +122,9 @@ class Usuario(AbstractUser):
 
         @classmethod
         def nivel_de(cls, sala):
-            """Devuelve el nivel asignado a una sala (1 a 10)."""
-            return NIVELES_POR_SALA.get(str(sala))
+            """Nivel vigente de la sala; usa el catálogo si aún no está en BD."""
+            nivel = Sala.objects.filter(pk=str(sala)).values_list('nivel', flat=True).first()
+            return nivel or NIVELES_POR_SALA.get(str(sala))
 
     rut = models.CharField(max_length=12, unique=True, verbose_name="RUN")
     telefono = models.CharField(max_length=15, blank=True, null=True)
@@ -135,16 +136,63 @@ class Usuario(AbstractUser):
         verbose_name="Nivel / Sala",
         help_text="Nivel/sala asignado (solo docentes)",
     )
-    sala = models.CharField(
-        max_length=2,
-        choices=Salas.choices,
+    sala = models.ForeignKey(
+        'Sala',
+        on_delete=models.SET_NULL,
+        null=True,
         blank=True,
+        db_column='sala',
+        related_name='docentes',
         verbose_name="Sala asignada",
-        help_text="Sala 1 a 10 (solo docentes; vacía permite elegir cualquier sala)",
+        help_text="Sala asignada (solo docentes; vacía permite elegir cualquier sala)",
     )
 
     def __str__(self):
         return f"{self.get_full_name()} ({self.get_rol_display()}) - {self.rut}"
+
+    @property
+    def get_sala_display(self):
+        """Compatibilidad con plantillas que antes usaban el choices de texto."""
+        return str(self.sala) if self.sala_id else ''
+
+
+class Sala(models.Model):
+    """Sala administrable: permite altas, cambios de nivel y baja lógica."""
+
+    numero = models.CharField(max_length=3, primary_key=True, verbose_name="Número")
+    nombre = models.CharField(max_length=80, verbose_name="Nombre")
+    nivel = models.CharField(max_length=20, choices=Usuario.NivelesSala.choices)
+    orden = models.PositiveSmallIntegerField(default=0)
+    activa = models.BooleanField(default=True)
+    capacidad = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Sala"
+        verbose_name_plural = "Salas"
+        ordering = ['orden', 'numero']
+
+    def __str__(self):
+        return str(self.nombre)
+
+
+def salas_choices(solo_activas=False):
+    """Opciones de salas para formularios y filtros, desde la base de datos."""
+    consulta = Sala.objects.all()
+    if solo_activas:
+        consulta = consulta.filter(activa=True)
+    return [(sala.pk, str(sala)) for sala in consulta]
+
+
+def etiqueta_sala(valor):
+    """Etiqueta legible de una sala guardada como snapshot."""
+    if not valor:
+        return ''
+    return (
+        Sala.objects.filter(pk=str(valor))
+        .values_list('nombre', flat=True)
+        .first()
+        or str(valor)
+    )
 
 
 # -----------------------------------------------------------------------------
@@ -165,6 +213,7 @@ class EventoAuditoria(models.Model):
         RETIRAR_ANOTACION = 'RETIRAR_ANOTACION', 'Retirar anotación de la ficha'
         RESTAURAR_ANOTACION = 'RESTAURAR_ANOTACION', 'Restaurar anotación en la ficha'
         ACUSAR_ANOTACION = 'ACUSAR_ANOTACION', 'Acuse de anotación por el titular'
+        PROMOCION_PARVULOS = 'PROMOCION_PARVULOS', 'Promoción de párvulos entre salas'
 
     usuario = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'

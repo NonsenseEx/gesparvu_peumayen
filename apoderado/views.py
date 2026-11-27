@@ -16,6 +16,7 @@ from administrador.models import (
     EventoAuditoria,
     Usuario,
     periodo_activo as obtener_periodo_activo,
+    salas_choices,
 )
 from administrador.periodos import resolver_periodo, url_con_periodo
 from docente.models import InformacionImportante, ObservacionPersonal, Parvulo
@@ -94,11 +95,13 @@ def dashboard_view(request):
 
     if apoderado is not None:
         hijos = list(
-            apoderado.hijos_a_cargo.select_related('apoderado_titular')
+            apoderado.hijos_a_cargo.filter(activo=True)
+            .select_related('apoderado_titular')
             .order_by('sala_nivel', 'sala', 'apellido', 'nombre')
         )
         parvulos_autorizados = list(
-            apoderado.parvulos_autorizados.select_related('apoderado_titular')
+            apoderado.parvulos_autorizados.filter(activo=True)
+            .select_related('apoderado_titular')
             .exclude(pk__in=[p.pk for p in hijos])
             .order_by('sala_nivel', 'sala', 'apellido', 'nombre')
         )
@@ -403,11 +406,7 @@ def historial_retiros_view(request):
     parvulos = Parvulo.objects.filter(
         Q(apoderado_titular=apoderado) | Q(terceros_autorizados=apoderado)
     ).distinct().order_by('sala_nivel', 'sala', 'apellido', 'nombre')
-    etiquetas_sala = dict(Usuario.Salas.choices)
-    salas_disponibles = [
-        (valor, etiquetas_sala.get(valor, f'Sala {valor}'))
-        for valor in sorted({p.sala for p in parvulos if p.sala})
-    ]
+    salas_disponibles = salas_choices()
 
     retiros = Retiro.objects.filter(
         Q(retirado_por=apoderado) | Q(parvulo__apoderado_titular=apoderado)
@@ -430,7 +429,9 @@ def historial_retiros_view(request):
     if hasta:
         retiros = retiros.filter(fecha_hora__date__lte=hasta)
     if sala:
-        retiros = retiros.filter(parvulo__sala=sala)
+        retiros = retiros.filter(
+            Q(sala=sala) | Q(sala='', parvulo__sala=sala)
+        )
     if parvulo_texto.isdigit():
         retiros = retiros.filter(parvulo_id=int(parvulo_texto))
 

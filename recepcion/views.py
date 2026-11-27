@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.urls import reverse
@@ -19,7 +20,12 @@ from django.views.decorators.http import require_POST
 from PIL import Image, UnidentifiedImageError
 
 from administrador.mixins import rol_requerido
-from administrador.models import EventoAuditoria, Usuario, periodo_activo as obtener_periodo_activo
+from administrador.models import (
+    EventoAuditoria,
+    Usuario,
+    periodo_activo as obtener_periodo_activo,
+    salas_choices,
+)
 from administrador.periodos import resolver_periodo, url_con_periodo
 from administrador.validators import formatear_rut
 from apoderado.models import Apoderado, AvisoRetiro
@@ -141,9 +147,9 @@ def registro_asistencia_view(request):
     periodo = resolver_periodo(request)
     if request.method == 'POST':
         rut = formatear_rut(request.POST.get('rut'))
-        parvulo = Parvulo.objects.filter(rut=rut).first()
+        parvulo = Parvulo.objects.filter(rut=rut, activo=True).first()
         if parvulo is None:
-            messages.error(request, 'Párvulo o RUT no encontrado.')
+            messages.error(request, 'Párvulo no encontrado o ya egresado.')
             return redirect(url_con_periodo(
                 reverse('recepcion:registro_asistencia'), periodo
             ))
@@ -162,6 +168,7 @@ def registro_asistencia_view(request):
             # Las altas siempre van al período activo, no al consultado.
             'periodo': obtener_periodo_activo(),
             'bloque': bloque,
+            'sala': parvulo.sala_id or '',
         }
         if fuera_de_horario:
             valores['justificacion'] = nota_fuera_de_horario(
@@ -298,7 +305,7 @@ def lista_retiros_view(request):
     """Lista los retiros ya registrados hoy, separados por período y sala."""
     periodo = resolver_periodo(request)
     sala = (request.GET.get('sala') or '').strip()
-    if sala not in dict(Usuario.Salas.choices):
+    if sala not in dict(salas_choices()):
         sala = ''
 
     hoy = timezone.localdate()
@@ -306,7 +313,9 @@ def lista_retiros_view(request):
     if periodo is not None:
         consulta = consulta.filter(periodo=periodo)
     if sala:
-        consulta = consulta.filter(parvulo__sala=sala)
+        consulta = consulta.filter(
+            Q(sala=sala) | Q(sala='', parvulo__sala=sala)
+        )
 
     retiros = consulta.select_related(
         'parvulo', 'retirado_por', 'recepcionista', 'periodo'
@@ -331,7 +340,7 @@ def lista_retiros_view(request):
         'titulares': titulares,
         'autorizados': total - titulares,
         'rechazos_qr': rechazos_qr,
-        'salas': Usuario.Salas.choices,
+        'salas': salas_choices(),
         'sala_seleccionada': sala,
         'periodo_seleccionado': periodo,
     })
@@ -386,9 +395,9 @@ def confirmar_retiro_view(request):
 
     parvulo_id = int(parvulo_id)
     autorizados = {
-        p.id for p in apoderado.hijos_a_cargo.all()
+        p.id for p in apoderado.hijos_a_cargo.filter(activo=True)
     } | {
-        p.id for p in apoderado.parvulos_autorizados.all()
+        p.id for p in apoderado.parvulos_autorizados.filter(activo=True)
     }
     if parvulo_id not in autorizados:
         _registrar_evento(
@@ -434,6 +443,7 @@ def confirmar_retiro_view(request):
         # El retiro siempre pertenece al período activo, aunque se esté
         # consultando otro período en la interfaz.
         periodo=obtener_periodo_activo(),
+        sala=parvulo.sala_id or '',
     )
     _registrar_evento(
         request,

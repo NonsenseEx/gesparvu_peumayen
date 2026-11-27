@@ -44,7 +44,7 @@
                 <dt class="col-sm-5">RUN</dt>
                 <dd class="col-sm-7">{{ retiro.parvulo.rut }}</dd>
                 <dt class="col-sm-5">Nivel / Sala</dt>
-                <dd class="col-sm-7">{{ retiro.parvulo.get_sala_nivel_display }} · {{ retiro.parvulo.get_sala_display|default:"Sin sala" }}</dd>
+                <dd class="col-sm-7">{{ retiro.sala_historica|default:"Sin sala" }}</dd>
             </dl>
 
             <h6 class="fw-bold text-uppercase text-muted small">Retiro</h6>

@@ -4,7 +4,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 
 from administrador.mixins import rol_requerido
-from administrador.models import Usuario
+from administrador.models import Usuario, salas_choices
 from administrador.periodos import resolver_periodo, url_con_periodo
 from docente.models import ObservacionPersonal, Parvulo
 
@@ -23,7 +23,7 @@ def reportes_view(request):
         'filtros': filtros,
         'periodo_seleccionado': filtros['periodo'],
         'resumen': resumen_para_vista(filtros),
-        'salas': Usuario.Salas.choices,
+        'salas': salas_choices(),
         'exportar_url': url_con_periodo(
             reverse('reportes:exportar_excel'),
             filtros['periodo'],

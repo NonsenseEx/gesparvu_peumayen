@@ -7,7 +7,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm, PasswordResetForm, SetPasswordForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from .models import Usuario
+from .models import Sala, Usuario, salas_choices
 from .validators import validar_rut_chileno, formatear_rut, validar_imagen_perfil
 from apoderado.models import Apoderado
 from docente.models import Parvulo
@@ -48,7 +48,12 @@ class UsuarioBaseForm(forms.ModelForm):
             'sala_nivel': forms.Select(attrs={'class': 'form-select'}),
             'sala': forms.Select(attrs={'class': 'form-select'}),
         }
-    
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if 'sala' in self.fields:
+            self.fields['sala'].queryset = Sala.objects.filter(activa=True)
+
     def clean(self):
         cleaned_data = super().clean()
         rut = cleaned_data.get('rut')
@@ -67,9 +72,7 @@ class UsuarioBaseForm(forms.ModelForm):
                 )
         if 'sala' in self.fields:
             if rol != Usuario.Roles.DOCENTE:
-                cleaned_data['sala'] = ''
-            elif cleaned_data.get('sala') not in Usuario.Salas.values:
-                cleaned_data['sala'] = ''
+                cleaned_data['sala'] = None
         return cleaned_data
 
     def clean_rut(self):
@@ -475,7 +478,7 @@ class ParvuloAdminForm(forms.ModelForm):
             'apellido': 'Apellidos',
             'fecha_nacimiento': 'Fecha de nacimiento',
             'sala_nivel': 'Nivel',
-            'sala': 'Sala (1 a 10)',
+            'sala': 'Sala',
             'estado_actual': 'Estado actual',
             'foto': 'Foto del párvulo',
             'detalles_medicos': 'Alergias / condiciones de salud',
@@ -488,6 +491,7 @@ class ParvuloAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['sala'].queryset = Sala.objects.filter(activa=True)
         self.fields['apoderado_titular'].queryset = Apoderado.objects.filter(
             es_titular=True
         ).order_by('nombres', 'apellidos')

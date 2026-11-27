@@ -88,6 +88,9 @@
                                     {% else %}
                                         <span class="text-muted">Sin asignar</span>
                                     {% endif %}
+                                    {% if not parvulo.activo %}
+                                        <span class="badge bg-secondary-subtle text-secondary ms-1">Egresado</span>
+                                    {% endif %}
                                 </td>
                                 <td>
                                     <div>{{ parvulo.apoderado_titular.nombres }} {{ parvulo.apoderado_titular.apellidos }}</div>

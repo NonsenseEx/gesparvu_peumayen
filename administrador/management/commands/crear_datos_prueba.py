@@ -12,7 +12,7 @@ from django.db import transaction
 from apoderado.models import Apoderado, AvisoRetiro
 from docente.models import Parvulo
 from recepcion.models import Retiro
-from ...models import Usuario
+from ...models import Sala, Usuario
 from ...validators import calcular_dv, formatear_rut
 
 
@@ -48,6 +48,7 @@ class Command(BaseCommand):
 
     def _crear_usuario(self, rut, nombres, apellidos, rol, nivel='', sala=''):
         """Crea o actualiza un usuario de prueba y asegura su contraseña."""
+        sala_obj = Sala.objects.filter(pk=sala).first() if sala else None
         user, _ = Usuario.objects.get_or_create(
             username=rut,
             defaults={
@@ -58,7 +59,7 @@ class Command(BaseCommand):
                 'telefono': '+56912345678',
                 'rol': rol,
                 'sala_nivel': nivel,
-                'sala': sala,
+                'sala': sala_obj,
             },
         )
         user.rut = rut
@@ -66,7 +67,7 @@ class Command(BaseCommand):
         user.last_name = apellidos
         user.rol = rol
         user.sala_nivel = nivel
-        user.sala = sala
+        user.sala = sala_obj
         user.is_active = True
         user.set_password(PASSWORD_PRUEBA)
         user.save()
@@ -125,7 +126,8 @@ class Command(BaseCommand):
             indice = 0
 
             for sala, etiqueta_sala in Usuario.Salas.choices:
-                nivel = Usuario.Salas.nivel_de(sala)
+                sala_obj = Sala.objects.get(pk=sala)
+                nivel = sala_obj.nivel
                 etiqueta_nivel = niveles[nivel]
 
                 for _puesto in range(10):
@@ -176,7 +178,7 @@ class Command(BaseCommand):
                                 (indice % 27) + 1,
                             ),
                             'sala_nivel': nivel,
-                            'sala': sala,
+                            'sala': sala_obj,
                             'apoderado_titular': apoderado,
                             'contacto_emergencia_nombre': (
                                 f'{nombre_apoderado} {apellido_apoderado}'
@@ -188,7 +190,7 @@ class Command(BaseCommand):
                     parvulo.nombre = nombre_nino
                     parvulo.apellido = apellido_nino
                     parvulo.sala_nivel = nivel
-                    parvulo.sala = sala
+                    parvulo.sala = sala_obj
                     parvulo.apoderado_titular = apoderado
                     parvulo.contacto_emergencia_nombre = (
                         f'{nombre_apoderado} {apellido_apoderado}'

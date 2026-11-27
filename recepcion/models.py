@@ -4,7 +4,7 @@ import hmac
 from django.db import models
 from django.conf import settings
 
-from administrador.models import get_default_periodo_id
+from administrador.models import etiqueta_sala, get_default_periodo_id
 
 
 class Retiro(models.Model):
@@ -28,6 +28,8 @@ class Retiro(models.Model):
         default=get_default_periodo_id,
         related_name='retiros',
     )
+    # Sala congelada al retirar: la promoción no reescribe el histórico.
+    sala = models.CharField(max_length=3, blank=True, verbose_name="Sala del registro")
 
     class Meta:
         verbose_name = "Registro de Retiro"
@@ -35,6 +37,11 @@ class Retiro(models.Model):
 
     def __str__(self):
         return f"Retiro: {self.parvulo.nombre} por {self.retirado_por.nombres} ({self.fecha_hora.strftime('%d/%m/%Y %H:%M')})"
+
+    @property
+    def sala_historica(self):
+        """Sala congelada al retirar, con fallback para datos anteriores."""
+        return etiqueta_sala(self.sala or self.parvulo.sala_id)
 
     def verificar_integridad_firma(self):
         """Recalcula el SHA-256 de la firma y lo compara en tiempo constante."""
