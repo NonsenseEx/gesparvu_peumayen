@@ -1,6 +1,6 @@
 import shutil
 import tempfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -13,7 +13,7 @@ from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario,
 from docente.models import InformacionImportante, ObservacionPersonal, Parvulo
 from recepcion.models import Retiro
 
-from .models import Apoderado, AvisoRetiro
+from .models import Apoderado, AutorizacionRetiro, AvisoRetiro
 
 
 def _foto_png_valida():
@@ -199,16 +199,121 @@ class GestionesDelTitularTest(TestCase):
         }).status_code, 403)
         self.assertEqual(InformacionImportante.objects.count(), 1)
 
-    def test_el_titular_asigna_y_quita_un_autorizado_registrado(self):
+    def test_el_titular_asigna_y_revoca_un_autorizado_registrado(self):
         url = reverse('apoderado:autorizados_parvulo', args=[self.parvulo.pk])
+        vigencia = (timezone.localdate() + timedelta(days=30)).isoformat()
 
-        respuesta = self.client.post(url, {'apoderado': self.autorizado.pk})
+        respuesta = self.client.post(
+            url, {'apoderado': self.autorizado.pk, 'fecha_vigencia': vigencia}
+        )
         self.assertEqual(respuesta.status_code, 302)
-        self.assertIn(self.autorizado, self.parvulo.terceros_autorizados.all())
+        autorizacion = AutorizacionRetiro.objects.get(
+            parvulo=self.parvulo, apoderado=self.autorizado
+        )
+        self.assertTrue(autorizacion.vigente)
+        self.assertEqual(autorizacion.estado, 'Vigente')
 
-        respuesta = self.client.post(url, {'quitar': self.autorizado.pk})
+        respuesta = self.client.post(url, {'revocar': self.autorizado.pk})
         self.assertEqual(respuesta.status_code, 302)
-        self.assertNotIn(self.autorizado, self.parvulo.terceros_autorizados.all())
+        autorizacion.refresh_from_db()
+        self.assertTrue(autorizacion.revocada)
+        self.assertFalse(autorizacion.vigente)
+        self.assertEqual(autorizacion.estado, 'Revocada')
+
+    def test_la_fecha_de_vigencia_rechaza_fechas_fuera_de_rango(self):
+        url = reverse('apoderado:autorizados_parvulo', args=[self.parvulo.pk])
+        pasada = (timezone.localdate() - timedelta(days=1)).isoformat()
+        lejana = (timezone.localdate() + timedelta(days=366)).isoformat()
+
+        for fecha in (pasada, lejana):
+            respuesta = self.client.post(
+                url, {'apoderado': self.autorizado.pk, 'fecha_vigencia': fecha}
+            )
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertTrue(respuesta.context['form'].errors)
+
+        self.assertFalse(
+            AutorizacionRetiro.objects.filter(parvulo=self.parvulo).exists()
+        )
+
+    def test_estados_vigente_vencida_revocada_y_sin_vencimiento(self):
+        hoy = timezone.localdate()
+        AutorizacionRetiro.objects.create(
+            parvulo=self.parvulo, apoderado=self.autorizado, fecha_vigencia=None
+        )
+        self.assertEqual(
+            AutorizacionRetiro.objects.vigentes().filter(parvulo=self.parvulo).count(), 1
+        )
+        self.assertEqual(
+            AutorizacionRetiro.objects.get(parvulo=self.parvulo).estado,
+            'Sin vencimiento',
+        )
+
+        AutorizacionRetiro.objects.filter(parvulo=self.parvulo).update(
+            fecha_vigencia=hoy - timedelta(days=1)
+        )
+        autorizacion = AutorizacionRetiro.objects.get(parvulo=self.parvulo)
+        self.assertEqual(autorizacion.estado, 'Vencida')
+        self.assertFalse(autorizacion.vigente)
+        self.assertEqual(
+            AutorizacionRetiro.objects.vigentes().filter(parvulo=self.parvulo).count(), 0
+        )
+
+        autorizacion.revocada = True
+        autorizacion.save(update_fields=['revocada'])
+        self.assertEqual(
+            AutorizacionRetiro.objects.get(parvulo=self.parvulo).estado, 'Revocada'
+        )
+
+    def test_reactivar_autorizacion_revocada_no_duplica_la_fila(self):
+        url = reverse('apoderado:autorizados_parvulo', args=[self.parvulo.pk])
+        fecha = (timezone.localdate() + timedelta(days=40)).isoformat()
+        self.client.post(
+            url, {'apoderado': self.autorizado.pk, 'fecha_vigencia': fecha}
+        )
+        self.client.post(url, {'revocar': self.autorizado.pk})
+        nueva_fecha = (timezone.localdate() + timedelta(days=60)).isoformat()
+        self.client.post(
+            url, {'apoderado': self.autorizado.pk, 'fecha_vigencia': nueva_fecha}
+        )
+
+        autorizaciones = AutorizacionRetiro.objects.filter(parvulo=self.parvulo)
+        self.assertEqual(autorizaciones.count(), 1)
+        autorizacion = autorizaciones.get()
+        self.assertFalse(autorizacion.revocada)
+        self.assertEqual(autorizacion.fecha_vigencia.isoformat(), nueva_fecha)
+        self.assertEqual(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.ALTA_AUTORIZADO
+            ).count(),
+            2,
+        )
+
+    def test_administracion_revoca_y_recepcion_no_puede_gestionar(self):
+        url = reverse('administrador:autorizados_parvulo', args=[self.parvulo.pk])
+        self.client.force_login(self.recepcionista)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        administrador = Usuario.objects.create_user(
+            username='admin-autorizados',
+            rut='50000009-9',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        autorizacion = AutorizacionRetiro.objects.create(
+            parvulo=self.parvulo,
+            apoderado=self.autorizado,
+            fecha_vigencia=timezone.localdate() + timedelta(days=10),
+        )
+        self.client.force_login(administrador)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        respuesta = self.client.post(url, {'revocar': autorizacion.pk})
+        self.assertEqual(respuesta.status_code, 302)
+        autorizacion.refresh_from_db()
+        self.assertTrue(autorizacion.revocada)
+        self.assertEqual(
+            autorizacion.motivo_revocacion, 'Revocada por administración'
+        )
 
     def test_el_menu_muestra_las_gestiones_solo_al_titular(self):
         respuesta = self.client.get(reverse('apoderado:dashboard'))

@@ -11,12 +11,14 @@ app_name = 'administrador'
 urlpatterns = [
     path('', views.landing_view, name='landing'),
     path('login/', views.login_view, name='login'),
+    path('login/2fa/', views.verificar_2fa_view, name='verificar_2fa'),
+    path('seguridad/2fa/', views.seguridad_2fa_view, name='seguridad_2fa'),
     path('registro/', views.registro_view, name='registro'),
 
     # Recuperación de contraseña
     path(
         'password-reset/',
-        auth_views.PasswordResetView.as_view(
+        views.PasswordResetRequestView.as_view(
             template_name='administrador/password_reset_form.html',
             email_template_name='administrador/password_reset_email.html',
             subject_template_name='administrador/password_reset_subject.txt',
@@ -34,7 +36,7 @@ urlpatterns = [
     ),
     path(
         'password-reset/<uidb64>/<token>/',
-        auth_views.PasswordResetConfirmView.as_view(
+        views.PasswordResetConfirmView.as_view(
             template_name='administrador/password_reset_confirm.html',
             form_class=PasswordResetSetForm,
             success_url=reverse_lazy('administrador:password_reset_complete'),
@@ -65,5 +67,10 @@ urlpatterns = [
     path('parvulos/', views.parvulos_lista_view, name='parvulos'),
     path('parvulos/nuevo/', views.parvulo_crear_view, name='parvulo_crear'),
     path('parvulos/<int:parvulo_id>/editar/', views.parvulo_editar_view, name='parvulo_editar'),
+    path(
+        'parvulos/<int:parvulo_id>/autorizados/',
+        views.autorizados_admin_view,
+        name='autorizados_parvulo',
+    ),
     path('logout/', views.logout_view, name='logout'),
 ]

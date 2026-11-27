@@ -1,5 +1,8 @@
 from django.db import models
+from django.db.models import Q
 from django.conf import settings
+from django.utils import timezone
+
 from administrador.models import get_default_periodo_id
 from administrador.validators import validar_imagen_perfil
 
@@ -35,6 +38,81 @@ class Apoderado(models.Model):
     def __str__(self):
         tipo = "Titular" if self.es_titular else "Tercero Autorizado"
         return f"{self.nombres} {self.apellidos} ({self.rut}) - {tipo}"
+
+
+class AutorizacionRetiroManager(models.Manager):
+    """Solo las autorizaciones que hoy habilitan un retiro."""
+
+    def vigentes(self, fecha=None):
+        fecha = fecha or timezone.localdate()
+        return self.filter(revocada=False).filter(
+            Q(fecha_vigencia__isnull=True) | Q(fecha_vigencia__gte=fecha)
+        )
+
+
+class AutorizacionRetiro(models.Model):
+    """Relación entre párvulo y tercero autorizado, con vigencia y revocación."""
+
+    parvulo = models.ForeignKey(
+        'docente.Parvulo',
+        on_delete=models.CASCADE,
+        related_name='autorizaciones_retiro',
+    )
+    apoderado = models.ForeignKey(
+        Apoderado,
+        on_delete=models.CASCADE,
+        related_name='autorizaciones_retiro',
+    )
+    # null = autorización histórica sin vencimiento (legacy) o sin fecha cargada.
+    fecha_vigencia = models.DateField(
+        null=True, blank=True, verbose_name="Vigente hasta"
+    )
+    revocada = models.BooleanField(default=False, verbose_name="Revocada")
+    fecha_revocacion = models.DateTimeField(null=True, blank=True)
+    motivo_revocacion = models.TextField(blank=True)
+    creada = models.DateTimeField(auto_now_add=True)
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='autorizaciones_creadas',
+    )
+
+    objects = AutorizacionRetiroManager()
+
+    class Meta:
+        verbose_name = "Autorización de retiro"
+        verbose_name_plural = "Autorizaciones de retiro"
+        ordering = ['-creada']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['parvulo', 'apoderado'],
+                name='uniq_autorizacion_parvulo_apoderado',
+            )
+        ]
+
+    def __str__(self):
+        return f'{self.apoderado} → {self.parvulo} ({self.estado})'
+
+    @property
+    def estado(self):
+        if self.revocada:
+            return 'Revocada'
+        if self.fecha_vigencia is None:
+            return 'Sin vencimiento'
+        if self.fecha_vigencia < timezone.localdate():
+            return 'Vencida'
+        return 'Vigente'
+
+    @property
+    def vigente(self):
+        if self.revocada:
+            return False
+        return (
+            self.fecha_vigencia is None
+            or self.fecha_vigencia >= timezone.localdate()
+        )
 
 
 class AvisoRetiro(models.Model):

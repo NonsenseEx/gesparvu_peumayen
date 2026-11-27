@@ -1,15 +1,21 @@
+import re
 import shutil
 import tempfile
 from datetime import date
 from io import BytesIO
 
+from django.core import mail
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
-from PIL import Image
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django_otp.oath import totp
+from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from PIL import Image
 
 from apoderado.models import Apoderado
 from docente.models import Asistencia, InformacionImportante, ObservacionPersonal, Parvulo
@@ -918,3 +924,264 @@ class PromocionParvulosTest(TestCase):
         self.assertFalse(Asistencia.objects.filter(sala='4').exists())
         self.assertFalse(Retiro.objects.filter(sala='4').exists())
         self.assertFalse(ObservacionPersonal.objects.filter(sala='4').exists())
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class RecuperacionDeClaveTest(TestCase):
+    """Correo transaccional, token, política de clave y auditoría."""
+
+    def setUp(self):
+        cache.clear()
+        self.usuario = Usuario.objects.create_user(
+            username='70000001-1',
+            rut='70000001-1',
+            rol=Usuario.Roles.APODERADO,
+            email='recuperacion@ejemplo.cl',
+            password='ClaveOriginal123!',
+        )
+
+    def _enlace_de_correo(self):
+        cuerpo = mail.outbox[0].body
+        coincidencia = re.search(r'/password-reset/([^/]+)/([^/\s]+)', cuerpo)
+        self.assertIsNotNone(coincidencia)
+        return coincidencia.group(1), coincidencia.group(2)
+
+    def test_envia_correo_y_cambia_la_clave_con_auditoria(self):
+        respuesta = self.client.post(
+            reverse('administrador:password_reset'), {'email': self.usuario.email}
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+        uid, token = self._enlace_de_correo()
+
+        respuesta = self.client.post(
+            reverse('administrador:password_reset_confirm', args=[uid, token]),
+            {'new_password1': 'NuevaClave456!', 'new_password2': 'NuevaClave456!'},
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        # Django redirige primero a la URL sin el token (set-password/).
+        respuesta = self.client.post(
+            respuesta.url,
+            {'new_password1': 'NuevaClave456!', 'new_password2': 'NuevaClave456!'},
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.check_password('NuevaClave456!'))
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                usuario=self.usuario,
+                accion=EventoAuditoria.Acciones.PASSWORD_RESET,
+            ).exists()
+        )
+
+    def test_busqueda_por_rut_tambien_envia_el_correo(self):
+        respuesta = self.client.post(
+            reverse('administrador:password_reset'), {'email': self.usuario.rut}
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_usuario_inactivo_no_recibe_el_correo(self):
+        self.usuario.is_active = False
+        self.usuario.save(update_fields=['is_active'])
+        self.client.post(
+            reverse('administrador:password_reset'), {'email': self.usuario.email}
+        )
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_clave_debil_es_rechazada(self):
+        self.client.post(
+            reverse('administrador:password_reset'), {'email': self.usuario.email}
+        )
+        uid, token = self._enlace_de_correo()
+        primera = self.client.post(
+            reverse('administrador:password_reset_confirm', args=[uid, token]),
+            {'new_password1': '123456', 'new_password2': '123456'},
+        )
+        respuesta = self.client.post(
+            primera.url,
+            {'new_password1': '123456', 'new_password2': '123456'},
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.check_password('ClaveOriginal123!'))
+
+    def test_throttle_evita_envios_repetidos(self):
+        url = reverse('administrador:password_reset')
+        for _ in range(7):
+            self.client.post(url, {'email': self.usuario.email})
+        self.assertEqual(len(mail.outbox), 5)
+
+
+class SegundoFactorTest(TestCase):
+    """Enrolamiento opcional, challenge de login y códigos de respaldo."""
+
+    def setUp(self):
+        self.usuario = Usuario.objects.create_user(
+            username='80000001-1',
+            rut='80000001-1',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+
+    def _codigo(self, dispositivo):
+        valor = totp(
+            dispositivo.bin_key,
+            step=dispositivo.step,
+            t0=dispositivo.t0,
+            digits=dispositivo.digits,
+        )
+        return f'{valor:06d}'
+
+    def _activar_totp(self):
+        dispositivo = TOTPDevice.objects.create(
+            user=self.usuario, name='GESPARVU', confirmed=True
+        )
+        return dispositivo
+
+    def test_usuario_sin_segundo_factor_entra_como_siempre(self):
+        respuesta = self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.url, reverse('administrador:dashboard'))
+        self.assertNotIn('dos_factores_pendiente', self.client.session)
+
+    def test_login_con_segundo_factor_queda_pendiente_y_bloquea_el_panel(self):
+        self._activar_totp()
+        respuesta = self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+        self.assertEqual(respuesta.url, reverse('administrador:verificar_2fa'))
+        self.assertIn('dos_factores_pendiente', self.client.session)
+        self.assertEqual(
+            self.client.get(reverse('administrador:dashboard')).status_code, 302
+        )
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_codigo_totp_valido_completa_el_login(self):
+        dispositivo = self._activar_totp()
+        self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+        respuesta = self.client.post(
+            reverse('administrador:verificar_2fa'),
+            {'codigo': self._codigo(dispositivo)},
+        )
+        self.assertEqual(respuesta.url, reverse('administrador:dashboard'))
+        self.assertEqual(int(self.client.session['_auth_user_id']), self.usuario.pk)
+        self.assertNotIn('dos_factores_pendiente', self.client.session)
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                usuario=self.usuario,
+                accion=EventoAuditoria.Acciones.LOGIN,
+                detalle__contains='segundo factor',
+            ).exists()
+        )
+
+    def test_codigo_erroneo_no_autentica_y_deja_la_sesion_pendiente(self):
+        self._activar_totp()
+        self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+        respuesta = self.client.post(
+            reverse('administrador:verificar_2fa'), {'codigo': '000000'}
+        )
+        # '000000' podría coincidir por casualidad; garantizamos que no.
+        if getattr(respuesta, 'url', None) == reverse('administrador:dashboard'):
+            respuesta = self.client.post(
+                reverse('administrador:verificar_2fa'), {'codigo': '999999'}
+            )
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertIn('dos_factores_pendiente', self.client.session)
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.DOS_FACTORES_FALLIDO
+            ).exists()
+        )
+
+    def test_codigo_de_respaldo_es_de_un_solo_uso(self):
+        self._activar_totp()
+        respaldo = StaticDevice.objects.create(user=self.usuario, name='Respaldo')
+        StaticToken.objects.create(device=respaldo, token='ABCD1234EF')
+
+        for intento in range(2):
+            self.client.post(
+                reverse('administrador:login'),
+                {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+            )
+            respuesta = self.client.post(
+                reverse('administrador:verificar_2fa'), {'codigo': 'ABCD1234EF'}
+            )
+            if intento == 0:
+                self.assertEqual(respuesta.url, reverse('administrador:dashboard'))
+                self.client.logout()
+            else:
+                self.assertNotIn('_auth_user_id', self.client.session)
+                self.assertNotEqual(
+                    getattr(respuesta, 'url', None),
+                    reverse('administrador:dashboard'),
+                )
+
+    def test_limite_de_intentos_cierra_la_sesion_pendiente(self):
+        self._activar_totp()
+        self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+        for _ in range(5):
+            self.client.post(
+                reverse('administrador:verificar_2fa'), {'codigo': '000000'}
+            )
+        self.assertNotIn('dos_factores_pendiente', self.client.session)
+
+    def test_activacion_muestra_qr_y_entrega_ocho_respaldos(self):
+        self.client.force_login(self.usuario)
+        url = reverse('administrador:seguridad_2fa')
+        self.client.post(url, {'accion': 'generar'})
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, 'data:image/png;base64,')
+
+        dispositivo = TOTPDevice.objects.get(user=self.usuario)
+        respuesta = self.client.post(
+            url, {'accion': 'confirmar', 'codigo': self._codigo(dispositivo)}
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        dispositivo.refresh_from_db()
+        self.assertTrue(dispositivo.confirmed)
+        self.assertEqual(StaticToken.objects.filter(device__user=self.usuario).count(), 8)
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.DOS_FACTORES_ACTIVAR
+            ).exists()
+        )
+        respuesta = self.client.get(url)
+        self.assertEqual(len(respuesta.context['codigos']), 8)
+
+    def test_desactivar_exige_contrasena_y_codigo(self):
+        dispositivo = self._activar_totp()
+        self.client.force_login(self.usuario)
+        url = reverse('administrador:seguridad_2fa')
+
+        self.client.post(url, {
+            'accion': 'desactivar',
+            'password': 'incorrecta',
+            'codigo': self._codigo(dispositivo),
+        })
+        self.assertTrue(TOTPDevice.objects.filter(user=self.usuario).exists())
+
+        self.client.post(url, {
+            'accion': 'desactivar',
+            'password': 'ClaveSegura123!',
+            'codigo': self._codigo(dispositivo),
+        })
+        self.assertFalse(TOTPDevice.objects.filter(user=self.usuario).exists())
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.DOS_FACTORES_DESACTIVAR
+            ).exists()
+        )

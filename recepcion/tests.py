@@ -15,7 +15,7 @@ from django.utils import timezone
 from PIL import Image
 
 from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
-from apoderado.models import Apoderado, AvisoRetiro
+from apoderado.models import Apoderado, AutorizacionRetiro, AvisoRetiro
 from docente.models import Asistencia, BloqueAsistencia, Parvulo
 
 from .models import Retiro
@@ -273,6 +273,91 @@ class AsistenciaYRetiroTest(TestCase):
         self.assertEqual(aviso.destinatario, self.apoderado)
         self.assertFalse(aviso.leido)
         self.assertEqual(aviso.retiro.retirado_por, autorizado)
+
+    def test_autorizacion_vencida_bloquea_el_retiro_con_qr(self):
+        autorizado_usuario = Usuario.objects.create_user(
+            username='autorizado-vencido',
+            rut='33334445-6',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        autorizado = Apoderado.objects.create(
+            usuario=autorizado_usuario,
+            rut='33334445-6',
+            nombres='Renata',
+            apellidos='Vencida',
+            telefono_contacto='+56922222222',
+            es_titular=False,
+            token_qr_actual='token-vencido-789',
+            token_qr_expira=timezone.now() + timedelta(minutes=10),
+        )
+        AutorizacionRetiro.objects.create(
+            parvulo=self.parvulo,
+            apoderado=autorizado,
+            fecha_vigencia=timezone.localdate() - timedelta(days=1),
+        )
+
+        respuesta = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': autorizado.token_qr_actual,
+            'parvulo': self.parvulo.pk,
+            'firma': FIRMA_PNG,
+        })
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertIn('vencida', respuesta.json()['error'])
+        self.assertFalse(Retiro.objects.exists())
+        autorizado.refresh_from_db()
+        self.assertIsNotNone(autorizado.token_qr_actual)
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.QR_RECHAZADO,
+                detalle__contains='autorización vencida',
+            ).exists()
+        )
+
+    def test_autorizacion_revocada_no_aparece_en_la_validacion_del_qr(self):
+        autorizado_usuario = Usuario.objects.create_user(
+            username='autorizado-revocado',
+            rut='33334446-7',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        autorizado = Apoderado.objects.create(
+            usuario=autorizado_usuario,
+            rut='33334446-7',
+            nombres='Renata',
+            apellidos='Revocada',
+            telefono_contacto='+56922222222',
+            es_titular=False,
+            foto=SimpleUploadedFile(
+                'autorizado.png',
+                base64.b64decode(_firma_png_base64().split(',', 1)[1]),
+                content_type='image/png',
+            ),
+            token_qr_actual='token-revocado-101',
+            token_qr_expira=timezone.now() + timedelta(minutes=10),
+        )
+        AutorizacionRetiro.objects.create(
+            parvulo=self.parvulo,
+            apoderado=autorizado,
+            fecha_vigencia=timezone.localdate() + timedelta(days=5),
+            revocada=True,
+        )
+
+        validacion = self.client.post(
+            reverse('recepcion:validar_qr'),
+            data='{"token": "token-revocado-101"}',
+            content_type='application/json',
+        )
+        self.assertEqual(validacion.status_code, 200)
+        self.assertEqual(validacion.json()['parvulos'], [])
+
+        confirmacion = self.client.post(reverse('recepcion:confirmar_retiro'), {
+            'token': autorizado.token_qr_actual,
+            'parvulo': self.parvulo.pk,
+            'firma': FIRMA_PNG,
+        })
+        self.assertEqual(confirmacion.status_code, 403)
+        self.assertIn('revocada', confirmacion.json()['error'])
 
     def test_qr_vencido_no_valida_ni_confirma(self):
         """Un QR vencido se rechaza tanto al escanearlo como al confirmar."""

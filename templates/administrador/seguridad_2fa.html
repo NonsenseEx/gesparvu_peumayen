@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}Seguridad - GESPARVU{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <h2 class="fw-bold mb-4">
+                <i class="bi bi-shield-lock text-primary me-2"></i>Seguridad de la cuenta
+            </h2>
+
+            {% if codigos %}
+            <div class="alert alert-warning border-warning">
+                <h5 class="alert-heading fw-bold">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Guarda tus códigos de respaldo
+                </h5>
+                <p class="mb-2">Se muestran una sola vez. Úsalos si pierdes tu teléfono.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    {% for codigo in codigos %}
+                    <span class="badge bg-dark fs-6 p-2">{{ codigo }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if dispositivo %}
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-success-subtle border-0 pt-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-check-circle text-success me-2"></i>Segundo factor activo</h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">
+                        Tu cuenta solicita un código TOTP al iniciar sesión.
+                        Tienes {{ respaldos_disponibles }} códigos de respaldo disponibles.
+                    </p>
+                    <form method="post" class="row g-3 align-items-end">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="desactivar">
+                        <div class="col-md-5">
+                            <label class="form-label fw-bold">Contraseña actual</label>
+                            <input type="password" name="password" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Código TOTP o respaldo</label>
+                            <input type="text" name="codigo" class="form-control" maxlength="10" required>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-outline-danger w-100">
+                                <i class="bi bi-x-circle me-1"></i>Desactivar
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            {% else %}
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-body border-0 pt-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-qr-code me-2 text-primary"></i>Activar segundo factor</h5>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">
+                        Es opcional, pero recomendado. Usa una app de autenticación
+                        (Google Authenticator, Authy, Aegis, Microsoft Authenticator).
+                    </p>
+                    {% if not borrador %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="generar">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-qr-code me-2"></i>Generar código QR
+                        </button>
+                    </form>
+                    {% else %}
+                    <div class="row g-4 align-items-center">
+                        <div class="col-md-5 text-center">
+                            <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR de aprovisionamiento"
+                                 class="img-fluid border rounded p-2 bg-white" style="max-width: 220px;">
+                            <div class="mt-2">
+                                <small class="text-muted text-break">{{ uri_config }}</small>
+                            </div>
+                        </div>
+                        <div class="col-md-7">
+                            <ol class="text-muted">
+                                <li>Escanea el QR con tu app de autenticación.</li>
+                                <li>Ingresa el código de 6 dígitos que muestra la app.</li>
+                                <li>Guarda los códigos de respaldo que aparecerán después.</li>
+                            </ol>
+                            <form method="post">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion" value="confirmar">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Código de la app</label>
+                                    <input type="text" name="codigo" class="form-control"
+                                           inputmode="numeric" maxlength="6" required autofocus>
+                                </div>
+                                <button type="submit" class="btn btn-success">
+                                    <i class="bi bi-check-circle me-2"></i>Confirmar activación
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

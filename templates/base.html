@@ -49,6 +49,11 @@
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li>
+                            <a class="dropdown-item" href="{% url 'administrador:seguridad_2fa' %}">
+                                <i class="bi bi-shield-lock me-2"></i>Seguridad (2FA)
+                            </a>
+                        </li>
+                        <li>
                             <a class="dropdown-item text-danger" href="{% url 'administrador:logout' %}">
                                 <i class="bi bi-box-arrow-right me-2"></i>Cerrar Sesión
                             </a>

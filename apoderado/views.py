@@ -28,7 +28,7 @@ from .forms import (
     ParvuloApoderadoForm,
     apoderados_habilitados_para_retiro,
 )
-from .models import Apoderado, AvisoRetiro
+from .models import Apoderado, AutorizacionRetiro, AvisoRetiro
 from .services import generar_imagen_qr_base64, regenerar_token_qr
 
 
@@ -99,8 +99,11 @@ def dashboard_view(request):
             .select_related('apoderado_titular')
             .order_by('sala_nivel', 'sala', 'apellido', 'nombre')
         )
+        ids_vigentes = AutorizacionRetiro.objects.vigentes().filter(
+            apoderado=apoderado
+        ).values_list('parvulo_id', flat=True)
         parvulos_autorizados = list(
-            apoderado.parvulos_autorizados.filter(activo=True)
+            Parvulo.objects.filter(activo=True, pk__in=ids_vigentes)
             .select_related('apoderado_titular')
             .exclude(pk__in=[p.pk for p in hijos])
             .order_by('sala_nivel', 'sala', 'apellido', 'nombre')
@@ -347,27 +350,60 @@ def autorizados_view(request, parvulo_id=None):
     _exigir_titular(apoderado, parvulo)
 
     if request.method == 'POST':
-        quitar = request.POST.get('quitar', '').strip()
-        if quitar.isdigit():
-            autorizado = parvulo.terceros_autorizados.filter(pk=int(quitar)).first()
-            if autorizado:
-                parvulo.terceros_autorizados.remove(autorizado)
+        accion = request.POST.get('quitar') or request.POST.get('revocar')
+        if accion and accion.isdigit():
+            autorizacion = AutorizacionRetiro.objects.filter(
+                parvulo=parvulo, apoderado_id=int(accion)
+            ).first()
+            if autorizacion is not None and not autorizacion.revocada:
+                autorizacion.revocada = True
+                autorizacion.fecha_revocacion = timezone.now()
+                autorizacion.motivo_revocacion = 'Revocada por el apoderado titular'
+                autorizacion.save(update_fields=[
+                    'revocada', 'fecha_revocacion', 'motivo_revocacion'
+                ])
+                EventoAuditoria.objects.create(
+                    usuario=request.user,
+                    accion=EventoAuditoria.Acciones.BAJA_AUTORIZADO,
+                    parvulo=parvulo,
+                    detalle=f'Autorizado {autorizacion.apoderado.rut} revocado por el titular',
+                )
                 messages.success(
                     request,
-                    f'{autorizado.nombres} {autorizado.apellidos} ya no puede retirar a {parvulo.nombre}.',
+                    f'{autorizacion.apoderado.nombres} {autorizacion.apoderado.apellidos} '
+                    f'ya no puede retirar a {parvulo.nombre}.',
                 )
             return redirect('apoderado:autorizados_parvulo', parvulo_id=parvulo.pk)
 
         form = AutorizadoForm(request.POST, parvulo=parvulo)
         if form.is_valid():
             autorizado = form.cleaned_data['apoderado']
-            parvulo.terceros_autorizados.add(autorizado)
+            fecha = form.cleaned_data['fecha_vigencia']
+            autorizacion, creada = AutorizacionRetiro.objects.get_or_create(
+                parvulo=parvulo,
+                apoderado=autorizado,
+                defaults={'fecha_vigencia': fecha, 'creada_por': request.user},
+            )
+            if not creada:
+                autorizacion.fecha_vigencia = fecha
+                autorizacion.revocada = False
+                autorizacion.fecha_revocacion = None
+                autorizacion.motivo_revocacion = ''
+                autorizacion.save(update_fields=[
+                    'fecha_vigencia', 'revocada', 'fecha_revocacion', 'motivo_revocacion'
+                ])
+            EventoAuditoria.objects.create(
+                usuario=request.user,
+                accion=EventoAuditoria.Acciones.ALTA_AUTORIZADO,
+                parvulo=parvulo,
+                detalle=f'Autorizado {autorizado.rut} con vigencia hasta {fecha.isoformat()}',
+            )
             messages.success(
                 request,
-                f'{autorizado} ahora puede retirar a {parvulo.nombre}.',
+                f'{autorizado} puede retirar a {parvulo.nombre} hasta el {fecha:%d/%m/%Y}.',
             )
             return redirect('apoderado:autorizados_parvulo', parvulo_id=parvulo.pk)
-        messages.error(request, 'Revisa el apoderado seleccionado.')
+        messages.error(request, 'Revisa el apoderado y la fecha de vigencia.')
     else:
         form = AutorizadoForm(parvulo=parvulo)
 
@@ -375,9 +411,9 @@ def autorizados_view(request, parvulo_id=None):
         'apoderado': apoderado,
         'parvulo': parvulo,
         'form': form,
-        'autorizados': parvulo.terceros_autorizados.select_related('usuario').order_by(
-            'nombres', 'apellidos'
-        ),
+        'autorizados': AutorizacionRetiro.objects.filter(parvulo=parvulo)
+        .select_related('apoderado', 'apoderado__usuario')
+        .order_by('apoderado__nombres', 'apoderado__apellidos'),
         'disponibles': apoderados_habilitados_para_retiro(parvulo).count(),
     }
     return render(request, 'apoderado/autorizados.html', context)

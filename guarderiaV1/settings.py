@@ -85,6 +85,11 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
+    # Autenticación de dos factores (TOTP + códigos de respaldo)
+    'django_otp',
+    'django_otp.plugins.otp_totp',
+    'django_otp.plugins.otp_static',
+
     # Apps locales
     'administrador',
     'apoderado',
@@ -201,6 +206,9 @@ else:
 
 # Vigencia del enlace de recuperación de contraseña (1 hora).
 PASSWORD_RESET_TIMEOUT = 3600
+
+# TOTP: nombre del emisor que verá el usuario en su app de autenticación.
+OTP_TOTP_ISSUER = 'GESPARVU Peumayén'
 
 AUTH_USER_MODEL = 'administrador.Usuario'
 

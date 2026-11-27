@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 27/11/2026 · Estado: **165 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 27/11/2026 · Estado: **184 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 35 pruebas
+## `administrador/tests.py` — 48 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -46,10 +46,23 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `PromocionParvulosTest.test_el_administrador_puede_corregir_el_destino_sugerido` | Cambia manualmente el destino a la sala 7. | Sala 7 y nivel Transición; la propuesta automática no es obligatoria. | E4-A · corrección administrativa |
 | administrador/tests.py | `PromocionParvulosTest.test_el_egreso_marca_inactivo_y_conserva_la_ultima_sala` | Aplica "Egreso" desde la sala 3. | 302; `activo=False`; la última sala asignada se conserva. | E4-A · egreso |
 | administrador/tests.py | `PromocionParvulosTest.test_el_historico_no_cambia_cuando_el_parvulo_se_promueve` | Promueve al párvulo y revisa asistencia, retiro y anotación previas. | Las tres mantienen la sala 3 congelada y ninguna queda en la sala 4. | E4-A · snapshot histórico |
+| administrador/tests.py | `RecuperacionDeClaveTest.test_envia_correo_y_cambia_la_clave_con_auditoria` | Solicita el enlace y confirma la clave nueva. | Correo en `locmem`; token válido; clave cambiada; evento `PASSWORD_RESET`. | Recuperación · correo y auditoría |
+| administrador/tests.py | `RecuperacionDeClaveTest.test_busqueda_por_rut_tambien_envia_el_correo` | Solicita el enlace usando el RUN. | Llega 1 correo al usuario activo. | Recuperación · identificación por RUN |
+| administrador/tests.py | `RecuperacionDeClaveTest.test_usuario_inactivo_no_recibe_el_correo` | Solicita el enlace para un usuario inactivo. | Ningún correo enviado. | Recuperación · cuentas inactivas |
+| administrador/tests.py | `RecuperacionDeClaveTest.test_clave_debil_es_rechazada` | Intenta definir `123456` tras el token. | Formulario inválido; la clave anterior sigue vigente. | Recuperación · política de clave |
+| administrador/tests.py | `RecuperacionDeClaveTest.test_throttle_evita_envios_repetidos` | Envía 7 solicitudes seguidas para el mismo correo. | Solo 5 correos; el resto responde “enviado” sin enviar. | Recuperación · throttle |
+| administrador/tests.py | `SegundoFactorTest.test_usuario_sin_segundo_factor_entra_como_siempre` | Login de usuario sin TOTP. | 302 al dashboard; sin sesión pendiente. | 2FA · opt-in |
+| administrador/tests.py | `SegundoFactorTest.test_login_con_segundo_factor_queda_pendiente_y_bloquea_el_panel` | Login con TOTP activo sin verificar código. | 302 a `/login/2fa/`; dashboard redirige al login; usuario no autenticado. | 2FA · challenge |
+| administrador/tests.py | `SegundoFactorTest.test_codigo_totp_valido_completa_el_login` | Verifica con TOTP correcto. | Usuario autenticado; evento `LOGIN` con “segundo factor”. | 2FA · verificación TOTP |
+| administrador/tests.py | `SegundoFactorTest.test_codigo_erroneo_no_autentica_y_deja_la_sesion_pendiente` | Envía códigos inválidos. | Sin autenticación; sesión pendiente; evento `2FA_FALLIDO`. | 2FA · rechazo |
+| administrador/tests.py | `SegundoFactorTest.test_codigo_de_respaldo_es_de_un_solo_uso` | Usa dos veces el mismo código estático. | Primero entra; segundo falla. | 2FA · códigos de respaldo |
+| administrador/tests.py | `SegundoFactorTest.test_limite_de_intentos_cierra_la_sesion_pendiente` | 5 verificaciones fallidas. | Sesión pendiente eliminada y vuelta al login. | 2FA · límite de intentos |
+| administrador/tests.py | `SegundoFactorTest.test_activacion_muestra_qr_y_entrega_ocho_respaldos` | Genera QR y confirma con TOTP. | Dispositivo confirmado; 8 `StaticToken`; evento `2FA_ACTIVAR`. | 2FA · enrolamiento |
+| administrador/tests.py | `SegundoFactorTest.test_desactivar_exige_contrasena_y_codigo` | Desactiva con contraseña inválida y luego válida. | Primero sigue activo; después se borra y registra `2FA_DESACTIVAR`. | 2FA · baja |
 
 ---
 
-## `apoderado/tests.py` — 24 pruebas
+## `apoderado/tests.py` — 28 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -77,6 +90,10 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `AnotacionesDelTitularTest.test_un_tercero_autorizado_no_ve_ni_acusa_la_anotacion` | Un tercero autorizado abre la ficha e intenta acusar. | HTTP 200 sin anotaciones ni botón; POST con HTTP 403; la anotación sigue PENDIENTE. | E3-B · permisos de acuse |
 | apoderado/tests.py | `AnotacionesDelTitularTest.test_una_anotacion_retirada_no_aparece_en_el_portal` | Retira una anotación y abre la ficha como titular. | El texto retirado no aparece y el portal indica que no hay anotaciones. | E3-B · baja lógica en portal |
 | apoderado/tests.py | `AnotacionesDelTitularTest.test_un_apoderado_no_relacionado_no_puede_acusar` | Un apoderado sin perfil intenta acusar una anotación ajena. | HTTP 403; la anotación permanece PENDIENTE. | E3-B · seguridad de acuse |
+| apoderado/tests.py | `GestionesDelTitularTest.test_la_fecha_de_vigencia_rechaza_fechas_fuera_de_rango` | Envía fechas pasada y a 366 días. | Formulario con errores; sin autorización creada. | Autorizados · vigencia |
+| apoderado/tests.py | `GestionesDelTitularTest.test_estados_vigente_vencida_revocada_y_sin_vencimiento` | Crea autorizaciones con distintos estados. | Manager `vigentes()` devuelve solo las habilitadas; estados correctos. | Autorizados · estados |
+| apoderado/tests.py | `GestionesDelTitularTest.test_reactivar_autorizacion_revocada_no_duplica_la_fila` | Alta, revocación y nueva alta de la misma persona. | Una sola fila, vigente con fecha nueva; 2 altas y 1 baja auditadas. | Autorizados · reactivación |
+| apoderado/tests.py | `GestionesDelTitularTest.test_administracion_revoca_y_recepcion_no_puede_gestionar` | Recepción y administración abren la vista de autorizados. | 403 para recepción; 200 y revocación para administración. | Autorizados · permisos |
 
 ---
 
@@ -160,7 +177,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `recepcion/tests.py` — 26 pruebas
+## `recepcion/tests.py` — 28 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -190,6 +207,8 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_roles_no_autorizados_no_ven_la_lista_ni_el_comprobante` | Docente y apoderado intentan abrir lista y comprobante; luego entra el admin. | HTTP 403 para ambos roles no autorizados; HTTP 200 para administración. | E3-C · permisos |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_el_ingreso_entre_13_y_14_se_asigna_al_ultimo_matutino` | Registra un ingreso por QR/RUT a las 13:42. | 302; bloque 12:00–13:00; `hora_ingreso` real 13:42; nota automática con la hora exacta en `justificacion`. | QR · bloque y nota fuera de horario |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_el_dashboard_no_duplica_al_mismo_parvulo_por_bloque` | Crea dos bloques del mismo párvulo en el día y abre el dashboard. | Una sola ENTRADA en los últimos movimientos, con la hora más reciente (15:20). | Recepción · movimientos sin duplicados |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_autorizacion_vencida_bloquea_el_retiro_con_qr` | Tercero con autorización vencida intenta retirar. | 403 con “vencida”; sin retiro; QR no consumido; evento `QR_RECHAZADO`. | Autorizados · vencimiento en retiro |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_autorizacion_revocada_no_aparece_en_la_validacion_del_qr` | Tercero revocado escanea su QR y confirma retiro. | Validación sin párvulos; confirmación 403 con “revocada”. | Autorizados · revocación en retiro |
 
 ---
 
@@ -218,13 +237,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 35 |
-| apoderado/tests.py | 24 |
+| administrador/tests.py | 48 |
+| apoderado/tests.py | 28 |
 | docente/tests.py | 42 |
 | notificaciones/tests.py | 24 |
-| recepcion/tests.py | 26 |
+| recepcion/tests.py | 28 |
 | reportes/tests.py | 14 |
-| **Total** | **165** |
+| **Total** | **184** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -237,4 +256,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 165 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (44 compilados)`.
+Última ejecución: `Ran 184 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (47 compilados)`.

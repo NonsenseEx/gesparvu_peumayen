@@ -28,7 +28,7 @@ from administrador.models import (
 )
 from administrador.periodos import resolver_periodo, url_con_periodo
 from administrador.validators import formatear_rut
-from apoderado.models import Apoderado, AvisoRetiro
+from apoderado.models import Apoderado, AutorizacionRetiro, AvisoRetiro
 from docente.bloques import bloque_para_hora, nota_fuera_de_horario
 from docente.models import Asistencia, Parvulo
 
@@ -263,7 +263,13 @@ def validar_qr_view(request):
             status=409,
         )
 
-    parvulos = list(apoderado.hijos_a_cargo.all()) + list(apoderado.parvulos_autorizados.all())
+    # Solo autorizaciones vigentes: revocadas y vencidas dejan de aparecer.
+    ids_autorizados = AutorizacionRetiro.objects.vigentes().filter(
+        apoderado=apoderado
+    ).values_list('parvulo_id', flat=True)
+    parvulos = list(apoderado.hijos_a_cargo.filter(activo=True)) + list(
+        Parvulo.objects.filter(activo=True, pk__in=ids_autorizados)
+    )
     parvulos_unicos = {p.id: p for p in parvulos}
 
     def _url_imagen(imagen):
@@ -396,16 +402,35 @@ def confirmar_retiro_view(request):
     parvulo_id = int(parvulo_id)
     autorizados = {
         p.id for p in apoderado.hijos_a_cargo.filter(activo=True)
-    } | {
-        p.id for p in apoderado.parvulos_autorizados.filter(activo=True)
-    }
+    } | set(
+        AutorizacionRetiro.objects.vigentes().filter(
+            apoderado=apoderado, parvulo__activo=True
+        ).values_list('parvulo_id', flat=True)
+    )
     if parvulo_id not in autorizados:
+        autorizacion = AutorizacionRetiro.objects.filter(
+            parvulo_id=parvulo_id, apoderado=apoderado
+        ).first()
+        if autorizacion is None:
+            motivo = 'sin autorización registrada'
+        elif autorizacion.revocada:
+            motivo = 'autorización revocada'
+        elif (
+            autorizacion.fecha_vigencia
+            and autorizacion.fecha_vigencia < timezone.localdate()
+        ):
+            motivo = 'autorización vencida'
+        else:
+            motivo = 'párvulo no activo'
         _registrar_evento(
             request, EventoAuditoria.Acciones.QR_RECHAZADO,
-            detalle=f'Párvulo {parvulo_id} no autorizado para {apoderado.rut}',
+            detalle=f'Párvulo {parvulo_id} no autorizado para {apoderado.rut}: {motivo}',
         )
         return JsonResponse(
-            {'valido': False, 'error': 'El párvulo no está autorizado con este QR.'},
+            {
+                'valido': False,
+                'error': f'El párvulo no está autorizado con este QR ({motivo}).',
+            },
             status=403,
         )
 

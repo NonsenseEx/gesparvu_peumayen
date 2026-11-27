@@ -1,13 +1,22 @@
+import secrets
+
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django_otp import devices_for_user
+from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
+from django_otp.plugins.otp_totp.models import TOTPDevice
+
 from .models import (
     EventoAuditoria,
     Usuario,
@@ -25,7 +34,8 @@ from .forms import (
 )
 from .mixins import rol_requerido
 from .validators import formatear_rut
-from apoderado.models import Apoderado
+from apoderado.models import Apoderado, AutorizacionRetiro
+from apoderado.services import generar_imagen_qr_base64
 from docente.models import Parvulo, Asistencia, Novedad
 
 from .kpis import (
@@ -77,6 +87,45 @@ def redireccion_por_rol(user):
     return reverse('administrador:dashboard')
 
 
+def _usuario_con_2fa(user):
+    """Indica si el usuario tiene un dispositivo TOTP confirmado."""
+    return TOTPDevice.objects.filter(user=user, confirmed=True).exists()
+
+
+# -----------------------------------------------------------------------------
+# Recuperación de contraseña: throttle básico y auditoría del cambio efectivo.
+class PasswordResetRequestView(auth_views.PasswordResetView):
+    """Limita solicitudes repetidas sin revelar si la cuenta existe."""
+
+    def form_valid(self, form):
+        identificador = (form.cleaned_data.get('email') or '').strip().lower()
+        cabecera = self.request.META.get('HTTP_X_FORWARDED_FOR', '')
+        ip = (
+            cabecera.split(',', 1)[0].strip()
+            if cabecera
+            else self.request.META.get('REMOTE_ADDR') or 'sin-ip'
+        )
+        clave_cache = f'password-reset:{ip}:{identificador}'
+        intentos = cache.get(clave_cache, 0)
+        if intentos >= 5:
+            return HttpResponseRedirect(self.get_success_url())
+        cache.set(clave_cache, intentos + 1, 3600)
+        return super().form_valid(form)
+
+
+class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    """Registra en auditoría que el enlace fue usado con éxito."""
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        EventoAuditoria.objects.create(
+            usuario=self.user,
+            accion=EventoAuditoria.Acciones.PASSWORD_RESET,
+            detalle='Contraseña restablecida mediante enlace de recuperación',
+        )
+        return respuesta
+
+
 def landing_view(request):
     """Página pública de presentación de la guardería."""
     # --- DATOS EDITABLES DE LA GUARDERÍA (reemplaza por los datos reales) ---
@@ -117,6 +166,18 @@ def login_view(request):
                 user = authenticate(request, username=username_normalizado, password=password)
         
         if user is not None:
+            if _usuario_con_2fa(user):
+                # Autenticación incompleta: todavía no se llama a login().
+                request.session['dos_factores_pendiente'] = {
+                    'user_id': user.pk,
+                    'backend': getattr(
+                        user, 'backend', 'django.contrib.auth.backends.ModelBackend'
+                    ),
+                    'remember_me': bool(request.POST.get('remember_me')),
+                    'intentos': 0,
+                }
+                return redirect('administrador:verificar_2fa')
+
             login(request, user)
             if request.POST.get('remember_me'):
                 request.session.set_expiry(settings.SESSION_COOKIE_AGE)
@@ -127,6 +188,150 @@ def login_view(request):
             messages.error(request, 'Usuario o contraseña incorrectos.')
 
     return render(request, 'administrador/login.html')
+
+
+# -----------------------------------------------------------------------------
+# Segundo factor: verificación obligatoria sólo para usuarios que lo activaron.
+def verificar_2fa_view(request):
+    """Completa el login con un código TOTP o uno de respaldo."""
+    if request.user.is_authenticated:
+        return redirect(redireccion_por_rol(request.user))
+
+    pendiente = request.session.get('dos_factores_pendiente')
+    if not pendiente:
+        return redirect('administrador:login')
+
+    user = Usuario.objects.filter(pk=pendiente.get('user_id'), is_active=True).first()
+    if user is None:
+        request.session.pop('dos_factores_pendiente', None)
+        return redirect('administrador:login')
+
+    if request.method == 'POST':
+        codigo = (request.POST.get('codigo') or '').strip()
+        valido = any(
+            dispositivo.verify_token(codigo)
+            for dispositivo in devices_for_user(user, confirmed=True)
+        )
+        if valido:
+            login(request, user, backend=pendiente.get('backend') or 'django.contrib.auth.backends.ModelBackend')
+            if pendiente.get('remember_me'):
+                request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+            else:
+                request.session.set_expiry(0)
+            request.session.pop('dos_factores_pendiente', None)
+            EventoAuditoria.objects.create(
+                usuario=user,
+                accion=EventoAuditoria.Acciones.LOGIN,
+                detalle='Inicio de sesión verificado con segundo factor',
+            )
+            return redirect(redireccion_por_rol(user))
+
+        intentos = int(pendiente.get('intentos', 0)) + 1
+        pendiente['intentos'] = intentos
+        EventoAuditoria.objects.create(
+            usuario=user,
+            accion=EventoAuditoria.Acciones.DOS_FACTORES_FALLIDO,
+            detalle=f'Intento {intentos} de verificación con segundo factor',
+        )
+        if intentos >= 5:
+            request.session.pop('dos_factores_pendiente', None)
+            messages.error(request, 'Demasiados intentos fallidos. Inicia sesión nuevamente.')
+            return redirect('administrador:login')
+        request.session['dos_factores_pendiente'] = pendiente
+        messages.error(request, 'El código no es válido. Intenta nuevamente.')
+
+    return render(request, 'administrador/verificar_2fa.html', {'usuario': user})
+
+
+@login_required
+def seguridad_2fa_view(request):
+    """Alta, confirmación, códigos de respaldo y baja del segundo factor."""
+    user = request.user
+    dispositivo = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+    borrador = None
+    if dispositivo is None:
+        borrador_id = request.session.get('dos_factores_borrador')
+        if borrador_id:
+            borrador = TOTPDevice.objects.filter(
+                user=user, pk=borrador_id, confirmed=False
+            ).first()
+    codigos = request.session.pop('dos_factores_codigos', None)
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+
+        if accion == 'generar':
+            if borrador is None:
+                borrador = TOTPDevice.objects.create(
+                    user=user, name='GESPARVU', confirmed=False
+                )
+                request.session['dos_factores_borrador'] = borrador.pk
+            return redirect('administrador:seguridad_2fa')
+
+        if accion == 'confirmar':
+            if borrador is None:
+                messages.error(request, 'Primero genera el código QR.')
+            else:
+                codigo = (request.POST.get('codigo') or '').strip()
+                if borrador.verify_token(codigo):
+                    borrador.confirmed = True
+                    borrador.save(update_fields=['confirmed'])
+                    respaldo, _ = StaticDevice.objects.get_or_create(
+                        user=user, name='Respaldo'
+                    )
+                    respaldo.token_set.all().delete()
+                    codigos = [secrets.token_hex(5).upper() for _ in range(8)]
+                    for codigo_respaldo in codigos:
+                        StaticToken.objects.create(
+                            device=respaldo, token=codigo_respaldo
+                        )
+                    request.session.pop('dos_factores_borrador', None)
+                    request.session['dos_factores_codigos'] = codigos
+                    EventoAuditoria.objects.create(
+                        usuario=user,
+                        accion=EventoAuditoria.Acciones.DOS_FACTORES_ACTIVAR,
+                        detalle='Segundo factor TOTP activado con 8 códigos de respaldo',
+                    )
+                    messages.success(request, 'Segundo factor activado correctamente.')
+                else:
+                    messages.error(request, 'El código no coincide con el QR.')
+            return redirect('administrador:seguridad_2fa')
+
+        if accion == 'desactivar':
+            password = request.POST.get('password') or ''
+            codigo = (request.POST.get('codigo') or '').strip()
+            if not user.check_password(password):
+                messages.error(request, 'La contraseña actual no es correcta.')
+            else:
+                valido = any(
+                    disp.verify_token(codigo)
+                    for disp in devices_for_user(user, confirmed=True)
+                )
+                if valido:
+                    TOTPDevice.objects.filter(user=user).delete()
+                    StaticDevice.objects.filter(user=user).delete()
+                    request.session.pop('dos_factores_borrador', None)
+                    EventoAuditoria.objects.create(
+                        usuario=user,
+                        accion=EventoAuditoria.Acciones.DOS_FACTORES_DESACTIVAR,
+                        detalle='Segundo factor desactivado por el usuario',
+                    )
+                    messages.success(request, 'Segundo factor desactivado.')
+                else:
+                    messages.error(request, 'El código de verificación no es válido.')
+            return redirect('administrador:seguridad_2fa')
+
+    context = {
+        'dispositivo': dispositivo,
+        'borrador': borrador,
+        'qr_base64': generar_imagen_qr_base64(borrador.config_url) if borrador else None,
+        'uri_config': borrador.config_url if borrador else None,
+        'codigos': codigos,
+        'respaldos_disponibles': StaticToken.objects.filter(
+            device__user=user
+        ).count() if dispositivo else 0,
+    }
+    return render(request, 'administrador/seguridad_2fa.html', context)
 
 
 def registro_view(request):
@@ -745,6 +950,43 @@ def parvulo_editar_view(request, parvulo_id):
         'administrador/parvulo_form.html',
         {'form': form, 'modo': 'editar', 'parvulo': parvulo},
     )
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def autorizados_admin_view(request, parvulo_id):
+    """Consulta y revoca autorizaciones de retiro desde administración."""
+    parvulo = get_object_or_404(Parvulo, pk=parvulo_id)
+
+    if request.method == 'POST':
+        autorizacion = AutorizacionRetiro.objects.filter(
+            pk=request.POST.get('revocar'), parvulo=parvulo
+        ).first()
+        if autorizacion is not None and not autorizacion.revocada:
+            autorizacion.revocada = True
+            autorizacion.fecha_revocacion = timezone.now()
+            autorizacion.motivo_revocacion = 'Revocada por administración'
+            autorizacion.save(update_fields=[
+                'revocada', 'fecha_revocacion', 'motivo_revocacion'
+            ])
+            EventoAuditoria.objects.create(
+                usuario=request.user,
+                accion=EventoAuditoria.Acciones.BAJA_AUTORIZADO,
+                parvulo=parvulo,
+                detalle=f'Autorizado {autorizacion.apoderado.rut} revocado por administración',
+            )
+            messages.success(
+                request,
+                f'Autorización de {autorizacion.apoderado.nombres} revocada.',
+            )
+        return redirect('administrador:autorizados_parvulo', parvulo_id=parvulo.pk)
+
+    context = {
+        'parvulo': parvulo,
+        'autorizaciones': AutorizacionRetiro.objects.filter(parvulo=parvulo)
+        .select_related('apoderado')
+        .order_by('apoderado__nombres', 'apoderado__apellidos'),
+    }
+    return render(request, 'administrador/autorizados_parvulo.html', context)
 
 
 def logout_view(request):

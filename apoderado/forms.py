@@ -1,12 +1,15 @@
 """Formularios del portal del apoderado."""
+from datetime import timedelta
+
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from administrador.models import Usuario
 from administrador.validators import validar_imagen_perfil
 from docente.models import InformacionImportante, Parvulo
 
-from .models import Apoderado
+from .models import Apoderado, AutorizacionRetiro
 
 
 class ParvuloApoderadoForm(forms.ModelForm):
@@ -67,10 +70,19 @@ class InformacionImportanteForm(forms.ModelForm):
         }
 
 
+def autorizados_vigentes(parvulo):
+    """Autorizaciones que hoy habilitan retiro (incluye legado sin vencimiento)."""
+    return AutorizacionRetiro.objects.vigentes().filter(parvulo=parvulo)
+
+
 def apoderados_habilitados_para_retiro(parvulo):
-    """Devuelve los apoderados registrados que pueden ser autorizados para retiro."""
+    """Apoderados registrados que pueden ser autorizados para retiro.
+
+    Quienes están revocados o vencidos vuelven a aparecer para poder
+    reactivar su autorización con una fecha nueva.
+    """
     excluidos = {parvulo.apoderado_titular_id}
-    excluidos.update(parvulo.terceros_autorizados.values_list('id', flat=True))
+    excluidos.update(autorizados_vigentes(parvulo).values_list('apoderado_id', flat=True))
     return Apoderado.objects.filter(
         es_titular=False,
         usuario__isnull=False,
@@ -88,19 +100,41 @@ class AutorizadoForm(forms.Form):
         empty_label="Selecciona un apoderado registrado",
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
+    fecha_vigencia = forms.DateField(
+        label="Vigente hasta",
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+        help_text="Debe ser una fecha futura, con un máximo de 1 año.",
+    )
 
     def __init__(self, *args, parvulo=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.parvulo = parvulo
+        hoy = timezone.localdate()
+        self.fields['fecha_vigencia'].widget.attrs.update({
+            'min': hoy.isoformat(),
+            'max': (hoy + timedelta(days=365)).isoformat(),
+        })
         if parvulo is not None:
             self.fields['apoderado'].queryset = apoderados_habilitados_para_retiro(parvulo)
 
-    def clean_apoderado(self):
-        apoderado = self.cleaned_data.get('apoderado')
-        if apoderado is None:
-            return apoderado
-        if self.parvulo is None:
-            raise ValidationError('No se identificó el párvulo.')
-        if self.parvulo.terceros_autorizados.count() >= 3:
-            raise ValidationError('Este párvulo ya tiene 3 autorizados registrados.')
-        return apoderado
+    def clean_fecha_vigencia(self):
+        fecha = self.cleaned_data.get('fecha_vigencia')
+        if fecha is None:
+            return fecha
+        hoy = timezone.localdate()
+        if fecha < hoy:
+            raise ValidationError('La fecha de vigencia no puede ser pasada.')
+        if fecha > hoy + timedelta(days=365):
+            raise ValidationError('La vigencia máxima es de 1 año.')
+        return fecha
+
+    def clean(self):
+        cleaned = super().clean()
+        apoderado = cleaned.get('apoderado')
+        if apoderado is None or self.parvulo is None:
+            return cleaned
+        if autorizados_vigentes(self.parvulo).filter(apoderado=apoderado).exists():
+            self.add_error('apoderado', 'Este apoderado ya está autorizado para retirar al párvulo.')
+        elif autorizados_vigentes(self.parvulo).count() >= 3:
+            self.add_error('apoderado', 'Este párvulo ya tiene 3 autorizados vigentes.')
+        return cleaned

@@ -214,6 +214,10 @@ class EventoAuditoria(models.Model):
         RESTAURAR_ANOTACION = 'RESTAURAR_ANOTACION', 'Restaurar anotación en la ficha'
         ACUSAR_ANOTACION = 'ACUSAR_ANOTACION', 'Acuse de anotación por el titular'
         PROMOCION_PARVULOS = 'PROMOCION_PARVULOS', 'Promoción de párvulos entre salas'
+        PASSWORD_RESET = 'PASSWORD_RESET', 'Recuperación de contraseña completada'
+        DOS_FACTORES_ACTIVAR = '2FA_ACTIVAR', 'Activación de segundo factor'
+        DOS_FACTORES_DESACTIVAR = '2FA_DESACTIVAR', 'Desactivación de segundo factor'
+        DOS_FACTORES_FALLIDO = '2FA_FALLIDO', 'Verificación de segundo factor fallida'
 
     usuario = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'

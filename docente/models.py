@@ -61,11 +61,13 @@ class Parvulo(models.Model):
         on_delete=models.PROTECT, 
         related_name='hijos_a_cargo'
     )
-    # Límite normativo de hasta 3 terceros autorizados
+    # Límite normativo de hasta 3 terceros autorizados.
+    # El modelo intermedio guarda vigencia, revocación y auditoría de cada alta.
     terceros_autorizados = models.ManyToManyField(
-        'apoderado.Apoderado', 
-        blank=True, 
-        related_name='parvulos_autorizados'
+        'apoderado.Apoderado',
+        blank=True,
+        related_name='parvulos_autorizados',
+        through='apoderado.AutorizacionRetiro',
     )
 
     class Meta:
