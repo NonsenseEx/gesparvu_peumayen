@@ -23,6 +23,7 @@ from administrador.models import EventoAuditoria, Usuario, periodo_activo as obt
 from administrador.periodos import resolver_periodo, url_con_periodo
 from administrador.validators import formatear_rut
 from apoderado.models import Apoderado, AvisoRetiro
+from docente.bloques import bloque_para_hora, nota_fuera_de_horario
 from docente.models import Asistencia, Parvulo
 
 from .models import Retiro
@@ -40,16 +41,24 @@ def _movimientos_de_hoy(periodo=None):
         consulta_ingresos = consulta_ingresos.filter(periodo=periodo)
         consulta_retiros = consulta_retiros.filter(periodo=periodo)
 
-    ingresos = consulta_ingresos.select_related('parvulo').order_by(
+    ingresos = consulta_ingresos.select_related('parvulo', 'bloque').order_by(
         '-hora_ingreso'
-    )[:10]
+    )
+    vistos = set()
     for asistencia in ingresos:
+        # Un párvulo puede tener varios bloques en el día: se muestra una
+        # sola entrada, la más reciente.
+        if asistencia.parvulo_id in vistos:
+            continue
+        vistos.add(asistencia.parvulo_id)
         movimientos.append({
             'tipo': 'ENTRADA',
             'hora': asistencia.hora_ingreso,
             'parvulo': asistencia.parvulo,
             'adulto_responsable': None,
         })
+        if len(movimientos) >= 10:
+            break
 
     retiros = consulta_retiros.select_related('parvulo', 'retirado_por').order_by(
         '-fecha_hora'
@@ -144,16 +153,25 @@ def registro_asistencia_view(request):
             sala_nivel=parvulo.sala_nivel,
             is_active=True,
         ).first()
+        hora_registro = timezone.localtime().time()
+        bloque, fuera_de_horario = bloque_para_hora(hora_registro)
+        valores = {
+            'hora_ingreso': hora_registro,
+            'estado': Asistencia.EstadosAsistencia.PRESENTE,
+            'docente_responsable': docente,
+            # Las altas siempre van al período activo, no al consultado.
+            'periodo': obtener_periodo_activo(),
+            'bloque': bloque,
+        }
+        if fuera_de_horario:
+            valores['justificacion'] = nota_fuera_de_horario(
+                hora_registro, bloque
+            )
         Asistencia.objects.update_or_create(
             parvulo=parvulo,
             fecha=timezone.localdate(),
-            defaults={
-                'hora_ingreso': timezone.localtime().time(),
-                'estado': Asistencia.EstadosAsistencia.PRESENTE,
-                'docente_responsable': docente,
-                # Las altas siempre van al período activo, no al consultado.
-                'periodo': obtener_periodo_activo(),
-            },
+            bloque=bloque,
+            defaults=valores,
         )
         if parvulo.estado_actual != Parvulo.Estados.RETIRADO:
             parvulo.estado_actual = Parvulo.Estados.PRESENTE
@@ -171,7 +189,7 @@ def registro_asistencia_view(request):
     if periodo is not None:
         consulta_asistencias = consulta_asistencias.filter(periodo=periodo)
     asistencias_hoy = consulta_asistencias.select_related(
-        'parvulo', 'docente_responsable'
+        'parvulo', 'docente_responsable', 'bloque'
     ).order_by('-hora_ingreso')
 
     context = {

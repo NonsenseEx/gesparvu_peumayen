@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import date, time, timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -7,9 +8,11 @@ from django.utils import timezone
 from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado
 
+from .bloques import bloque_para_hora, nota_fuera_de_horario
 from .forms import ObservacionPersonalForm, PerfilDocenteForm
 from .models import (
     Asistencia,
+    BloqueAsistencia,
     InformacionImportante,
     LoteAsistencia,
     Novedad,
@@ -189,10 +192,18 @@ class EstructuraDelMenuDocenteTest(TestCase):
             {'nivel': Parvulo.Niveles.NIVEL_MEDIO},
         )
 
+        # Las 10 tarjetas se renderizan siempre: el nivel solo oculta en el
+        # navegador, para que se pueda cambiar de sala tras abrir una.
         self.assertEqual(
-            [s['numero'] for s in respuesta.context['salas']], ['3', '4', '5', '6']
+            [s['numero'] for s in respuesta.context['salas']],
+            [str(numero) for numero in range(1, 11)],
+        )
+        self.assertEqual(
+            [s['nivel'] for s in respuesta.context['salas'] if s['nivel'] == Parvulo.Niveles.NIVEL_MEDIO],
+            [Parvulo.Niveles.NIVEL_MEDIO] * 4,
         )
         self.assertContains(respuesta, 'onchange="filtrarSalasPorNivel()"')
+        self.assertContains(respuesta, 'data-nivel="NIVEL_MEDIO"')
         self.assertNotContains(respuesta, 'name="sala"')
         self.assertNotContains(respuesta, 'Filtrar</button>')
 
@@ -810,3 +821,203 @@ class AnotacionesDeLaFichaTest(TestCase):
         self.assertEqual(respuesta.status_code, 302)
         anotacion.refresh_from_db()
         self.assertEqual(anotacion.retirada_por, self.admin)
+
+
+class BloquesHorariosYModalTest(TestCase):
+    """Bloques de una hora, modal de sala y botón guardar/actualizar."""
+
+    def setUp(self):
+        self.docente = Usuario.objects.create_user(
+            username='docente-bloques',
+            rut='70707070-7',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+        self.apoderado = Apoderado.objects.create(
+            rut='71717171-7',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo_a = Parvulo.objects.create(
+            rut='72727272-7',
+            nombre='Nina',
+            apellido='Ruiz',
+            fecha_nacimiento=date(2020, 3, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.apoderado,
+        )
+        self.parvulo_b = Parvulo.objects.create(
+            rut='73737373-7',
+            nombre='Bruno',
+            apellido='Ruiz',
+            fecha_nacimiento=date(2020, 4, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            sala=Usuario.Salas.SALA_3,
+            apoderado_titular=self.apoderado,
+        )
+        self.activo = periodo_activo()
+        # Fecha pasada del período activo: permite usar cualquier bloque sin
+        # depender de la hora a la que se ejecuten las pruebas.
+        self.hoy = self.activo.fecha_inicio
+        self.url = reverse('docente:mi_sala')
+        self.filtros = {
+            'nivel': Parvulo.Niveles.NIVEL_MEDIO,
+            'sala': Usuario.Salas.SALA_3,
+            'fecha': self.hoy.isoformat(),
+        }
+        self.bloques = list(BloqueAsistencia.objects.all())
+        self.manana = BloqueAsistencia.objects.get(codigo='M0809')
+        self.tarde = BloqueAsistencia.objects.get(codigo='T1516')
+        self.client.force_login(self.docente)
+
+    def test_los_bloques_son_cinco_matutinos_y_cuatro_vespertinos(self):
+        self.assertEqual(
+            BloqueAsistencia.objects.filter(
+                tipo=BloqueAsistencia.Tipos.MATUTINO
+            ).count(),
+            5,
+        )
+        self.assertEqual(
+            BloqueAsistencia.objects.filter(
+                tipo=BloqueAsistencia.Tipos.VESPERTINO
+            ).count(),
+            4,
+        )
+        self.assertEqual(
+            [bloque.etiqueta for bloque in self.bloques],
+            [
+                '08:00 - 09:00', '09:00 - 10:00', '10:00 - 11:00',
+                '11:00 - 12:00', '12:00 - 13:00', '14:00 - 15:00',
+                '15:00 - 16:00', '16:00 - 17:00', '17:00 - 18:00',
+            ],
+        )
+
+    def test_la_asignacion_por_hora_respeta_los_intervalos(self):
+        casos = (
+            (time(7, 30), 'M0809', False),
+            (time(9, 30), 'M0910', False),
+            (time(13, 42), 'M1213', True),
+            (time(15, 10), 'T1516', False),
+            (time(18, 30), 'T1718', False),
+        )
+        for hora, codigo, fuera_de_horario in casos:
+            with self.subTest(hora=hora):
+                bloque, aviso = bloque_para_hora(hora, self.bloques)
+                self.assertEqual(bloque.codigo, codigo)
+                self.assertEqual(aviso, fuera_de_horario)
+        bloque, _ = bloque_para_hora(time(13, 42), self.bloques)
+        self.assertIn('13:42', nota_fuera_de_horario(time(13, 42), bloque))
+
+    def test_el_modal_se_abre_con_los_bloques_agrupados(self):
+        respuesta = self.client.get(self.url, {**self.filtros, 'modal': 1})
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'id="modalSala"')
+        self.assertContains(respuesta, '<optgroup label="Matutino">')
+        self.assertContains(respuesta, '<optgroup label="Vespertino">')
+        self.assertContains(respuesta, 'Guardar asistencia')
+        self.assertNotContains(respuesta, 'Actualizar asistencia')
+
+    def test_el_boton_cambia_a_actualizar_solo_en_el_bloque_registrado(self):
+        Asistencia.objects.create(
+            parvulo=self.parvulo_a,
+            fecha=self.hoy,
+            bloque=self.manana,
+            estado=Asistencia.EstadosAsistencia.PRESENTE,
+            periodo=self.activo,
+        )
+
+        con_registro = self.client.get(
+            self.url, {**self.filtros, 'bloque': self.manana.pk}
+        )
+        sin_registro = self.client.get(
+            self.url, {**self.filtros, 'bloque': self.tarde.pk}
+        )
+
+        self.assertContains(con_registro, 'Actualizar asistencia')
+        self.assertContains(sin_registro, 'Guardar asistencia')
+        self.assertNotContains(sin_registro, 'Actualizar asistencia')
+
+    def test_cada_bloque_guarda_su_propia_asistencia(self):
+        self.client.post(self.url, {
+            **self.filtros, 'bloque': self.manana.pk,
+            'presentes': [self.parvulo_a.pk],
+        })
+        self.client.post(self.url, {
+            **self.filtros, 'bloque': self.tarde.pk,
+            'presentes': [self.parvulo_b.pk],
+        })
+
+        self.assertEqual(Asistencia.objects.count(), 4)
+        self.assertEqual(
+            Asistencia.objects.get(
+                parvulo=self.parvulo_a, bloque=self.manana
+            ).estado,
+            Asistencia.EstadosAsistencia.PRESENTE,
+        )
+        self.assertEqual(
+            Asistencia.objects.get(
+                parvulo=self.parvulo_a, bloque=self.tarde
+            ).estado,
+            Asistencia.EstadosAsistencia.AUSENTE,
+        )
+        self.assertEqual(
+            Asistencia.objects.get(
+                parvulo=self.parvulo_b, bloque=self.tarde
+            ).estado,
+            Asistencia.EstadosAsistencia.PRESENTE,
+        )
+        self.assertTrue(
+            all(
+                registro.docente_responsable == self.docente
+                for registro in Asistencia.objects.all()
+            )
+        )
+
+    def test_deshacer_solo_afecta_el_bloque_del_lote(self):
+        self.client.post(self.url, {
+            **self.filtros, 'bloque': self.manana.pk,
+            'presentes': [self.parvulo_a.pk],
+        })
+        self.client.post(self.url, {
+            **self.filtros, 'bloque': self.tarde.pk,
+            'presentes': [self.parvulo_b.pk],
+        })
+        lote = LoteAsistencia.objects.get(bloque=self.tarde)
+
+        respuesta = self.client.post(
+            reverse('docente:deshacer_asistencia', args=[lote.pk]),
+            {'nivel': Parvulo.Niveles.NIVEL_MEDIO},
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(
+            Asistencia.objects.filter(bloque=self.manana).count(), 2
+        )
+        self.assertFalse(
+            Asistencia.objects.filter(bloque=self.tarde).exists()
+        )
+        self.parvulo_b.refresh_from_db()
+        self.assertEqual(self.parvulo_b.estado_actual, Parvulo.Estados.AUSENTE)
+        self.parvulo_a.refresh_from_db()
+        self.assertEqual(self.parvulo_a.estado_actual, Parvulo.Estados.PRESENTE)
+        self.assertIn(f'bloque={self.tarde.pk}', respuesta.url)
+
+    def test_un_bloque_futuro_se_corrige_al_ultimo_disponible(self):
+        permitidos = self.bloques[:2]
+        with patch(
+            'docente.views.bloques_permitidos', return_value=permitidos
+        ):
+            respuesta = self.client.get(
+                self.url, {**self.filtros, 'bloque': self.tarde.pk}
+            )
+
+        self.assertTrue(respuesta.context['bloque_invalido'])
+        self.assertEqual(
+            respuesta.context['bloque_seleccionado'].codigo, 'M0910'
+        )
+        self.assertContains(
+            respuesta, 'El bloque elegido aún no ha comenzado'
+        )

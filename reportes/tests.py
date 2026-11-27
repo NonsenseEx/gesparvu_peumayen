@@ -10,6 +10,7 @@ from administrador.models import PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado
 from docente.models import (
     Asistencia,
+    BloqueAsistencia,
     InformacionImportante,
     Novedad,
     ObservacionPersonal,
@@ -257,6 +258,20 @@ class ReportesYExportacionTest(TestCase):
         self.assertEqual(actual['Asistencia']['G2'].value, self.docente.get_full_name())
         self.assertEqual(actual['Asistencia']['H2'].value, '2026 · 2° semestre')
         self.assertEqual(historico['Asistencia']['H2'].value, '2026 · 1° semestre')
+
+    def test_el_excel_detalla_el_bloque_y_el_tipo_de_horario(self):
+        libro = self._libro({'periodo': self.activo.pk})
+        hoja = libro['Asistencia']
+        manana = BloqueAsistencia.objects.get(codigo='M0809')
+
+        self.assertEqual(hoja['I1'].value, 'Bloque')
+        self.assertEqual(hoja['J1'].value, 'Tipo de horario')
+        filas = {
+            fila[0]: fila for fila in hoja.iter_rows(min_row=2, values_only=True)
+        }
+        fila = filas[f'{self.parvulo.nombre} {self.parvulo.apellido}']
+        self.assertEqual(fila[8], manana.etiqueta)
+        self.assertEqual(fila[9], 'Matutino')
 
     def test_el_excel_respeta_la_sala_y_el_rango_de_fechas(self):
         libro = self._libro(

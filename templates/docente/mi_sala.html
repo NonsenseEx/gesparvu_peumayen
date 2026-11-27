@@ -48,7 +48,7 @@
         </div>
     </div>
 
-    <!-- Las tarjetas se filtran en vivo según el nivel elegido; al hacer clic se abre la lista. -->
+    {# Se renderizan las 10 salas siempre: el filtro de nivel solo oculta tarjetas. #}
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-body border-0 pt-3">
             <h5 class="fw-bold mb-0"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Salas disponibles</h5>
@@ -82,6 +82,7 @@
             if (fecha && fecha.value) {
                 url.searchParams.set('fecha', fecha.value);
             }
+            url.searchParams.set('modal', '1');
             return url.toString();
         }
 
@@ -114,107 +115,178 @@
             }
         }
 
+        function cambiarBloque() {
+            const selector = document.getElementById('bloque');
+            if (!selector || !selector.value) {
+                return;
+            }
+            const url = new URL(window.location.href);
+            url.searchParams.set('bloque', selector.value);
+            url.searchParams.set('modal', '1');
+            window.location.assign(url.toString());
+        }
+
         document.addEventListener('DOMContentLoaded', filtrarSalasPorNivel);
     </script>
 
     {% if sala_seleccionada %}
-    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <i class="bi bi-info-circle-fill me-2"></i>
-            Estás en <strong>{{ sala_etiqueta }}</strong> · Nivel: <strong>{{ sala_nivel }}</strong>
+    <div class="modal fade" id="modalSala" tabindex="-1" aria-labelledby="modalSalaTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="modalSalaTitulo">
+                            <i class="bi bi-person-video3 me-2 text-primary"></i>{{ sala_etiqueta }}
+                        </h5>
+                        <span class="text-muted small">
+                            Nivel: {{ sala_nivel }} · {{ fecha|date:"d/m/Y" }} · {{ total_parvulos }} párvulo{{ total_parvulos|pluralize:"s" }}
+                        </span>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3 align-items-end mb-3">
+                        <div class="col-md-6">
+                            <label for="bloque" class="form-label fw-bold mb-1">
+                                <i class="bi bi-clock me-1 text-primary"></i>Selecciona el bloque horario
+                            </label>
+                            <select id="bloque" class="form-select" onchange="cambiarBloque()">
+                                {% for opcion in bloques %}
+                                    {% ifchanged opcion.bloque.tipo %}{% if not forloop.first %}</optgroup>{% endif %}<optgroup label="{{ opcion.bloque.get_tipo_display }}">{% endifchanged %}
+                                    <option value="{{ opcion.bloque.pk }}"
+                                            {% if opcion.seleccionado %}selected{% endif %}
+                                            {% if not opcion.permitido %}disabled{% endif %}>
+                                        {{ opcion.bloque.etiqueta }}{% if not opcion.permitido %} · no iniciado{% endif %}
+                                    </option>
+                                    {% if forloop.last %}</optgroup>{% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="alert alert-light border mb-0 small py-2">
+                                {% if bloque_seleccionado %}
+                                    Bloque en edición: <strong>{{ bloque_seleccionado.etiqueta }}</strong>
+                                    ({{ bloque_seleccionado.get_tipo_display }})
+                                {% else %}
+                                    No hay bloques horarios configurados.
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if bloque_invalido %}
+                    <div class="alert alert-warning small">
+                        El bloque elegido aún no ha comenzado; se cargó el último bloque disponible.
+                    </div>
+                    {% endif %}
+
+                    {% if filas %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="nivel" value="{{ nivel_seleccionado }}">
+                        <input type="hidden" name="sala" value="{{ sala_seleccionada }}">
+                        <input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
+                        <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
+                        <input type="hidden" name="bloque" value="{{ bloque_seleccionado.pk|default:'' }}">
+                        <input type="hidden" name="modal" value="1">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Asistencia</th>
+                                        <th>Párvulo</th>
+                                        <th>RUN</th>
+                                        <th>Titular</th>
+                                        <th>Registro del bloque</th>
+                                        <th class="text-end">Ficha</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for fila in filas %}
+                                    {% with parvulo=fila.parvulo %}
+                                    <tr>
+                                        <td>
+                                            <input class="form-check-input" type="checkbox"
+                                                   name="presentes" value="{{ parvulo.id }}"
+                                                   id="presente-{{ parvulo.id }}"
+                                                   {% if fila.presente %}checked{% endif %}>
+                                            <label class="form-check-label visually-hidden" for="presente-{{ parvulo.id }}">
+                                                Marcar presente a {{ parvulo.nombre }} en {{ bloque_seleccionado.etiqueta }}
+                                            </label>
+                                        </td>
+                                        <td>
+                                            <div class="fw-bold">
+                                                <i class="bi bi-person-fill text-secondary me-2"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}
+                                            </div>
+                                            {% if parvulo.detalles_medicos %}
+                                                <span class="badge bg-danger-subtle text-danger">
+                                                    <i class="bi bi-exclamation-triangle me-1"></i>Cuidados especiales
+                                                </span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ parvulo.rut }}</td>
+                                        <td>{{ parvulo.apoderado_titular.nombres|default:"Sin titular" }}</td>
+                                        <td>
+                                            {% if fila.estado == 'PRESENTE' %}
+                                                <span class="badge bg-success">Presente</span>
+                                            {% elif fila.estado == 'AUSENTE' %}
+                                                <span class="badge bg-secondary">Ausente</span>
+                                            {% else %}
+                                                <span class="badge bg-light text-dark">Sin registro</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-end">
+                                            <a href="{% url 'docente:ficha_parvulo' parvulo.id %}?nivel={{ nivel_seleccionado }}&sala={{ sala_seleccionada }}" class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-file-earmark-person me-1"></i>Ver ficha
+                                            </a>
+                                        </td>
+                                    </tr>
+                                    {% endwith %}
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3">
+                            <span class="text-muted small">
+                                Marca quienes asistieron en este bloque; los demás quedarán como ausentes.
+                            </span>
+                            <button type="submit" class="btn btn-success">
+                                <i class="bi bi-check2-square me-1"></i>
+                                {% if asistencia_registrada %}Actualizar asistencia{% else %}Guardar asistencia{% endif %}
+                            </button>
+                        </div>
+                    </form>
+                    {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="bi bi-people fs-1 d-block mb-2"></i>
+                        No hay párvulos registrados en esta sala.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
         </div>
-        <span class="badge bg-primary">{{ total_parvulos }} párvulo{{ total_parvulos|pluralize:"s" }}</span>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h5 class="fw-bold mb-0">Asistencia y fichas</h5>
-            <span class="text-muted small">Marca quienes asistieron; los demás quedarán como ausentes.</span>
-        </div>
-        <div class="card-body p-0">
-            {% if filas %}
-            <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="nivel" value="{{ nivel_seleccionado }}">
-                <input type="hidden" name="sala" value="{{ sala_seleccionada }}">
-                <input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
-                <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Asistencia</th>
-                                <th>Párvulo</th>
-                                <th>RUN</th>
-                                <th>Titular</th>
-                                <th>Registro de la fecha</th>
-                                <th class="text-end">Ficha</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for fila in filas %}
-                            {% with parvulo=fila.parvulo %}
-                            <tr>
-                                <td>
-                                    <input class="form-check-input" type="checkbox"
-                                           name="presentes" value="{{ parvulo.id }}"
-                                           id="presente-{{ parvulo.id }}"
-                                           {% if fila.presente %}checked{% endif %}>
-                                    <label class="form-check-label visually-hidden" for="presente-{{ parvulo.id }}">
-                                        Marcar presente a {{ parvulo.nombre }}
-                                    </label>
-                                </td>
-                                <td>
-                                    <div class="fw-bold">
-                                        <i class="bi bi-person-fill text-secondary me-2"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}
-                                    </div>
-                                    {% if parvulo.detalles_medicos %}
-                                        <span class="badge bg-danger-subtle text-danger">
-                                            <i class="bi bi-exclamation-triangle me-1"></i>Cuidados especiales
-                                        </span>
-                                    {% endif %}
-                                </td>
-                                <td>{{ parvulo.rut }}</td>
-                                <td>{{ parvulo.apoderado_titular.nombres|default:"Sin titular" }}</td>
-                                <td>
-                                    {% if fila.estado == 'PRESENTE' %}
-                                        <span class="badge bg-success">Presente</span>
-                                    {% elif fila.estado == 'AUSENTE' %}
-                                        <span class="badge bg-secondary">Ausente</span>
-                                    {% else %}
-                                        <span class="badge bg-light text-dark">Sin registro</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-end">
-                                    <a href="{% url 'docente:ficha_parvulo' parvulo.id %}?nivel={{ nivel_seleccionado }}&sala={{ sala_seleccionada }}" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-file-earmark-person me-1"></i>Ver ficha
-                                    </a>
-                                </td>
-                            </tr>
-                            {% endwith %}
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                <div class="card-footer bg-body d-flex justify-content-end">
-                    <button type="submit" class="btn btn-success">
-                        <i class="bi bi-check2-square me-1"></i>Guardar asistencia
-                    </button>
-                </div>
-            </form>
-            {% else %}
-            <div class="text-center text-muted py-5">
-                <i class="bi bi-people fs-1 d-block mb-2"></i>
-                No hay párvulos registrados en esta sala.
-            </div>
-            {% endif %}
-        </div>
-    </div>
+    <script>
+        window.addEventListener('load', function () {
+            const elemento = document.getElementById('modalSala');
+            if (!elemento || typeof bootstrap === 'undefined') {
+                return;
+            }
+            const modal = new bootstrap.Modal(elemento);
+            modal.show();
+            elemento.addEventListener('hidden.bs.modal', function () {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('modal');
+                window.history.replaceState({}, '', url.toString());
+            });
+        });
+    </script>
     {% else %}
     <div class="card shadow-sm">
         <div class="card-body text-center text-muted py-5">
             <i class="bi bi-house-door fs-1 d-block mb-2"></i>
-            Selecciona una sala para ver su nivel, el listado de párvulos y marcar la asistencia.
+            Selecciona una sala para ver su nivel, elegir un bloque horario y marcar la asistencia.
         </div>
     </div>
     {% endif %}
@@ -231,6 +303,7 @@
                         <tr>
                             <th>Fecha</th>
                             <th>Sala</th>
+                            <th>Bloque</th>
                             <th>Párvulos</th>
                             <th>Registrado por</th>
                             <th>Estado</th>
@@ -242,6 +315,7 @@
                         <tr>
                             <td>{{ lote.fecha|date:"d/m/Y" }}</td>
                             <td>{{ lote.get_sala_display }}</td>
+                            <td>{{ lote.bloque.etiqueta|default:"Sin bloque" }}</td>
                             <td>{{ lote.cambios|length }}</td>
                             <td>{{ lote.creado_por.get_full_name|default:lote.creado_por.username }}</td>
                             <td>

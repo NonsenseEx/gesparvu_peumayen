@@ -44,13 +44,15 @@ def _entre_fechas(consulta, filtros, campo):
 def consultar_asistencia(filtros):
     """Asistencia del período con fecha real de cada registro."""
     consulta = Asistencia.objects.select_related(
-        'parvulo', 'docente_responsable', 'periodo'
+        'parvulo', 'docente_responsable', 'periodo', 'bloque'
     )
     consulta = _del_periodo(consulta, filtros)
     consulta = _entre_fechas(consulta, filtros, 'fecha')
     if filtros['sala']:
         consulta = consulta.filter(parvulo__sala=filtros['sala'])
-    return consulta.order_by('fecha', 'parvulo__apellido', 'parvulo__nombre')
+    return consulta.order_by(
+        'fecha', 'parvulo__apellido', 'parvulo__nombre', 'bloque__orden'
+    )
 
 
 def consultar_retiros(filtros):
@@ -124,7 +126,10 @@ def generar_excel(filtros):
     asistencia.title = 'Asistencia'
     _escribir_hoja(
         asistencia,
-        ['Párvulo', 'RUN', 'Sala', 'Fecha', 'Estado', 'Justificación', 'Confirmada por', 'Período'],
+        [
+            'Párvulo', 'RUN', 'Sala', 'Fecha', 'Estado', 'Justificación',
+            'Confirmada por', 'Período', 'Bloque', 'Tipo de horario',
+        ],
         [
             [
                 f'{registro.parvulo.nombre} {registro.parvulo.apellido}',
@@ -142,6 +147,8 @@ def generar_excel(filtros):
                     else ''
                 ),
                 _etiqueta_periodo(registro),
+                registro.bloque.etiqueta if registro.bloque_id else '',
+                registro.bloque.get_tipo_display() if registro.bloque_id else '',
             ]
             for registro in consultar_asistencia(filtros)
         ],

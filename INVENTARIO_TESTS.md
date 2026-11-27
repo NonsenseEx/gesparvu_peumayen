@@ -1,6 +1,6 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 27/11/2026 · Estado: **147 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 27/11/2026 · Estado: **157 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
@@ -38,7 +38,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `EstiloDelModuloAdministradorTest.test_la_navegacion_admin_no_repite_accesos_ni_muestra_filtros_de_nivel` | Revisa el sidebar del administrador. | Menú agrupado, con Períodos y Auditoría; sin "Mi Panel", sin filtros de nivel y un solo enlace al catálogo. | E2 · navegación sin redundancias |
 | administrador/tests.py | `EstiloDelModuloAdministradorTest.test_las_vistas_del_modulo_comparten_la_misma_base_visual` | Recorre listados, chat y períodos buscando la cabecera común. | Las seis vistas responden 200 y contienen `admin-page-head`. | E2 · consistencia visual del módulo |
 | administrador/tests.py | `KpisDelDashboardTest.test_los_retiros_se_separan_entre_titulares_y_autorizados` | Consulta el dashboard del período activo con retiros de ambos tipos. | KPI con 2 retiros: 1 titular y 1 autorizado; 50% en la barra. | E2-A · retiros por tipo |
-| administrador/tests.py | `KpisDelDashboardTest.test_la_tasa_de_asistencia_usa_los_registros_guardados` | Compara tres períodos: activo, histórico y sin registros. | 100% con 1 presente; 0% con ausente/justificado; 0% sin datos. | E2-A · tasa del período |
+| administrador/tests.py | `KpisDelDashboardTest.test_la_tasa_de_asistencia_usa_parvulos_unicos` | Compara tres períodos: activo, histórico y sin registros; el histórico tiene dos bloques del mismo párvulo. | 100% con 1 presente; 0% con ausente/justificado; el histórico cuenta 1 párvulo (no 2 registros); 0% sin datos. | E2-A · tasa del período sin duplicados por bloque |
 | administrador/tests.py | `KpisDelDashboardTest.test_la_informacion_importante_respeta_el_periodo` | Cuenta informaciones en el activo y en el histórico. | 2 en 2026-2 y 1 en 2026-1. | E2-A · información importante |
 | administrador/tests.py | `KpisDelDashboardTest.test_los_kpis_cambian_con_el_periodo_pero_asistencia_hoy_no` | Compara los KPIs entre el activo y el histórico. | Retiros 2 vs. 1 y asistencia acumulada distinta; "Asistencia hoy" = 100 en ambos. | E2-A · multianualidad vs. fecha real |
 
@@ -75,7 +75,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `docente/tests.py` — 33 pruebas
+## `docente/tests.py` — 40 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `AsistenciaPorSalaTest.test_el_docente_puede_elegir_la_sala_y_marcar_asistencia` | Marca presentes enviando párvulos de dos salas distintas. | 302; solo se crea la asistencia del párvulo de la sala elegida y su estado pasa a PRESENTE. | Asistencia por sala |
 | docente/tests.py | `AsistenciaPorSalaTest.test_la_sala_no_seleccionada_no_se_ve_afectada` | Consulta el marcaje de la sala 2. | HTTP 200; las filas contienen únicamente al párvulo de la sala 2. | Asistencia · aislamiento por sala |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_10_salas_estan_ordenadas_por_nivel` | Revisa el listado de salas de "Mi sala de clases". | Salas 1 a 10 en orden; 2 Sala Cuna, 4 Nivel Medio y 4 Transición. | Menú docente · 10 salas |
-| docente/tests.py | `EstructuraDelMenuDocenteTest.test_filtrar_por_nivel_muestra_solo_las_salas_correspondientes` | Filtra "Mi sala" por Nivel Medio. | Solo aparecen las salas 3 a 6; no hay selector redundante de sala ni botón "Filtrar"; el nivel se aplica en vivo. | Mi sala · filtro por nivel |
+| docente/tests.py | `EstructuraDelMenuDocenteTest.test_filtrar_por_nivel_muestra_solo_las_salas_correspondientes` | Filtra "Mi sala" por Nivel Medio. | Las 10 tarjetas siguen en el contexto (4 de Nivel Medio) para poder cambiar de sala; el filtro oculta en el navegador; no hay selector redundante ni botón "Filtrar". | Mi sala · filtro visual por nivel |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_nivel_se_deriva_de_la_sala_elegida` | Selecciona la sala 5 y comprueba el nivel calculado. | Nivel Medio y sala 5 en el contexto. | Nivel derivado · `Usuario.Salas.nivel_de` |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_las_vistas_del_nuevo_menu_responden` | Recorre chat, mi sala y perfil. | Las tres vistas responden HTTP 200. | Navegación docente |
 | docente/tests.py | `EstructuraDelMenuDocenteTest.test_el_dashboard_enlaza_el_chat_privado_y_no_el_canal_compartido` | Abre "Mi sala" y busca el acceso al chat. | HTTP 200; enlaza al chat y no aparece `id="chat-docente"`. | Mensajería · chat privado |
@@ -112,6 +112,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | docente/tests.py | `AnotacionesDeLaFichaTest.test_retirar_sin_motivo_no_cambia_la_anotacion` | Intenta retirar con un motivo en blanco. | 302; anotación sigue PENDIENTE; sin evento de auditoría. | E3-B · validación del motivo |
 | docente/tests.py | `AnotacionesDeLaFichaTest.test_restaurar_devuelve_la_anotacion_a_la_ficha` | Retira y restaura una anotación. | 302; vuelve a PENDIENTE sin datos de retiro; visible en la ficha; evento `RESTAURAR_ANOTACION`. | E3-B · restauración |
 | docente/tests.py | `AnotacionesDeLaFichaTest.test_el_administrador_tambien_puede_retirar_anotaciones` | El administrador retira una anotación desde la ficha. | 302; `retirada_por` es el administrador. | E3-B · permisos admin |
+| docente/tests.py | `BloquesHorariosYModalTest.test_los_bloques_son_cinco_matutinos_y_cuatro_vespertinos` | Revisa la siembra de bloques horarios. | 5 matutinos (08–09 a 12–13) y 4 vespertinos (14–15 a 17–18), 9 etiquetas en orden. | Bloques · catálogo |
+| docente/tests.py | `BloquesHorariosYModalTest.test_la_asignacion_por_hora_respeta_los_intervalos` | Resuelve el bloque para varias horas, incluidos los bordes. | 07:30→08–09; 09:30→09–10; 13:42→12–13 con aviso; 15:10→15–16; 18:30→17–18; la nota incluye la hora exacta. | Bloques · hora real y nota 13–14 |
+| docente/tests.py | `BloquesHorariosYModalTest.test_el_modal_se_abre_con_los_bloques_agrupados` | Abre una sala con `modal=1`. | HTML con `id="modalSala"`, optgroups Matutino y Vespertino, botón "Guardar asistencia" y sin "Actualizar asistencia". | Mi sala · popup de sala |
+| docente/tests.py | `BloquesHorariosYModalTest.test_el_boton_cambia_a_actualizar_solo_en_el_bloque_registrado` | Registra asistencia en un bloque y consulta dos bloques distintos. | "Actualizar asistencia" solo en el bloque con registro; "Guardar asistencia" en el otro. | Mi sala · botón dinámico |
+| docente/tests.py | `BloquesHorariosYModalTest.test_cada_bloque_guarda_su_propia_asistencia` | Marca asistencia por la mañana y por la tarde en la misma fecha. | 4 registros (2 párvulos × 2 bloques); estados independientes; docente responsable asignado. | Bloques · unicidad por párvulo/fecha/bloque |
+| docente/tests.py | `BloquesHorariosYModalTest.test_deshacer_solo_afecta_el_bloque_del_lote` | Marca dos bloques y deshace el segundo. | 302; el bloque matutino queda intacto; el vespertino se borra; estados recalculados; la URL conserva `bloque=`. | E3-A · deshacer por bloque |
+| docente/tests.py | `BloquesHorariosYModalTest.test_un_bloque_futuro_se_corrige_al_ultimo_disponible` | Pide un bloque vespertino simulando que solo hay dos disponibles. | Aviso visible; se carga el último bloque permitido en vez del futuro. | Bloques · validación de bloque futuro |
 
 ---
 
@@ -146,7 +153,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `recepcion/tests.py` — 23 pruebas
+## `recepcion/tests.py` — 25 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -173,10 +180,12 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_la_lista_filtra_por_sala_y_cuenta_autorizados` | Crea retiros en las salas 3 y 7, uno por autorizado. | El filtro por sala devuelve solo el retiro de esa sala; el total separa 1 titular y 1 autorizado; enlaza al comprobante. | E3-C · filtro por sala y tipos |
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_el_comprobante_es_imprimible_y_muestra_la_firma_verificada` | Abre el comprobante de un retiro con firma válida. | HTTP 200; datos del párvulo y apoderado; "Firma verificada"; `@media print` y `window.print()`. | E3-C · comprobante web |
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_roles_no_autorizados_no_ven_la_lista_ni_el_comprobante` | Docente y apoderado intentan abrir lista y comprobante; luego entra el admin. | HTTP 403 para ambos roles no autorizados; HTTP 200 para administración. | E3-C · permisos |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_el_ingreso_entre_13_y_14_se_asigna_al_ultimo_matutino` | Registra un ingreso por QR/RUT a las 13:42. | 302; bloque 12:00–13:00; `hora_ingreso` real 13:42; nota automática con la hora exacta en `justificacion`. | QR · bloque y nota fuera de horario |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_el_dashboard_no_duplica_al_mismo_parvulo_por_bloque` | Crea dos bloques del mismo párvulo en el día y abre el dashboard. | Una sola ENTRADA en los últimos movimientos, con la hora más reciente (15:20). | Recepción · movimientos sin duplicados |
 
 ---
 
-## `reportes/tests.py` — 13 pruebas
+## `reportes/tests.py` — 14 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -193,6 +202,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | reportes/tests.py | `ReportesYExportacionTest.test_una_ficha_inexistente_devuelve_404` | Pide una ficha con ID inexistente. | HTTP 404. | E2-C · manejo de errores |
 | reportes/tests.py | `ReportesYExportacionTest.test_el_listado_de_parvulos_ofrece_la_ficha_imprimible` | Abre el listado administrativo de párvulos. | Enlaza a la ficha imprimible conservando `?periodo=`. | E2-C · navegación |
 | reportes/tests.py | `ReportesYExportacionTest.test_el_excel_y_la_ficha_excluyen_anotaciones_retiradas` | Retira una anotación, acusa otra y exporta el Excel y la ficha imprimible. | El Excel y la ficha omiten la anotación retirada; muestran estado "Acusada por el titular", quién y cuándo; el resumen cuenta solo 1 observación. | E3-B · reportes con baja lógica y acuse |
+| reportes/tests.py | `ReportesYExportacionTest.test_el_excel_detalla_el_bloque_y_el_tipo_de_horario` | Descarga el Excel y revisa las columnas nuevas de asistencia. | Columnas "Bloque" y "Tipo de horario"; la fila del párvulo muestra 08:00 - 09:00 y "Matutino". | E2-B · Excel por bloque horario |
 
 ---
 
@@ -202,11 +212,11 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 |---|---:|
 | administrador/tests.py | 30 |
 | apoderado/tests.py | 24 |
-| docente/tests.py | 33 |
+| docente/tests.py | 40 |
 | notificaciones/tests.py | 24 |
-| recepcion/tests.py | 23 |
-| reportes/tests.py | 13 |
-| **Total** | **147** |
+| recepcion/tests.py | 25 |
+| reportes/tests.py | 14 |
+| **Total** | **157** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -219,4 +229,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 147 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (43 compilados)`.
+Última ejecución: `Ran 157 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (43 compilados)`.

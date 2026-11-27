@@ -2,8 +2,9 @@ import base64
 import hashlib
 import shutil
 import tempfile
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from io import BytesIO
+from unittest.mock import patch
 from pathlib import Path
 
 from django.conf import settings
@@ -15,7 +16,7 @@ from PIL import Image
 
 from administrador.models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from apoderado.models import Apoderado, AvisoRetiro
-from docente.models import Asistencia, Parvulo
+from docente.models import Asistencia, BloqueAsistencia, Parvulo
 
 from .models import Retiro
 
@@ -87,6 +88,42 @@ class AsistenciaYRetiroTest(TestCase):
 
         self.client.post(url, {'rut': self.parvulo.rut})
         self.assertEqual(Asistencia.objects.count(), 1)
+
+    def test_el_ingreso_entre_13_y_14_se_asigna_al_ultimo_matutino(self):
+        hoy = timezone.localdate()
+        ahora = datetime(hoy.year, hoy.month, hoy.day, 13, 42)
+        with patch('recepcion.views.timezone.localtime', return_value=ahora):
+            respuesta = self.client.post(
+                reverse('recepcion:registro_asistencia'),
+                {'rut': '22.333.444-5'},
+            )
+
+        self.assertEqual(respuesta.status_code, 302)
+        registro = Asistencia.objects.get()
+        self.assertEqual(registro.bloque.codigo, 'M1213')
+        self.assertEqual(str(registro.hora_ingreso), '13:42:00')
+        self.assertIn('13:42', registro.justificacion)
+
+    def test_el_dashboard_no_duplica_al_mismo_parvulo_por_bloque(self):
+        manana = BloqueAsistencia.objects.get(codigo='M0809')
+        tarde = BloqueAsistencia.objects.get(codigo='T1516')
+        for bloque, hora in ((manana, '08:15'), (tarde, '15:20')):
+            Asistencia.objects.create(
+                parvulo=self.parvulo,
+                fecha=timezone.localdate(),
+                hora_ingreso=hora,
+                bloque=bloque,
+                estado=Asistencia.EstadosAsistencia.PRESENTE,
+            )
+
+        respuesta = self.client.get(reverse('recepcion:dashboard'))
+
+        entradas = [
+            movimiento for movimiento in respuesta.context['ultimos_movimientos']
+            if movimiento['tipo'] == 'ENTRADA'
+        ]
+        self.assertEqual(len(entradas), 1)
+        self.assertEqual(entradas[0]['hora'], time(15, 20))
 
     def test_validar_qr_exige_rol_de_recepcion(self):
         self.client.force_login(self.apoderado_usuario)

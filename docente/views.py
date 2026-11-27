@@ -18,9 +18,15 @@ from administrador.models import (
 )
 from administrador.periodos import resolver_periodo, url_con_periodo
 
+from .bloques import (
+    bloque_para_hora,
+    bloques_permitidos,
+    obtener_bloques,
+)
 from .forms import ObservacionPersonalForm, PerfilDocenteForm
 from .models import (
     Asistencia,
+    BloqueAsistencia,
     LoteAsistencia,
     Novedad,
     ObservacionPersonal,
@@ -40,16 +46,18 @@ def _niveles_visibles():
     return Parvulo.Niveles.choices
 
 
-def _salas_cards(fecha=None):
+def _salas_cards(fecha=None, bloque=None):
     """Devuelve las 10 salas ordenadas con su nivel y URL de acceso."""
     niveles = dict(Parvulo.Niveles.choices)
     base = reverse('docente:mi_sala')
     tarjetas = []
     for valor, etiqueta in Usuario.Salas.choices:
         nivel = Usuario.Salas.nivel_de(valor)
-        parametros = {'nivel': nivel, 'sala': valor}
+        parametros = {'nivel': nivel, 'sala': valor, 'modal': '1'}
         if fecha is not None:
             parametros['fecha'] = fecha
+        if bloque is not None:
+            parametros['bloque'] = bloque
         consulta = urlencode(parametros)
         tarjetas.append({
             'numero': valor,
@@ -87,10 +95,15 @@ def _parvulos_visibles(user):
     return Parvulo.objects.all()
 
 
-def _url_con_filtros(nivel, sala, periodo=None, fecha=None):
-    """Construye la URL de retorno conservando sala, período y fecha elegida."""
+def _url_con_filtros(nivel, sala, periodo=None, fecha=None, **extras):
+    """Construye la URL de retorno conservando sala, período, fecha y bloque."""
     return url_con_periodo(
-        reverse('docente:mi_sala'), periodo, nivel=nivel, sala=sala, fecha=fecha
+        reverse('docente:mi_sala'),
+        periodo,
+        nivel=nivel,
+        sala=sala,
+        fecha=fecha,
+        **extras,
     )
 
 
@@ -121,6 +134,42 @@ def _hora_serializada(hora):
 def _hora_desde(texto):
     """Convierte una hora serializada de vuelta en objeto time."""
     return time.fromisoformat(texto) if texto else None
+
+
+def _bloque_elegido(request, fecha, bloques):
+    """Resuelve el bloque solicitado y avisa si era futuro para hoy."""
+    if not bloques:
+        return None, False
+    permitidos = bloques_permitidos(fecha, bloques=bloques) or [bloques[0]]
+    texto = (request.GET.get('bloque') or request.POST.get('bloque') or '').strip()
+    if texto.isdigit():
+        elegido = next(
+            (bloque for bloque in bloques if str(bloque.pk) == texto), None
+        )
+        if elegido is not None:
+            if any(bloque.pk == elegido.pk for bloque in permitidos):
+                return elegido, False
+            return permitidos[-1], True
+    if fecha < timezone.localdate():
+        return permitidos[0], False
+    return permitidos[-1], False
+
+
+def _actualizar_estado_actual(parvulo, fecha, periodo):
+    """El estado diario refleja el último bloque registrado de la fecha."""
+    if parvulo.estado_actual == Parvulo.Estados.RETIRADO:
+        return
+    consulta = Asistencia.objects.filter(parvulo=parvulo, fecha=fecha)
+    if periodo is not None:
+        consulta = consulta.filter(periodo=periodo)
+    ultimo = consulta.order_by('-bloque__fin', '-pk').first()
+    if ultimo is None or ultimo.estado != Asistencia.EstadosAsistencia.PRESENTE:
+        nuevo = Parvulo.Estados.AUSENTE
+    else:
+        nuevo = Parvulo.Estados.PRESENTE
+    if parvulo.estado_actual != nuevo:
+        parvulo.estado_actual = nuevo
+        parvulo.save(update_fields=['estado_actual'])
 
 
 def _registrar_evento(request, accion, parvulo=None, detalle='', periodo=None):
@@ -164,6 +213,8 @@ def mi_sala_view(request):
     nivel, sala = _filtro_de_sala(request)
     fecha, fecha_invalida = _fecha_elegida(request)
     activo = obtener_periodo_activo()
+    bloques = obtener_bloques()
+    bloque, bloque_invalido = _bloque_elegido(request, fecha, bloques)
 
     parvulos = []
     if sala:
@@ -174,16 +225,17 @@ def mi_sala_view(request):
             .order_by('apellido', 'nombre')
         )
 
-    if request.method == 'POST' and sala and parvulos:
+    if request.method == 'POST' and sala and parvulos and bloque:
         presentes = set(request.POST.getlist('presentes'))
         ids_validos = {str(parvulo.pk) for parvulo in parvulos}
         presentes &= ids_validos
 
         with transaction.atomic():
+            hora_real = timezone.localtime().time()
             cambios = []
             for parvulo in parvulos:
                 anterior = Asistencia.objects.filter(
-                    parvulo=parvulo, fecha=fecha, periodo=activo
+                    parvulo=parvulo, fecha=fecha, bloque=bloque, periodo=activo
                 ).first()
                 marca_presente = str(parvulo.pk) in presentes
                 estado = (
@@ -191,15 +243,10 @@ def mi_sala_view(request):
                     if marca_presente
                     else Asistencia.EstadosAsistencia.AUSENTE
                 )
-                estado_actual_nuevo = parvulo.estado_actual
-                if parvulo.estado_actual != Parvulo.Estados.RETIRADO:
-                    estado_actual_nuevo = (
-                        Parvulo.Estados.PRESENTE
-                        if marca_presente
-                        else Parvulo.Estados.AUSENTE
-                    )
                 cambios.append({
                     'parvulo_id': parvulo.pk,
+                    'bloque_id': bloque.pk,
+                    'bloque_codigo': bloque.codigo,
                     'existia': anterior is not None,
                     'estado_anterior': anterior.estado if anterior else None,
                     'estado_nuevo': estado,
@@ -207,20 +254,20 @@ def mi_sala_view(request):
                         anterior.hora_ingreso if anterior else None
                     ),
                     'hora_ingreso_nuevo': _hora_serializada(
-                        timezone.localtime().time() if marca_presente else None
+                        hora_real if marca_presente else None
                     ),
                     'justificacion_anterior': anterior.justificacion if anterior else '',
                     'docente_anterior_id': (
                         anterior.docente_responsable_id if anterior else None
                     ),
                     'estado_actual_anterior': parvulo.estado_actual,
-                    'estado_actual_nuevo': estado_actual_nuevo,
                 })
 
             for parvulo, cambio in zip(parvulos, cambios):
                 Asistencia.objects.update_or_create(
                     parvulo=parvulo,
                     fecha=fecha,
+                    bloque=bloque,
                     defaults={
                         'hora_ingreso': cambio['hora_ingreso_nuevo'],
                         'estado': cambio['estado_nuevo'],
@@ -229,13 +276,12 @@ def mi_sala_view(request):
                         'periodo': activo,
                     },
                 )
-                if cambio['estado_actual_nuevo'] != parvulo.estado_actual:
-                    parvulo.estado_actual = cambio['estado_actual_nuevo']
-                    parvulo.save(update_fields=['estado_actual'])
+                _actualizar_estado_actual(parvulo, fecha, activo)
 
             lote = LoteAsistencia.objects.create(
                 fecha=fecha,
                 sala=sala,
+                bloque=bloque,
                 periodo=activo,
                 creado_por=request.user,
                 cambios=cambios,
@@ -245,7 +291,7 @@ def mi_sala_view(request):
                 EventoAuditoria.Acciones.ASISTENCIA_MASIVA,
                 detalle=(
                     f'Lote {lote.pk} · sala {sala} · {fecha.isoformat()} · '
-                    f'{len(parvulos)} párvulo(s)'
+                    f'bloque {bloque.etiqueta} · {len(parvulos)} párvulo(s)'
                 ),
                 periodo=activo,
             )
@@ -256,16 +302,27 @@ def mi_sala_view(request):
                 'La fecha no es válida o está fuera del período activo; '
                 'se registró con la fecha de hoy.',
             )
+        if bloque_invalido:
+            messages.error(
+                request,
+                'El bloque elegido aún no ha comenzado; se registró en el '
+                'último bloque disponible.',
+            )
         messages.success(
             request,
-            f'Asistencia de {len(parvulos)} párvulo(s) registrada para el '
-            f'{fecha.strftime("%d/%m/%Y")}.',
+            f'Asistencia de {len(parvulos)} párvulo(s) actualizada para el '
+            f'{fecha.strftime("%d/%m/%Y")} · bloque {bloque.etiqueta}.',
         )
-        return redirect(_url_con_filtros(nivel, sala, periodo, fecha.isoformat()))
+        return redirect(_url_con_filtros(
+            nivel, sala, periodo, fecha.isoformat(),
+            bloque=bloque.pk, modal=1,
+        ))
 
     consulta_estados = Asistencia.objects.filter(fecha=fecha)
     if periodo is not None:
         consulta_estados = consulta_estados.filter(periodo=periodo)
+    if bloque is not None:
+        consulta_estados = consulta_estados.filter(bloque=bloque)
     estados = dict(consulta_estados.values_list('parvulo_id', 'estado'))
     filas = [
         {
@@ -277,17 +334,31 @@ def mi_sala_view(request):
         }
         for parvulo in parvulos
     ]
+    asistencia_registrada = any(parvulo.pk in estados for parvulo in parvulos)
+
+    permitidos = bloques_permitidos(fecha, bloques=bloques)
+    ids_permitidos = {item.pk for item in permitidos}
+    opciones_bloques = [
+        {
+            'bloque': item,
+            'permitido': item.pk in ids_permitidos,
+            'seleccionado': bloque is not None and item.pk == bloque.pk,
+        }
+        for item in bloques
+    ]
 
     lotes = (
-        LoteAsistencia.objects.filter(periodo=activo).select_related('creado_por')[:5]
+        LoteAsistencia.objects.filter(periodo=activo).select_related(
+            'creado_por', 'bloque'
+        )[:5]
         if activo is not None
         else []
     )
     niveles = dict(_niveles_visibles())
     salas = dict(Usuario.Salas.choices)
-    tarjetas = _salas_cards(fecha.isoformat())
-    if nivel:
-        tarjetas = [tarjeta for tarjeta in tarjetas if tarjeta['nivel'] == nivel]
+    tarjetas = _salas_cards(
+        fecha.isoformat(), bloque.pk if bloque is not None else None
+    )
     context = {
         'filas': filas,
         'niveles': _niveles_visibles(),
@@ -299,6 +370,11 @@ def mi_sala_view(request):
         'total_parvulos': len(parvulos),
         'fecha': fecha,
         'fecha_invalida': fecha_invalida,
+        'bloques': opciones_bloques,
+        'bloque_seleccionado': bloque,
+        'bloque_invalido': bloque_invalido,
+        'asistencia_registrada': asistencia_registrada,
+        'modal_abierto': bool(sala),
         'lotes_recientes': lotes,
         'es_admin': _es_admin(request.user),
         'periodo_seleccionado': periodo,
@@ -317,23 +393,26 @@ def deshacer_asistencia_view(request, lote_id):
 
     periodo = resolver_periodo(request)
     activo = obtener_periodo_activo()
+    bloque = lote.bloque
     destino = _url_con_filtros(
         request.POST.get('nivel') or '',
         lote.sala,
         periodo,
         lote.fecha.isoformat(),
+        bloque=bloque.pk if bloque is not None else None,
+        modal=1,
     )
 
     if lote.deshecho or activo is None or lote.periodo_id != activo.pk:
         messages.error(request, 'Ese marcaje ya fue deshecho o no es del período activo.')
         return redirect(destino)
 
+    claves = {'parvulo_id': None, 'fecha': lote.fecha, 'bloque': bloque}
     for cambio in lote.cambios:
-        parvulo_id = cambio['parvulo_id']
+        claves['parvulo_id'] = cambio['parvulo_id']
         if cambio['existia']:
             Asistencia.objects.update_or_create(
-                parvulo_id=parvulo_id,
-                fecha=lote.fecha,
+                **claves,
                 defaults={
                     'estado': (
                         cambio['estado_anterior']
@@ -347,14 +426,17 @@ def deshacer_asistencia_view(request, lote_id):
             )
         else:
             Asistencia.objects.filter(
-                parvulo_id=parvulo_id,
-                fecha=lote.fecha,
+                **claves,
                 periodo=lote.periodo,
                 estado=cambio['estado_nuevo'],
             ).delete()
-        Parvulo.objects.filter(
-            pk=parvulo_id, estado_actual=cambio['estado_actual_nuevo']
-        ).update(estado_actual=cambio['estado_actual_anterior'])
+
+    # Recalcula el estado diario con los bloques que quedan, sin afectar a los
+    # demás bloques que se hayan marcado después de este lote.
+    for parvulo in Parvulo.objects.filter(
+        pk__in={cambio['parvulo_id'] for cambio in lote.cambios}
+    ):
+        _actualizar_estado_actual(parvulo, lote.fecha, lote.periodo)
 
     lote.deshecho = True
     lote.deshecho_por = request.user
@@ -363,7 +445,10 @@ def deshacer_asistencia_view(request, lote_id):
     _registrar_evento(
         request,
         EventoAuditoria.Acciones.DESHACER_ASISTENCIA,
-        detalle=f'Lote {lote.pk} · sala {lote.sala} · {lote.fecha.isoformat()}',
+        detalle=(
+            f'Lote {lote.pk} · sala {lote.sala} · {lote.fecha.isoformat()} · '
+            f'bloque {bloque.etiqueta if bloque else "sin bloque"}'
+        ),
         periodo=lote.periodo,
     )
     messages.success(request, 'El marcaje masivo fue deshecho correctamente.')

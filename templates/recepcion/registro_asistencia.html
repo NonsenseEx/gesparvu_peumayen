@@ -47,6 +47,7 @@
                             <th>Párvulo</th>
                             <th>Nivel</th>
                             <th>Hora Ingreso</th>
+                            <th>Bloque</th>
                             <th>Confirmada por</th>
                             <th>Estado Actual</th>
                         </tr>
@@ -57,6 +58,14 @@
                             <td>{{ reg.parvulo.nombre }} {{ reg.parvulo.apellido }}</td>
                             <td>{{ reg.parvulo.get_sala_nivel_display }}</td>
                             <td>{{ reg.hora_ingreso|time:"H:i"|default:"--:--" }}</td>
+                            <td>
+                                {% if reg.bloque %}
+                                    {{ reg.bloque.etiqueta }}
+                                    <span class="d-block small text-muted">{{ reg.bloque.get_tipo_display }}</span>
+                                {% else %}
+                                    Sin bloque
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if reg.docente_responsable %}
                                     {{ reg.docente_responsable.get_full_name|default:reg.docente_responsable.username }}
@@ -75,7 +84,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="5" class="text-center text-muted py-4">
+                            <td colspan="6" class="text-center text-muted py-4">
                                 <i class="bi bi-info-circle fs-4 d-block mb-2"></i>
                                 No hay registros de asistencia realizados para el día de hoy.
                             </td>

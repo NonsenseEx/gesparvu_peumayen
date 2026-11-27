@@ -79,6 +79,40 @@ class Parvulo(models.Model):
         )
 
 
+class BloqueAsistencia(models.Model):
+    """Franja horaria de una hora usada para registrar la asistencia."""
+
+    class Tipos(models.TextChoices):
+        MATUTINO = 'MATUTINO', 'Matutino'
+        VESPERTINO = 'VESPERTINO', 'Vespertino'
+
+    codigo = models.CharField(max_length=10, unique=True)
+    tipo = models.CharField(max_length=10, choices=Tipos.choices)
+    inicio = models.TimeField()
+    fin = models.TimeField()
+    orden = models.PositiveSmallIntegerField()
+
+    class Meta:
+        verbose_name = 'Bloque horario de asistencia'
+        verbose_name_plural = 'Bloques horarios de asistencia'
+        ordering = ['orden']
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} {self.etiqueta}'
+
+    @property
+    def etiqueta(self):
+        return f'{self.inicio.strftime("%H:%M")} - {self.fin.strftime("%H:%M")}'
+
+
+def get_bloque_actual_id():
+    """Bloque por defecto: el correspondiente a la hora local actual."""
+    from .bloques import bloque_para_hora
+
+    bloque, _ = bloque_para_hora()
+    return bloque.pk if bloque else None
+
+
 class Asistencia(models.Model):
     class EstadosAsistencia(models.TextChoices):
         PRESENTE = 'PRESENTE', 'Presente'
@@ -105,9 +139,19 @@ class Asistencia(models.Model):
         default=get_default_periodo_id,
         related_name='asistencias',
     )
+    # Franja horaria: un párvulo puede tener un registro distinto por bloque.
+    bloque = models.ForeignKey(
+        BloqueAsistencia,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_bloque_actual_id,
+        related_name='asistencias',
+        verbose_name='Bloque horario',
+    )
 
     class Meta:
-        unique_together = ('parvulo', 'fecha')
+        unique_together = ('parvulo', 'fecha', 'bloque')
         verbose_name = "Registro de Asistencia"
         verbose_name_plural = "Registros de Asistencia"
 
@@ -116,10 +160,19 @@ class Asistencia(models.Model):
 
 
 class LoteAsistencia(models.Model):
-    """Marcaje masivo por sala/fecha; guarda el estado previo para poder deshacerlo."""
+    """Marcaje masivo por sala/fecha/bloque; guarda el estado previo para deshacer."""
 
     fecha = models.DateField()
     sala = models.CharField(max_length=2, choices=Usuario.Salas.choices)
+    bloque = models.ForeignKey(
+        BloqueAsistencia,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_bloque_actual_id,
+        related_name='lotes_asistencia',
+        verbose_name='Bloque horario',
+    )
     periodo = models.ForeignKey(
         'administrador.PeriodoEscolar',
         on_delete=models.PROTECT,
@@ -147,7 +200,8 @@ class LoteAsistencia(models.Model):
 
     def __str__(self):
         estado = 'deshecho' if self.deshecho else 'vigente'
-        return f"Sala {self.sala} · {self.fecha} · {estado}"
+        bloque = self.bloque.etiqueta if self.bloque_id else 'sin bloque'
+        return f"Sala {self.sala} · {self.fecha} · {bloque} · {estado}"
 
 
 def _hora_actual():

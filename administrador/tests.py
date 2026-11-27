@@ -733,7 +733,7 @@ class KpisDelDashboardTest(TestCase):
         )
         self.assertContains(respuesta, 'Retiros del período')
 
-    def test_la_tasa_de_asistencia_usa_los_registros_guardados(self):
+    def test_la_tasa_de_asistencia_usa_parvulos_unicos(self):
         actual = self._dashboard(self.activo)
         pasado = self._dashboard(self.historico)
         sin_datos = self._dashboard(
@@ -753,9 +753,9 @@ class KpisDelDashboardTest(TestCase):
         self.assertEqual(
             pasado.context['asistencia_periodo_kpi'],
             {
-                'total': 2,
+                'total': 1,
                 'presentes': 0,
-                'ausentes': 1,
+                'ausentes': 0,
                 'justificados': 1,
                 'porcentaje': 0,
             },
@@ -772,6 +772,6 @@ class KpisDelDashboardTest(TestCase):
 
         self.assertEqual(actual.context['retiros_kpi']['total'], 2)
         self.assertEqual(pasado.context['retiros_kpi']['total'], 1)
-        self.assertEqual(pasado.context['asistencia_periodo_kpi']['total'], 2)
+        self.assertEqual(pasado.context['asistencia_periodo_kpi']['total'], 1)
         self.assertEqual(actual.context['asistencia_hoy'], 100)
         self.assertEqual(pasado.context['asistencia_hoy'], 100)

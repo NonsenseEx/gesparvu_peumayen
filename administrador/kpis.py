@@ -3,8 +3,6 @@
 Todos respetan el período consultado, salvo los que se calculan con fecha real
 en la propia vista del dashboard (caso de "Asistencia hoy").
 """
-from django.db.models import Count, Q
-
 from docente.models import Asistencia, InformacionImportante
 from recepcion.models import Retiro
 
@@ -31,20 +29,29 @@ def retiros_por_tipo(periodo):
 
 
 def asistencia_del_periodo(periodo):
-    """Tasa sobre registros guardados: no se infieren días hábiles."""
-    totales = _del_periodo(Asistencia.objects.all(), periodo).aggregate(
-        total=Count('id'),
-        presentes=Count('id', filter=Q(estado=Asistencia.EstadosAsistencia.PRESENTE)),
-        ausentes=Count('id', filter=Q(estado=Asistencia.EstadosAsistencia.AUSENTE)),
-        justificados=Count(
-            'id', filter=Q(estado=Asistencia.EstadosAsistencia.JUSTIFICADO)
-        ),
+    """Tasa sobre párvulos únicos: varios bloques no inflan el indicador."""
+    estados_por_parvulo = {}
+    registros = _del_periodo(Asistencia.objects.all(), periodo).values_list(
+        'parvulo_id', 'estado'
     )
-    total = totales['total'] or 0
-    totales['porcentaje'] = (
-        round(totales['presentes'] / total * 100) if total else 0
+    for parvulo_id, estado in registros:
+        estados_por_parvulo.setdefault(parvulo_id, set()).add(estado)
+
+    presente = Asistencia.EstadosAsistencia.PRESENTE
+    justificado = Asistencia.EstadosAsistencia.JUSTIFICADO
+    presentes = sum(presente in estados for estados in estados_por_parvulo.values())
+    justificados = sum(
+        presente not in estados and justificado in estados
+        for estados in estados_por_parvulo.values()
     )
-    return totales
+    total = len(estados_por_parvulo)
+    return {
+        'total': total,
+        'presentes': presentes,
+        'ausentes': total - presentes - justificados,
+        'justificados': justificados,
+        'porcentaje': round(presentes / total * 100) if total else 0,
+    }
 
 
 def informacion_importante_del_periodo(periodo):

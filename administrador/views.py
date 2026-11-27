@@ -143,7 +143,7 @@ def _resumen_salas(periodo=None):
         asistencias = asistencias.filter(periodo=periodo)
     for nivel, sala, total in asistencias.values_list(
         'parvulo__sala_nivel', 'parvulo__sala'
-    ).annotate(total=Count('id')):
+    ).annotate(total=Count('parvulo_id', distinct=True)):
         presentes[(nivel, sala)] = total
 
     etiquetas_nivel = dict(Usuario.NivelesSala.choices)
@@ -180,7 +180,7 @@ def dashboard_view(request):
     asistentes_hoy = Asistencia.objects.filter(
         fecha=timezone.localdate(),
         estado=Asistencia.EstadosAsistencia.PRESENTE,
-    ).count()
+    ).values('parvulo_id').distinct().count()
     asistencia_hoy = (
         round((asistentes_hoy / total_parvulos) * 100) if total_parvulos else 0
     )
