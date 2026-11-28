@@ -350,6 +350,95 @@ class GestionesDelTitularTest(TestCase):
         self.assertFalse(del_autorizado.context['retiros'][0].retiro_del_titular)
 
 
+class AvisosParaToastTest(TestCase):
+    """El endpoint JSON expone sólo avisos nuevos del titular para toasts."""
+
+    def setUp(self):
+        self.titular_usuario = Usuario.objects.create_user(
+            username='titular-toast',
+            rut='65000001-1',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            usuario=self.titular_usuario,
+            rut='65000001-1',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.otro_usuario = Usuario.objects.create_user(
+            username='otro-toast',
+            rut='65000002-2',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.otro_apoderado = Apoderado.objects.create(
+            usuario=self.otro_usuario,
+            rut='65000002-2',
+            nombres='Luis',
+            apellidos='Soto',
+            telefono_contacto='+56922222222',
+        )
+        self.recepcionista = Usuario.objects.create_user(
+            username='recepcion-toast',
+            rut='65000004-4',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='65000003-3',
+            nombre='Luis',
+            apellido='Pérez',
+            fecha_nacimiento=date(2020, 3, 10),
+            sala_nivel=Parvulo.Niveles.SALA_CUNA,
+            sala=Sala.objects.get(pk=Usuario.Salas.SALA_1),
+            apoderado_titular=self.titular,
+        )
+
+        def crear_retiro():
+            return Retiro.objects.create(
+                parvulo=self.parvulo,
+                retirado_por=self.titular,
+                recepcionista=self.recepcionista,
+                firma_digital='firmas/prueba.png',
+                sala=Usuario.Salas.SALA_1,
+            )
+
+        self.aviso = AvisoRetiro.objects.create(
+            retiro=crear_retiro(),
+            destinatario=self.titular,
+        )
+        AvisoRetiro.objects.create(
+            retiro=crear_retiro(),
+            destinatario=self.otro_apoderado,
+        )
+        self.aviso_leido = AvisoRetiro.objects.create(
+            retiro=crear_retiro(),
+            destinatario=self.titular,
+            leido=True,
+        )
+        self.url = reverse('apoderado:avisos_nuevos')
+
+    def test_devuelve_solo_avisos_nuevos_del_titular(self):
+        self.client.force_login(self.titular_usuario)
+
+        respuesta = self.client.get(self.url)
+
+        self.assertEqual(respuesta.status_code, 200)
+        datos = respuesta.json()['avisos']
+        self.assertEqual([aviso['id'] for aviso in datos], [self.aviso.pk])
+        self.assertEqual(datos[0]['titulo'], 'Retiro registrado')
+        self.assertIn('Luis Pérez', datos[0]['mensaje'])
+        self.aviso.refresh_from_db()
+        self.assertFalse(self.aviso.leido)
+
+    def test_requiere_perfil_de_apoderado(self):
+        self.client.force_login(self.recepcionista)
+
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
 class AvisoDeRetiroTest(TestCase):
     """El aviso interno se crea y puede marcarse como leído."""
 

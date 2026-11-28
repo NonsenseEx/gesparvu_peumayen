@@ -1,17 +1,27 @@
+import calendar
 import secrets
+from datetime import date, datetime, time, timedelta
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.tokens import default_token_generator
 from django.contrib import messages
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
+from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponseRedirect
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 from django_otp import devices_for_user
 from django_otp.plugins.otp_static.models import StaticDevice, StaticToken
@@ -64,6 +74,223 @@ PROMOCION_SUGERIDA = {
     '7': '8', '8': '9', '9': '10', '10': 'EGRESO',
 }
 EGRESO = 'EGRESO'
+
+MESES_AUDITORIA = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+]
+
+# Cómo se muestra cada acción al personal no técnico.
+AUDITORIA_ETIQUETAS = {
+    'LOGIN': 'Inicio de sesión',
+    'RETIRAR_QR': 'Retiro con QR',
+    'RETIRAR_MANUAL': 'Retiro manual',
+    'EDITAR_FICHA': 'Edición de ficha',
+    'ALTA_AUTORIZADO': 'Autorización registrada',
+    'BAJA_AUTORIZADO': 'Autorización revocada',
+    'QR_RECHAZADO': 'QR rechazado',
+    'ASISTENCIA_MASIVA': 'Asistencia registrada',
+    'DESHACER_ASISTENCIA': 'Asistencia deshecha',
+    'RETIRAR_ANOTACION': 'Anotación retirada',
+    'RESTAURAR_ANOTACION': 'Anotación restaurada',
+    'ACUSAR_ANOTACION': 'Anotación acusada por el titular',
+    'PROMOCION_PARVULOS': 'Cambio de sala',
+    'PASSWORD_RESET': 'Cambio de contraseña',
+    '2FA_ACTIVAR': 'Verificación activada',
+    '2FA_DESACTIVAR': 'Verificación desactivada',
+    '2FA_FALLIDO': 'Intento de verificación fallido',
+    'CUENTA_CONFIRMADA': 'Cuenta confirmada',
+}
+AUDITORIA_REQUIERE_ATENCION = {
+    'QR_RECHAZADO', '2FA_FALLIDO', 'BAJA_AUTORIZADO',
+}
+AUDITORIA_CAMBIO_IMPORTANTE = {
+    'PASSWORD_RESET', 'PROMOCION_PARVULOS', '2FA_ACTIVAR', '2FA_DESACTIVAR',
+    'CUENTA_CONFIRMADA', 'DESHACER_ASISTENCIA', 'RETIRAR_ANOTACION',
+    'RESTAURAR_ANOTACION',
+}
+AUDITORIA_DETALLE_MAX = 180
+AUDITORIA_POR_PAGINA = 50
+AUDITORIA_MAX_IMPRESION = 1000
+
+CONFIRMACION_GRACIA_DIAS = 30
+CONFIRMACION_VENTANA_CORTE_DIAS = 7
+SESION_CONFIRMACION_KEY = 'confirmacion_cuenta_pendiente'
+
+
+# -----------------------------------------------------------------------------
+# Auditoría: semanas fijas del mes y filas listas para mostrar.
+def _semana_del_mes(fecha):
+    """Semanas de 7 días contadas desde el día 1 (máximo 5)."""
+    return min(5, (fecha.day - 1) // 7 + 1)
+
+
+def _rango_semana(anio, mes, semana):
+    """Devuelve (inicio, fin exclusivo, etiqueta) para una semana del mes."""
+    ultimo_dia = calendar.monthrange(anio, mes)[1]
+    if semana == 0:
+        inicio = date(anio, mes, 1)
+        fin = date(anio, mes, ultimo_dia) + timedelta(days=1)
+        return inicio, fin, f'01 al {ultimo_dia:02d}'
+
+    dia_inicio = 1 + (semana - 1) * 7
+    if semana == 5 and ultimo_dia < dia_inicio:
+        # Febrero de 28 días: la semana 5 existe en el selector pero no tiene días.
+        inicio = date(anio, mes, ultimo_dia) + timedelta(days=1)
+        return inicio, inicio, 'sin días'
+
+    dia_fin = min(dia_inicio + 6, ultimo_dia)
+    inicio = date(anio, mes, dia_inicio)
+    fin = date(anio, mes, dia_fin) + timedelta(days=1)
+    return inicio, fin, f'{dia_inicio:02d} al {dia_fin:02d}'
+
+
+def _momento_del_dia(fecha, fin=False):
+    """Convierte una date local en datetime consciente para filtrar la BD."""
+    hora = time.max if fin else time.min
+    return timezone.make_aware(
+        datetime.combine(fecha, hora), timezone.get_current_timezone()
+    )
+
+
+def _url_auditoria(parametros):
+    return reverse('administrador:auditoria') + '?' + urlencode(parametros)
+
+
+def _fila_auditoria(evento):
+    fecha_local = timezone.localtime(evento.fecha_hora)
+    detalle = evento.detalle or ''
+    accion = evento.accion
+    if accion in AUDITORIA_REQUIERE_ATENCION:
+        color = 'danger'
+    elif accion in AUDITORIA_CAMBIO_IMPORTANTE:
+        color = 'warning'
+    else:
+        color = 'primary'
+    return {
+        'evento': evento,
+        'semana': _semana_del_mes(fecha_local.date()),
+        'fecha': fecha_local,
+        'accion_etiqueta': AUDITORIA_ETIQUETAS.get(accion, evento.get_accion_display()),
+        'color': color,
+        'quien': (
+            evento.usuario.get_full_name() or evento.usuario.username
+        ) if evento.usuario_id else 'Sistema',
+        'rut': evento.usuario.rut if evento.usuario_id else '',
+        'parvulo': str(evento.parvulo) if evento.parvulo_id else '—',
+        'ip': evento.ip or '—',
+        'detalle': detalle or '—',
+        'detalle_corto': (
+            detalle[:AUDITORIA_DETALLE_MAX].rstrip() + '…'
+            if len(detalle) > AUDITORIA_DETALLE_MAX else detalle or '—'
+        ),
+        'expandible': len(detalle) > AUDITORIA_DETALLE_MAX,
+    }
+
+
+# -----------------------------------------------------------------------------
+# Verificación semestral de cuentas: correo + 2FA sólo si el usuario la activó.
+def _cortes_del_anio(anio):
+    return (date(anio, 7, 31), date(anio, 12, 31))
+
+
+def _siguiente_corte(fecha):
+    """Primer 31/07 o 31/12 estrictamente posterior a la fecha dada."""
+    for corte in _cortes_del_anio(fecha.year):
+        if corte > fecha:
+            return corte
+    return date(fecha.year + 1, 7, 31)
+
+
+def _corte_mas_proximo(fecha):
+    """Corte vigente: el de la fecha actual si aún no pasó."""
+    for corte in _cortes_del_anio(fecha.year):
+        if fecha <= corte:
+            return corte
+    return date(fecha.year + 1, 7, 31)
+
+
+def _fecha_de_referencia(valor):
+    if not valor:
+        return None
+    if timezone.is_aware(valor):
+        return timezone.localtime(valor).date()
+    if isinstance(valor, datetime):
+        return valor.date()
+    return valor
+
+
+def _fecha_limite_confirmacion(usuario, hoy=None):
+    """Primera fecha en que se exige confirmar: mes de gracia o corte semestral."""
+    hoy = hoy or timezone.localdate()
+    ancla = (
+        _fecha_de_referencia(usuario.ultima_confirmacion)
+        or _fecha_de_referencia(usuario.date_joined)
+        or hoy
+    )
+    # Si se confirmó justo en un corte, esa confirmación ya sirve para el
+    # semestre siguiente: no se vuelve a pedir a los pocos días.
+    if ancla in _cortes_del_anio(ancla.year):
+        return _siguiente_corte(ancla)
+    gracia = ancla + timedelta(days=CONFIRMACION_GRACIA_DIAS)
+    return min(gracia, _siguiente_corte(hoy))
+
+
+def _requiere_confirmacion(usuario, hoy=None):
+    if not usuario.is_active:
+        return False
+    hoy = hoy or timezone.localdate()
+    return hoy >= _fecha_limite_confirmacion(usuario, hoy)
+
+
+def _ancla_confirmacion(usuario, hoy=None):
+    """Evita pedir otra confirmación si se confirmó cerca del corte."""
+    hoy = hoy or timezone.localdate()
+    corte = _corte_mas_proximo(hoy)
+    if 0 <= (corte - hoy).days <= CONFIRMACION_VENTANA_CORTE_DIAS:
+        return _momento_del_dia(corte, fin=True)
+    return timezone.now()
+
+
+def _enviar_confirmacion(usuario, request):
+    """Envía el enlace de confirmación; devuelve False si está limitado."""
+    if not usuario.email:
+        return False
+    clave_cache = f'confirmacion-cuenta:{usuario.pk}'
+    intentos = cache.get(clave_cache, 0)
+    if intentos >= 3:
+        return False
+    cache.set(clave_cache, intentos + 1, 3600)
+
+    uidb64 = urlsafe_base64_encode(force_bytes(usuario.pk))
+    token = default_token_generator.make_token(usuario)
+    ruta = reverse(
+        'administrador:confirmar_cuenta_token',
+        kwargs={'uidb64': uidb64, 'token': token},
+    )
+    contexto = {
+        'user': usuario,
+        'confirmation_url': request.build_absolute_uri(ruta),
+        'fecha_limite': _fecha_limite_confirmacion(usuario),
+    }
+    mensaje = render_to_string('administrador/confirmacion_cuenta_email.txt', contexto)
+    send_mail(
+        'Confirma tu cuenta de GESPARVU Peumayén',
+        mensaje,
+        settings.DEFAULT_FROM_EMAIL,
+        [usuario.email],
+    )
+    return True
+
+
+def _dejar_confirmacion_pendiente(request, usuario, backend, remember_me):
+    request.session[SESION_CONFIRMACION_KEY] = {
+        'user_id': usuario.pk,
+        'backend': backend or 'django.contrib.auth.backends.ModelBackend',
+        'remember_me': bool(remember_me),
+    }
+    request.session.pop('dos_factores_pendiente', None)
+    _enviar_confirmacion(usuario, request)
 
 
 # -----------------------------------------------------------------------------
@@ -178,6 +405,15 @@ def login_view(request):
                 }
                 return redirect('administrador:verificar_2fa')
 
+            if _requiere_confirmacion(user):
+                _dejar_confirmacion_pendiente(
+                    request,
+                    user,
+                    getattr(user, 'backend', 'django.contrib.auth.backends.ModelBackend'),
+                    request.POST.get('remember_me'),
+                )
+                return redirect('administrador:confirmar_cuenta')
+
             login(request, user)
             if request.POST.get('remember_me'):
                 request.session.set_expiry(settings.SESSION_COOKIE_AGE)
@@ -213,8 +449,15 @@ def verificar_2fa_view(request):
             for dispositivo in devices_for_user(user, confirmed=True)
         )
         if valido:
-            login(request, user, backend=pendiente.get('backend') or 'django.contrib.auth.backends.ModelBackend')
-            if pendiente.get('remember_me'):
+            backend = pendiente.get('backend') or 'django.contrib.auth.backends.ModelBackend'
+            remember_me = pendiente.get('remember_me')
+            if _requiere_confirmacion(user):
+                request.session.pop('dos_factores_pendiente', None)
+                _dejar_confirmacion_pendiente(request, user, backend, remember_me)
+                return redirect('administrador:confirmar_cuenta')
+
+            login(request, user, backend=backend)
+            if remember_me:
                 request.session.set_expiry(settings.SESSION_COOKIE_AGE)
             else:
                 request.session.set_expiry(0)
@@ -241,6 +484,257 @@ def verificar_2fa_view(request):
         messages.error(request, 'El código no es válido. Intenta nuevamente.')
 
     return render(request, 'administrador/verificar_2fa.html', {'usuario': user})
+
+
+# -----------------------------------------------------------------------------
+# Verificación semestral: la sesión queda pendiente hasta confirmar por correo.
+def confirmar_cuenta_view(request, uidb64=None, token=None):
+    """Confirma que la cuenta sigue activa mediante un enlace válido por 1 hora."""
+    if request.user.is_authenticated:
+        return redirect(redireccion_por_rol(request.user))
+
+    pendiente = request.session.get(SESION_CONFIRMACION_KEY)
+    if not pendiente:
+        return redirect('administrador:login')
+
+    usuario = Usuario.objects.filter(pk=pendiente.get('user_id'), is_active=True).first()
+    if usuario is None:
+        request.session.pop(SESION_CONFIRMACION_KEY, None)
+        messages.error(request, 'La cuenta ya no está disponible. Inicia sesión nuevamente.')
+        return redirect('administrador:login')
+
+    def completar(detalle):
+        usuario.ultima_confirmacion = _ancla_confirmacion(usuario)
+        usuario.save(update_fields=['ultima_confirmacion'])
+        EventoAuditoria.objects.create(
+            usuario=usuario,
+            accion=EventoAuditoria.Acciones.CUENTA_CONFIRMADA,
+            detalle=detalle,
+        )
+        backend = pendiente.get('backend') or 'django.contrib.auth.backends.ModelBackend'
+        login(request, usuario, backend=backend)
+        request.session.set_expiry(
+            settings.SESSION_COOKIE_AGE if pendiente.get('remember_me') else 0
+        )
+        request.session.pop(SESION_CONFIRMACION_KEY, None)
+        request.session.pop('dos_factores_pendiente', None)
+        messages.success(request, 'Cuenta confirmada. Ya puedes usar el sistema.')
+        return redirect(redireccion_por_rol(usuario))
+
+    if uidb64 and token:
+        try:
+            uid = force_str(urlsafe_base64_decode(uidb64))
+        except (TypeError, ValueError, UnicodeDecodeError):
+            uid = None
+        if (
+            str(usuario.pk) == str(uid)
+            and default_token_generator.check_token(usuario, token)
+        ):
+            detalle = 'Cuenta confirmada mediante enlace de correo'
+            if _usuario_con_2fa(usuario):
+                detalle += ' (con segundo factor activo)'
+            return completar(detalle)
+        messages.error(request, 'El enlace no es válido o ya venció. Solicita uno nuevo.')
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        if accion == 'reenviar':
+            if _enviar_confirmacion(usuario, request):
+                messages.success(request, 'Te enviamos un nuevo enlace de confirmación.')
+            elif not usuario.email:
+                messages.warning(
+                    request,
+                    'Tu cuenta no tiene correo registrado. Pide a un administrador que la confirme.',
+                )
+            else:
+                messages.warning(
+                    request,
+                    'Ya enviamos varios enlaces. Espera una hora antes de solicitar otro.',
+                )
+        elif accion == 'confirmar_manual':
+            if not (usuario.is_superuser or usuario.rol == Usuario.Roles.ADMINISTRADOR):
+                raise PermissionDenied('Solo un administrador puede confirmar cuentas manualmente.')
+            return completar('Confirmación manual por administrador (sin correo)')
+
+    return render(request, 'administrador/confirmar_cuenta.html', {
+        'usuario': usuario,
+        'correo': usuario.email or 'sin correo registrado',
+        'puede_confirmar_manual': (
+            usuario.is_superuser or usuario.rol == Usuario.Roles.ADMINISTRADOR
+        ),
+        'fecha_limite': _fecha_limite_confirmacion(usuario),
+        'url_reenviar': reverse('administrador:confirmar_cuenta'),
+    })
+
+
+# -----------------------------------------------------------------------------
+# Auditoría amigable: la bitácora se consulta por semanas fijas del mes.
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def auditoria_view(request):
+    """Muestra la bitácora con filtros por mes/semana, paginación e impresión."""
+    hoy = timezone.localdate()
+    try:
+        anio = int(request.GET.get('anio') or hoy.year)
+        mes = int(request.GET.get('mes') or hoy.month)
+    except (TypeError, ValueError):
+        anio, mes = hoy.year, hoy.month
+    if not (2000 <= anio <= 2100) or not (1 <= mes <= 12):
+        anio, mes = hoy.year, hoy.month
+
+    es_mes_actual = (anio, mes) == (hoy.year, hoy.month)
+    semana_cruda = (request.GET.get('semana') or '').strip()
+    if semana_cruda == 'todo':
+        semana = 0
+    else:
+        try:
+            semana = int(semana_cruda)
+        except (TypeError, ValueError):
+            semana = _semana_del_mes(hoy) if es_mes_actual else 0
+        if semana not in range(0, 6):
+            semana = _semana_del_mes(hoy) if es_mes_actual else 0
+
+    inicio, fin, rango_texto = _rango_semana(anio, mes, semana)
+    if inicio >= fin:
+        # La semana 5 de febrero no tiene días: no debe filtrar marzo.
+        eventos = EventoAuditoria.objects.none()
+    else:
+        eventos = EventoAuditoria.objects.select_related(
+            'usuario', 'parvulo'
+        ).filter(
+            fecha_hora__gte=_momento_del_dia(inicio),
+            fecha_hora__lt=_momento_del_dia(fin, fin=True),
+        ).order_by('-fecha_hora')
+
+    total_eventos = eventos.count()
+    rechazos_qr = eventos.filter(
+        accion=EventoAuditoria.Acciones.QR_RECHAZADO
+    ).count()
+    fallos_2fa = eventos.filter(
+        accion=EventoAuditoria.Acciones.DOS_FACTORES_FALLIDO
+    ).count()
+    cambios_seguridad = eventos.filter(accion__in=[
+        EventoAuditoria.Acciones.BAJA_AUTORIZADO,
+        EventoAuditoria.Acciones.PASSWORD_RESET,
+        EventoAuditoria.Acciones.CUENTA_CONFIRMADA,
+    ]).count()
+
+    def url_de(semana_n, anio_n=None, mes_n=None, pagina=None):
+        parametros = {
+            'anio': anio_n or anio,
+            'mes': mes_n or mes,
+            'semana': semana_n,
+        }
+        if pagina:
+            parametros['page'] = pagina
+        return _url_auditoria(parametros)
+
+    def mes_desplazado(delta):
+        total = anio * 12 + (mes - 1) + delta
+        return total // 12, total % 12 + 1
+
+    if semana == 0:
+        anio_anterior, mes_anterior = mes_desplazado(-1)
+        anio_siguiente, mes_siguiente = mes_desplazado(1)
+        anterior_url = url_de(0, anio_anterior, mes_anterior)
+        siguiente_url = url_de(0, anio_siguiente, mes_siguiente)
+    else:
+        if semana > 1:
+            anterior_url = url_de(semana - 1)
+        else:
+            anio_anterior, mes_anterior = mes_desplazado(-1)
+            anterior_url = url_de(5, anio_anterior, mes_anterior)
+        if semana < 5:
+            siguiente_url = url_de(semana + 1)
+        else:
+            anio_siguiente, mes_siguiente = mes_desplazado(1)
+            siguiente_url = url_de(1, anio_siguiente, mes_siguiente)
+
+    todo = request.GET.get('todo') == '1'
+    hay_mas = False
+    page_obj = None
+    pagina_anterior_url = None
+    pagina_siguiente_url = None
+    if todo:
+        filas = [_fila_auditoria(evento) for evento in eventos[:AUDITORIA_MAX_IMPRESION]]
+        hay_mas = total_eventos > AUDITORIA_MAX_IMPRESION
+    else:
+        paginator = Paginator(eventos, AUDITORIA_POR_PAGINA)
+        page_obj = paginator.get_page(request.GET.get('page'))
+        filas = [_fila_auditoria(evento) for evento in page_obj.object_list]
+        if page_obj.has_previous():
+            pagina_anterior_url = url_de(semana, pagina=page_obj.previous_page_number())
+        if page_obj.has_next():
+            pagina_siguiente_url = url_de(semana, pagina=page_obj.next_page_number())
+
+    secciones = []
+    for fila in filas:
+        if not secciones or secciones[-1]['semana'] != fila['semana']:
+            _, _, rango = _rango_semana(anio, mes, fila['semana'])
+            secciones.append({
+                'semana': fila['semana'],
+                'titulo': (
+                    f'{MESES_AUDITORIA[mes - 1]} {anio} · '
+                    f'Semana {fila["semana"]} ({rango})'
+                ),
+                'filas': [],
+            })
+        secciones[-1]['filas'].append(fila)
+
+    meses_opciones = []
+    anio_tmp, mes_tmp = hoy.year, hoy.month
+    for _ in range(12):
+        meses_opciones.append((anio_tmp, mes_tmp, f'{MESES_AUDITORIA[mes_tmp - 1]} {anio_tmp}'))
+        mes_tmp -= 1
+        if mes_tmp == 0:
+            mes_tmp = 12
+            anio_tmp -= 1
+    meses_opciones.reverse()
+
+    semanas_opciones = [(0, 'Todo el mes')] + [
+        (numero, f'Semana {numero} ({_rango_semana(anio, mes, numero)[2]})')
+        for numero in range(1, 6)
+    ]
+
+    if semana == 0:
+        etiqueta_rango = f'{MESES_AUDITORIA[mes - 1]} {anio} · Todo el mes'
+    else:
+        etiqueta_rango = f'{MESES_AUDITORIA[mes - 1]} {anio} · Semana {semana} ({rango_texto})'
+
+    context = {
+        'secciones': secciones,
+        'eventos': filas,
+        'page_obj': page_obj,
+        'pagina_anterior_url': pagina_anterior_url,
+        'pagina_siguiente_url': pagina_siguiente_url,
+        'por_pagina': AUDITORIA_POR_PAGINA,
+        'anio_seleccionado': anio,
+        'mes_seleccionado': mes,
+        'semana_seleccionada': semana,
+        'meses_opciones': meses_opciones,
+        'meses_nombres': MESES_AUDITORIA,
+        'anios_opciones': sorted(
+            {anio_op for anio_op, _, _ in meses_opciones} | {hoy.year},
+            reverse=True,
+        ),
+        'semanas_opciones': semanas_opciones,
+        'rango_texto': rango_texto,
+        'etiqueta_rango': etiqueta_rango,
+        'anterior_url': anterior_url,
+        'siguiente_url': siguiente_url,
+        'todo_url': url_de(0),
+        'normal_url': url_de(semana),
+        'print_url': url_de(semana) + '&todo=1',
+        'todo': todo,
+        'hay_mas': hay_mas,
+        'total_eventos': total_eventos,
+        'rechazos_qr': rechazos_qr,
+        'fallos_2fa': fallos_2fa,
+        'cambios_seguridad': cambios_seguridad,
+        'max_impresion': AUDITORIA_MAX_IMPRESION,
+        'hoy': hoy,
+        'generado_en': timezone.now(),
+    }
+    return render(request, 'administrador/auditoria.html', context)
 
 
 @login_required
@@ -862,6 +1356,33 @@ def usuario_activar_view(request, user_id):
             request,
             f'Usuario {usuario.get_full_name()} reactivado correctamente.',
         )
+    return redirect(_destino_gestion_usuarios(request))
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def usuario_confirmar_view(request, user_id):
+    """Confirma manualmente una cuenta sin correo, dejando rastro en auditoría."""
+    usuario = get_object_or_404(
+        Usuario,
+        pk=user_id,
+        rol__in=ROLES_GESTIONADOS,
+        is_superuser=False,
+    )
+    usuario.ultima_confirmacion = _ancla_confirmacion(usuario)
+    usuario.save(update_fields=['ultima_confirmacion'])
+    EventoAuditoria.objects.create(
+        usuario=request.user,
+        accion=EventoAuditoria.Acciones.CUENTA_CONFIRMADA,
+        detalle=(
+            'Confirmación manual por administrador (sin correo) · '
+            f'cuenta: {usuario.get_full_name() or usuario.username} ({usuario.rut})'
+        ),
+    )
+    messages.success(
+        request,
+        f'Cuenta de {usuario.get_full_name() or usuario.username} confirmada manualmente.',
+    )
     return redirect(_destino_gestion_usuarios(request))
 
 

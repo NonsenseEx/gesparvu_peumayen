@@ -190,6 +190,12 @@ class AsistenciaYRetiroTest(TestCase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertEqual(Retiro.objects.count(), 0)
 
+    def test_dashboard_incluye_toast_al_confirmar_retiro(self):
+        self.client.force_login(self.recepcionista)
+        respuesta = self.client.get(reverse('recepcion:dashboard'))
+
+        self.assertContains(respuesta, "window.mostrarToast(respuestaJson.mensaje, 'Retiro confirmado')")
+
     def test_dashboard_muestra_movimientos_del_dia(self):
         Asistencia.objects.create(
             parvulo=self.parvulo,

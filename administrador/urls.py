@@ -12,6 +12,12 @@ urlpatterns = [
     path('', views.landing_view, name='landing'),
     path('login/', views.login_view, name='login'),
     path('login/2fa/', views.verificar_2fa_view, name='verificar_2fa'),
+    path('cuenta/confirmar/', views.confirmar_cuenta_view, name='confirmar_cuenta'),
+    path(
+        'cuenta/confirmar/<uidb64>/<token>/',
+        views.confirmar_cuenta_view,
+        name='confirmar_cuenta_token',
+    ),
     path('seguridad/2fa/', views.seguridad_2fa_view, name='seguridad_2fa'),
     path('registro/', views.registro_view, name='registro'),
 
@@ -51,6 +57,7 @@ urlpatterns = [
         name='password_reset_complete',
     ),
     path('dashboard/', views.dashboard_view, name='dashboard'),
+    path('auditoria/', views.auditoria_view, name='auditoria'),
     path('periodos/', views.periodos_view, name='periodos'),
     path('periodos/<int:periodo_id>/activar/', views.periodo_activar_view, name='periodo_activar'),
     path('promocion/', views.promocion_view, name='promocion'),
@@ -64,6 +71,11 @@ urlpatterns = [
     path('usuarios/<int:user_id>/editar/', views.usuario_editar_view, name='usuario_editar'),
     path('usuarios/<int:user_id>/desactivar/', views.usuario_desactivar_view, name='usuario_desactivar'),
     path('usuarios/<int:user_id>/activar/', views.usuario_activar_view, name='usuario_activar'),
+    path(
+        'usuarios/<int:user_id>/confirmar/',
+        views.usuario_confirmar_view,
+        name='usuario_confirmar',
+    ),
     path('parvulos/', views.parvulos_lista_view, name='parvulos'),
     path('parvulos/nuevo/', views.parvulo_crear_view, name='parvulo_crear'),
     path('parvulos/<int:parvulo_id>/editar/', views.parvulo_editar_view, name='parvulo_editar'),

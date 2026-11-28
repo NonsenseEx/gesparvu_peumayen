@@ -26,6 +26,7 @@ urlpatterns = [
         name='autorizados_parvulo',
     ),
     path('historial-retiros/', views.historial_retiros_view, name='historial_retiros'),
+    path('avisos/nuevos/', views.avisos_nuevos_view, name='avisos_nuevos'),
     path(
         'avisos/<int:aviso_id>/leido/',
         views.marcar_aviso_leido_view,

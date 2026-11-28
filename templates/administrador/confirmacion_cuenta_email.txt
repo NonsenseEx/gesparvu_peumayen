@@ -1,0 +1,15 @@
+{% autoescape off %}Hola {{ user.get_short_name|default:user.get_username }},
+
+Confirmamos que necesitas verificar que tu cuenta de GESPARVU Peumayén sigue activa.
+
+Abre este enlace para confirmarla:
+
+{{ confirmation_url }}
+
+El enlace vence en 1 hora. Si no lo abres antes del {{ fecha_limite|date:"d/m/Y" }}, te pediremos la confirmación al iniciar sesión.
+
+Si no reconoces esta solicitud, ignora el mensaje. Tu contraseña no ha cambiado.
+
+Atentamente,
+Equipo GESPARVU Peumayén
+{% endautoescape %}

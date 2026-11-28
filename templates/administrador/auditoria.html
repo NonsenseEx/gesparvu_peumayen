@@ -1,0 +1,340 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Auditoría - GESPARVU{% endblock %}
+{% block admin_title %}Registro de acciones{% endblock %}
+{% block admin_subtitle %}
+    Consulta lo que ocurrió en el sistema por mes y semana · {{ etiqueta_rango }}
+{% endblock %}
+
+{% block admin_actions %}
+    {% if todo %}
+        <button type="button" class="btn btn-primary btn-sm no-print" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>Imprimir este rango
+        </button>
+        <a href="{{ normal_url }}" class="btn btn-outline-secondary btn-sm no-print">
+            <i class="bi bi-list me-1"></i>Volver a 50 por página
+        </a>
+    {% else %}
+        <a href="{{ print_url }}" class="btn btn-primary btn-sm no-print">
+            <i class="bi bi-printer me-1"></i>Imprimir todo el rango
+        </a>
+    {% endif %}
+{% endblock %}
+
+{% block admin_extra_css %}
+<style>
+    .audit-explicacion {
+        border-left: 3px solid var(--bs-primary);
+        padding-left: .9rem;
+    }
+    .audit-leyenda {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        font-size: .82rem;
+        margin-right: 1rem;
+    }
+    .audit-punto {
+        width: .65rem;
+        height: .65rem;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .audit-scroll {
+        max-height: 68vh;
+        overflow: auto;
+        border: 1px solid var(--bs-border-color);
+        border-radius: .5rem;
+    }
+    .audit-tabla {
+        min-width: 1080px;
+        margin: 0;
+    }
+    .audit-tabla thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--bs-body-bg);
+        box-shadow: inset 0 -1px 0 var(--bs-border-color);
+    }
+    .audit-tabla td {
+        vertical-align: top;
+        font-size: .88rem;
+    }
+    .audit-col-fecha { width: 135px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .audit-col-accion { width: 170px; }
+    .audit-col-ip { width: 125px; }
+    .audit-detalle {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        white-space: pre-wrap;
+        max-width: 420px;
+    }
+    .audit-detalle-completo { display: none; }
+    .audit-celda-detalle.abierta .audit-detalle-corto { display: none; }
+    .audit-celda-detalle.abierta .audit-detalle-completo { display: block; }
+    .audit-seccion {
+        background: var(--bs-tertiary-bg);
+        font-weight: 700;
+        font-size: .78rem;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+    }
+    .audit-print-cabecera { display: none; }
+
+    @page { size: landscape; margin: 12mm; }
+    @media print {
+        .navbar, #sidebar, .toast-container, .no-print, .alert { display: none !important; }
+        #content { width: 100% !important; padding: 0 !important; }
+        .admin-page { padding: 0 !important; }
+        .admin-page-head { display: none !important; }
+        .audit-print-cabecera { display: block !important; margin-bottom: 10mm; }
+        .audit-print-cabecera h1 { font-size: 18pt; margin: 0 0 4mm; }
+        .audit-print-cabecera p { margin: 0; font-size: 10pt; }
+        .admin-panel { border: 0 !important; box-shadow: none !important; }
+        .audit-scroll { max-height: none !important; overflow: visible !important; border: 0 !important; }
+        .audit-tabla { min-width: 0 !important; width: 100% !important; }
+        .audit-tabla thead { display: table-header-group; }
+        .audit-tabla tr { break-inside: avoid; }
+        .audit-tabla td, .audit-tabla th { font-size: 8pt !important; padding: 3px 4px !important; }
+        .audit-detalle { max-width: none !important; }
+        .audit-detalle-corto { display: none !important; }
+        .audit-detalle-completo { display: block !important; }
+        .audit-toggle { display: none !important; }
+    }
+</style>
+{% endblock %}
+
+{% block admin_content %}
+<div class="audit-print-cabecera">
+    <h1>GESPARVU Peumayén · Registro de acciones</h1>
+    <p>
+        Rango consultado: {{ etiqueta_rango }} · Generado el {{ generado_en|date:"d/m/Y H:i" }}
+        {% if todo %}· Impresión completa del rango{% endif %}
+    </p>
+</div>
+
+<div class="admin-panel mb-4 no-print">
+    <div class="admin-panel-body audit-explicacion">
+        <div class="fw-bold mb-1"><i class="bi bi-shield-check me-2"></i>Qué puedes ver aquí</div>
+        <p class="text-muted small mb-3">
+            Este es el registro de acciones del sistema. Permite revisar quién hizo cada acción y cuándo.
+            La información es de solo lectura: no se puede editar ni borrar desde esta pantalla.
+        </p>
+        <div class="d-flex flex-wrap align-items-center">
+            <span class="audit-leyenda">
+                <span class="audit-punto bg-danger"></span>
+                <span><strong>Requiere atención:</strong> QR rechazado, verificación fallida, autorización revocada</span>
+            </span>
+            <span class="audit-leyenda">
+                <span class="audit-punto bg-warning text-dark"></span>
+                <span><strong>Cambio importante:</strong> claves, verificación, cambio de sala</span>
+            </span>
+            <span class="audit-leyenda">
+                <span class="audit-punto bg-primary"></span>
+                <span><strong>Operación normal:</strong> ingresos, altas y asistencias</span>
+            </span>
+        </div>
+    </div>
+</div>
+
+<form method="get" class="admin-panel mb-4 no-print">
+    <div class="admin-panel-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-6 col-lg-3">
+                <label for="mes" class="form-label fw-bold small">Mes</label>
+                <select name="mes" id="mes" class="form-select form-select-sm">
+                    {% for nombre in meses_nombres %}
+                        <option value="{{ forloop.counter }}" {% if mes_seleccionado == forloop.counter %}selected{% endif %}>{{ nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <label for="anio" class="form-label fw-bold small">Año</label>
+                <select name="anio" id="anio" class="form-select form-select-sm">
+                    {% for anio_opcion in anios_opciones %}
+                        <option value="{{ anio_opcion }}" {% if anio_seleccionado == anio_opcion %}selected{% endif %}>{{ anio_opcion }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-8 col-lg-4">
+                <label for="semana" class="form-label fw-bold small">Semana</label>
+                <select name="semana" id="semana" class="form-select form-select-sm">
+                    {% for valor, etiqueta in semanas_opciones %}
+                        <option value="{{ valor }}" {% if semana_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-4 col-lg-3 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary btn-sm flex-grow-1">
+                    <i class="bi bi-search me-1"></i>Consultar
+                </button>
+                <a href="{{ normal_url }}" class="btn btn-outline-secondary btn-sm" title="Limpiar filtros">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </a>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+            <a href="{{ anterior_url }}" class="btn btn-sm btn-outline-secondary no-print">
+                <i class="bi bi-chevron-left me-1"></i>Semana anterior
+            </a>
+            <a href="{{ siguiente_url }}" class="btn btn-sm btn-outline-secondary no-print">
+                Semana siguiente<i class="bi bi-chevron-right ms-1"></i>
+            </a>
+            <a href="{{ todo_url }}" class="btn btn-sm btn-outline-primary no-print">
+                Ver todo el mes
+            </a>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-4 no-print">
+    <div class="col-sm-6 col-xl-3">
+        <div class="admin-kpi" style="--admin-accent: var(--bs-primary);">
+            <i class="bi bi-list-check admin-kpi-icon"></i>
+            <div class="admin-kpi-label">Eventos en el rango</div>
+            <div class="admin-kpi-value">{{ total_eventos }}</div>
+            <div class="admin-kpi-meta">{{ etiqueta_rango }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="admin-kpi" style="--admin-accent: var(--bs-danger);">
+            <i class="bi bi-qr-code-scan admin-kpi-icon"></i>
+            <div class="admin-kpi-label">QR rechazados</div>
+            <div class="admin-kpi-value">{{ rechazos_qr }}</div>
+            <div class="admin-kpi-meta">Intentos que no terminaron en retiro</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="admin-kpi" style="--admin-accent: var(--bs-danger);">
+            <i class="bi bi-shield-x admin-kpi-icon"></i>
+            <div class="admin-kpi-label">Fallos de verificación</div>
+            <div class="admin-kpi-value">{{ fallos_2fa }}</div>
+            <div class="admin-kpi-meta">Códigos incorrectos al ingresar</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="admin-kpi" style="--admin-accent: var(--bs-warning);">
+            <i class="bi bi-person-x admin-kpi-icon"></i>
+            <div class="admin-kpi-label">Cambios de seguridad</div>
+            <div class="admin-kpi-value">{{ cambios_seguridad }}</div>
+            <div class="admin-kpi-meta">Revocaciones, claves y cuentas confirmadas</div>
+        </div>
+    </div>
+</div>
+
+<section class="admin-panel">
+    <div class="admin-panel-head no-print">
+        <h2 class="admin-panel-title"><i class="bi bi-clock-history me-2 text-primary"></i>Detalle de la bitácora</h2>
+        <span class="admin-chip">
+            {% if todo %}Hasta {{ max_impresion }} filas para imprimir{% else %}{{ por_pagina }} filas por página{% endif %}
+        </span>
+    </div>
+    <div class="admin-panel-body admin-panel-body--flush">
+        <div class="audit-scroll">
+            <table class="table table-hover align-middle admin-table audit-tabla">
+                <thead class="table-light">
+                    <tr>
+                        <th class="audit-col-fecha">Cuándo</th>
+                        <th class="audit-col-accion">Acción</th>
+                        <th>Quién</th>
+                        <th>Párvulo</th>
+                        <th class="audit-col-ip">Desde</th>
+                        <th>Detalle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for seccion in secciones %}
+                        <tr class="audit-seccion">
+                            <td colspan="6">{{ seccion.titulo }}</td>
+                        </tr>
+                        {% for fila in seccion.filas %}
+                            <tr>
+                                <td class="audit-col-fecha">{{ fila.fecha|date:"d/m/Y H:i" }}</td>
+                                <td class="audit-col-accion">
+                                    <span class="badge text-bg-{{ fila.color }}">{{ fila.accion_etiqueta }}</span>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">{{ fila.quien }}</div>
+                                    {% if fila.rut %}<div class="text-muted small">{{ fila.rut }}</div>{% endif %}
+                                </td>
+                                <td>{{ fila.parvulo }}</td>
+                                <td class="audit-col-ip"><code>{{ fila.ip }}</code></td>
+                                <td>
+                                    <div class="audit-detalle {% if fila.expandible and not todo %}audit-celda-detalle{% endif %}"
+                                         {% if fila.expandible and not todo %}id="detalle-{{ fila.evento.pk }}"{% endif %}>
+                                        {% if fila.expandible and not todo %}
+                                            <span class="audit-detalle-corto">{{ fila.detalle_corto }}</span>
+                                            <span class="audit-detalle-completo">{{ fila.detalle }}</span>
+                                        {% else %}
+                                            <span>{{ fila.detalle }}</span>
+                                        {% endif %}
+                                    </div>
+                                    {% if fila.expandible and not todo %}
+                                        <button type="button"
+                                                class="btn btn-link btn-sm p-0 audit-toggle"
+                                                data-detalle="detalle-{{ fila.evento.pk }}">
+                                            Ver más
+                                        </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-5">
+                                No hay acciones registradas en el rango seleccionado.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if hay_mas %}
+            <div class="alert alert-warning m-3 mb-0">
+                Hay más de {{ max_impresion }} eventos en este rango. Acota la semana para ver todo el detalle.
+            </div>
+        {% endif %}
+
+        {% if page_obj and page_obj.paginator.num_pages > 1 %}
+            <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 no-print" aria-label="Paginación de auditoría">
+                {% if pagina_anterior_url %}
+                    <a href="{{ pagina_anterior_url }}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-chevron-left me-1"></i>Anterior
+                    </a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+                <span class="text-muted small">
+                    Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+                    · {{ page_obj.paginator.count }} eventos
+                </span>
+                {% if pagina_siguiente_url %}
+                    <a href="{{ pagina_siguiente_url }}" class="btn btn-sm btn-outline-secondary">
+                        Siguiente<i class="bi bi-chevron-right ms-1"></i>
+                    </a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('[data-detalle]').forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            const celda = document.getElementById(boton.dataset.detalle);
+            if (!celda) { return; }
+            celda.classList.toggle('abierta');
+            boton.textContent = celda.classList.contains('abierta') ? 'Ver menos' : 'Ver más';
+        });
+    });
+    {% if todo %}
+        window.addEventListener('load', function () { window.print(); });
+    {% endif %}
+</script>
+{% endblock %}

@@ -107,6 +107,15 @@
                                            class="btn btn-sm btn-outline-primary" title="Editar">
                                             <i class="bi bi-pencil-square"></i>
                                         </a>
+                                        <form method="post"
+                                              action="{% url 'administrador:usuario_confirmar' usuario.pk %}"
+                                              onsubmit="return confirm('¿Marcar la cuenta de {{ usuario.get_full_name|escapejs }} como confirmada manualmente?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm btn-outline-success"
+                                                    title="Marcar cuenta como confirmada">
+                                                <i class="bi bi-patch-check"></i>
+                                            </button>
+                                        </form>
                                         {% if usuario.is_active %}
                                             <form method="post"
                                                   action="{% url 'administrador:usuario_desactivar' usuario.pk %}"

@@ -272,6 +272,7 @@
             if (respuestaJson.valido) {
                 resultado.innerHTML = '<div class="alert alert-success mb-0">'
                     + escapar(respuestaJson.mensaje) + '</div>';
+                window.mostrarToast(respuestaJson.mensaje, 'Retiro confirmado');
                 ocultarFirma();
             } else {
                 mensajeFirma.innerHTML = '<span class="text-danger">'

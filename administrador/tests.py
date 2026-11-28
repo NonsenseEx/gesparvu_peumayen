@@ -1,8 +1,9 @@
 import re
 import shutil
 import tempfile
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from io import BytesIO
+from unittest.mock import patch
 
 from django.core import mail
 from django.core.cache import cache
@@ -22,6 +23,7 @@ from docente.models import Asistencia, InformacionImportante, ObservacionPersona
 from recepcion.models import Retiro
 
 from administrador.models import Sala
+from . import views as administrador_views
 from .models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
 from .periodos import SESION_PERIODO_KEY, activar_periodo
 from .validators import calcular_dv, formatear_rut
@@ -1184,4 +1186,317 @@ class SegundoFactorTest(TestCase):
             EventoAuditoria.objects.filter(
                 accion=EventoAuditoria.Acciones.DOS_FACTORES_DESACTIVAR
             ).exists()
+        )
+
+
+class AuditoriaAmigableTest(TestCase):
+    """Bitácora propia: semanas fijas, 50 filas, lenguaje claro e impresión."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin-auditoria',
+            rut='90000001-1',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.docente = Usuario.objects.create_user(
+            username='docente-auditoria',
+            rut='90000002-2',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+        self.recepcion = Usuario.objects.create_user(
+            username='recepcion-auditoria',
+            rut='90000003-3',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        self.apoderado = Usuario.objects.create_user(
+            username='apoderado-auditoria',
+            rut='90000004-4',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.url = reverse('administrador:auditoria')
+        self.client.force_login(self.admin)
+
+    def _crear_evento(self, accion, detalle='Acción de prueba', cuando=None):
+        evento = EventoAuditoria.objects.create(
+            usuario=self.admin,
+            accion=accion,
+            detalle=detalle,
+        )
+        if cuando is not None:
+            EventoAuditoria.objects.filter(pk=evento.pk).update(fecha_hora=cuando)
+        return evento
+
+    def _momento(self, dia):
+        return timezone.make_aware(
+            datetime.combine(dia, time(12, 0)), timezone.get_current_timezone()
+        )
+
+    def test_solo_administracion_puede_consultar_la_bitacora(self):
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+        for usuario in (self.docente, self.recepcion, self.apoderado):
+            with self.subTest(usuario=usuario.username):
+                self.client.force_login(usuario)
+                self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_el_menu_lleva_a_la_vista_propia_y_no_al_admin_crudo(self):
+        respuesta = self.client.get(reverse('administrador:dashboard'))
+        html = respuesta.content.decode()
+
+        self.assertIn(reverse('administrador:auditoria'), html)
+        self.assertNotIn(
+            reverse('admin:administrador_eventoauditoria_changelist'), html
+        )
+
+    def test_por_defecto_muestra_la_semana_en_curso_y_etiqueta_el_rango(self):
+        hoy = timezone.localdate()
+        self._crear_evento(EventoAuditoria.Acciones.LOGIN, cuando=self._momento(hoy))
+        otra_semana = 8 if administrador_views._semana_del_mes(hoy) == 1 else 1
+        self._crear_evento(
+            EventoAuditoria.Acciones.QR_RECHAZADO,
+            cuando=self._momento(date(hoy.year, hoy.month, otra_semana)),
+        )
+
+        respuesta = self.client.get(self.url)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.context['semana_seleccionada'],
+            administrador_views._semana_del_mes(hoy),
+        )
+        self.assertEqual(len(respuesta.context['eventos']), 1)
+        self.assertContains(respuesta, 'Semana')
+        self.assertContains(respuesta, 'audit-scroll')
+
+    def test_ver_todo_el_mes_agrupa_ambas_semanas(self):
+        hoy = timezone.localdate()
+        self._crear_evento(EventoAuditoria.Acciones.LOGIN, cuando=self._momento(hoy))
+        otra_semana = 8 if administrador_views._semana_del_mes(hoy) == 1 else 1
+        self._crear_evento(
+            EventoAuditoria.Acciones.QR_RECHAZADO,
+            cuando=self._momento(date(hoy.year, hoy.month, otra_semana)),
+        )
+
+        respuesta = self.client.get(self.url, {'semana': 'todo'})
+
+        self.assertEqual(respuesta.context['semana_seleccionada'], 0)
+        self.assertEqual(len(respuesta.context['eventos']), 2)
+        self.assertEqual(len(respuesta.context['secciones']), 2)
+
+    def test_la_semana_5_de_febrero_sin_dias_no_muestra_eventos_de_marzo(self):
+        self._crear_evento(
+            EventoAuditoria.Acciones.LOGIN,
+            cuando=self._momento(date(2026, 3, 1)),
+        )
+
+        respuesta = self.client.get(self.url, {'anio': 2026, 'mes': 2, 'semana': 5})
+
+        self.assertEqual(respuesta.context['semana_seleccionada'], 5)
+        self.assertEqual(len(respuesta.context['eventos']), 0)
+        self.assertEqual(respuesta.context['total_eventos'], 0)
+
+    def test_la_paginacion_es_de_50_y_el_todo_imprime_completo(self):
+        for _ in range(51):
+            self._crear_evento(EventoAuditoria.Acciones.LOGIN)
+
+        primera = self.client.get(self.url)
+        self.assertEqual(len(primera.context['eventos']), 50)
+        self.assertTrue(primera.context['page_obj'].has_next())
+        self.assertContains(primera, 'Página 1 de 2')
+
+        segunda = self.client.get(self.url, {'page': 2})
+        self.assertEqual(len(segunda.context['eventos']), 1)
+
+        completa = self.client.get(self.url, {'todo': '1'})
+        self.assertEqual(len(completa.context['eventos']), 51)
+        self.assertIsNone(completa.context['page_obj'])
+        self.assertContains(completa, 'Imprimir este rango')
+        self.assertIn('todo=1', completa.context['print_url'])
+
+    def test_acciones_y_detalles_largos_son_amigables_y_expandibles(self):
+        detalle = 'Rechazo por autorización vencida. ' * 12
+        self._crear_evento(
+            EventoAuditoria.Acciones.QR_RECHAZADO,
+            detalle=detalle,
+        )
+
+        respuesta = self.client.get(self.url)
+        fila = respuesta.context['eventos'][0]
+
+        self.assertEqual(fila['accion_etiqueta'], 'QR rechazado')
+        self.assertEqual(fila['color'], 'danger')
+        self.assertTrue(fila['expandible'])
+        self.assertContains(respuesta, 'Ver más')
+        self.assertContains(respuesta, 'audit-detalle-completo')
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class VerificacionDeCuentaTest(TestCase):
+    """Confirmación semestral por correo, con 2FA sólo si ya está activo."""
+
+    def setUp(self):
+        cache.clear()
+        self.admin = Usuario.objects.create_user(
+            username='admin-confirmacion',
+            rut='91000001-1',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.usuario = Usuario.objects.create_user(
+            username='91000002-2',
+            rut='91000002-2',
+            rol=Usuario.Roles.APODERADO,
+            email='confirmacion@ejemplo.cl',
+            password='ClaveSegura123!',
+        )
+        self.usuario.ultima_confirmacion = timezone.now() - timedelta(days=31)
+        self.usuario.save(update_fields=['ultima_confirmacion'])
+        self.docente = Usuario.objects.create_user(
+            username='docente-confirmacion',
+            rut='91000003-3',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+        )
+
+    def _login(self):
+        return self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+
+    def _enlace_de_confirmacion(self):
+        cuerpo = mail.outbox[0].body
+        coincidencia = re.search(r'/cuenta/confirmar/([^/\s]+)/([^/\s]+)', cuerpo)
+        self.assertIsNotNone(coincidencia)
+        return coincidencia.group(1), coincidencia.group(2)
+
+    def test_vencido_envia_correo_y_no_autentica_hasta_confirmar(self):
+        respuesta = self._login()
+
+        self.assertEqual(respuesta.url, reverse('administrador:confirmar_cuenta'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertIn('confirmacion_cuenta_pendiente', self.client.session)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('Confirma tu cuenta', mail.outbox[0].subject)
+
+    def test_enlace_valido_confirma_ingresa_y_no_activa_2fa(self):
+        self._login()
+        uid, token = self._enlace_de_confirmacion()
+
+        respuesta = self.client.get(
+            reverse('administrador:confirmar_cuenta_token', args=[uid, token])
+        )
+
+        self.assertEqual(respuesta.url, reverse('apoderado:dashboard'))
+        self.assertEqual(int(self.client.session['_auth_user_id']), self.usuario.pk)
+        self.assertFalse(TOTPDevice.objects.filter(user=self.usuario).exists())
+        self.usuario.refresh_from_db()
+        self.assertGreater(
+            self.usuario.ultima_confirmacion,
+            timezone.now() - timedelta(minutes=5),
+        )
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                usuario=self.usuario,
+                accion=EventoAuditoria.Acciones.CUENTA_CONFIRMADA,
+                detalle__contains='correo',
+            ).exists()
+        )
+
+    def test_segundo_factor_y_confirmacion_se_encadenan(self):
+        dispositivo = TOTPDevice.objects.create(
+            user=self.usuario, name='GESPARVU', confirmed=True
+        )
+        self.assertEqual(
+            self._login().url, reverse('administrador:verificar_2fa')
+        )
+        codigo = f'{totp(dispositivo.bin_key, step=dispositivo.step, t0=dispositivo.t0, digits=dispositivo.digits):06d}'
+        respuesta = self.client.post(
+            reverse('administrador:verificar_2fa'), {'codigo': codigo}
+        )
+
+        self.assertEqual(respuesta.url, reverse('administrador:confirmar_cuenta'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+        uid, token = self._enlace_de_confirmacion()
+        self.client.get(
+            reverse('administrador:confirmar_cuenta_token', args=[uid, token])
+        )
+        self.assertEqual(int(self.client.session['_auth_user_id']), self.usuario.pk)
+
+    def test_sin_correo_lo_confirma_un_administrador_y_queda_auditoria(self):
+        self.usuario.email = ''
+        self.usuario.save(update_fields=['email'])
+        self.client.force_login(self.admin)
+
+        url = reverse('administrador:usuario_confirmar', args=[self.usuario.pk])
+        respuesta = self.client.post(url)
+        self.assertEqual(respuesta.status_code, 302)
+        self.usuario.refresh_from_db()
+        self.assertGreater(
+            self.usuario.ultima_confirmacion,
+            timezone.now() - timedelta(minutes=5),
+        )
+        self.assertTrue(
+            EventoAuditoria.objects.filter(
+                usuario=self.admin,
+                accion=EventoAuditoria.Acciones.CUENTA_CONFIRMADA,
+                detalle__contains='sin correo',
+            ).exists()
+        )
+
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.post(url).status_code, 403)
+
+    def test_la_confirmacion_manual_en_el_challenge_exige_administrador(self):
+        sesion = self.client.session
+        sesion[administrador_views.SESION_CONFIRMACION_KEY] = {
+            'user_id': self.usuario.pk,
+            'backend': 'django.contrib.auth.backends.ModelBackend',
+            'remember_me': False,
+        }
+        sesion.save()
+
+        respuesta = self.client.post(
+            reverse('administrador:confirmar_cuenta'),
+            {'accion': 'confirmar_manual'},
+        )
+
+        self.assertEqual(respuesta.status_code, 403)
+        self.usuario.refresh_from_db()
+        self.assertFalse(
+            EventoAuditoria.objects.filter(
+                accion=EventoAuditoria.Acciones.CUENTA_CONFIRMADA
+            ).exists()
+        )
+
+    def test_los_cortes_son_31_de_julio_y_31_de_diciembre(self):
+        self.assertEqual(
+            administrador_views._siguiente_corte(date(2026, 1, 1)),
+            date(2026, 7, 31),
+        )
+        self.assertEqual(
+            administrador_views._siguiente_corte(date(2026, 8, 1)),
+            date(2026, 12, 31),
+        )
+        self.assertEqual(
+            administrador_views._siguiente_corte(date(2026, 11, 27)),
+            date(2026, 12, 31),
+        )
+
+    def test_confirmar_cerca_del_corte_salta_al_siguiente_semestre(self):
+        hoy = date(2026, 12, 28)
+        ancla = administrador_views._ancla_confirmacion(self.usuario, hoy)
+
+        self.assertEqual(
+            administrador_views._fecha_de_referencia(ancla), date(2026, 12, 31)
+        )
+        self.usuario.ultima_confirmacion = ancla
+        self.usuario.save(update_fields=['ultima_confirmacion'])
+        self.assertEqual(
+            administrador_views._fecha_limite_confirmacion(self.usuario, hoy),
+            date(2027, 7, 31),
         )

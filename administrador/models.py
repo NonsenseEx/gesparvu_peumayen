@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import AbstractUser
+from django.utils import timezone
 
 
 # -----------------------------------------------------------------------------
@@ -146,6 +147,14 @@ class Usuario(AbstractUser):
         verbose_name="Sala asignada",
         help_text="Sala asignada (solo docentes; vacía permite elegir cualquier sala)",
     )
+    # Fecha de referencia de la verificación semestral. El valor por defecto da
+    # un mes de gracia tanto a cuentas nuevas como a las existentes al migrar.
+    ultima_confirmacion = models.DateTimeField(
+        default=timezone.now,
+        null=True,
+        blank=True,
+        verbose_name="Última confirmación de cuenta",
+    )
 
     def __str__(self):
         return f"{self.get_full_name()} ({self.get_rol_display()}) - {self.rut}"
@@ -218,6 +227,7 @@ class EventoAuditoria(models.Model):
         DOS_FACTORES_ACTIVAR = '2FA_ACTIVAR', 'Activación de segundo factor'
         DOS_FACTORES_DESACTIVAR = '2FA_DESACTIVAR', 'Desactivación de segundo factor'
         DOS_FACTORES_FALLIDO = '2FA_FALLIDO', 'Verificación de segundo factor fallida'
+        CUENTA_CONFIRMADA = 'CUENTA_CONFIRMADA', 'Cuenta confirmada'
 
     usuario = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'

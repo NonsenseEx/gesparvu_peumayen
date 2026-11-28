@@ -6,11 +6,12 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import BooleanField, Case, F, Q, Value, When
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from administrador.models import (
     EventoAuditoria,
@@ -501,6 +502,35 @@ def historial_retiros_view(request):
         'hasta': hasta_texto,
     }
     return render(request, 'apoderado/historial_retiros.html', context)
+
+
+# -----------------------------------------------------------------------------
+# Avisos in-app: el titular consulta los retiros nuevos para mostrar toasts.
+@login_required
+@require_GET
+def avisos_nuevos_view(request):
+    """Devuelve JSON con avisos sin leer del titular; no los marca como leídos."""
+    apoderado = _obtener_apoderado(request.user)
+    if apoderado is None:
+        raise PermissionDenied('Tu usuario no tiene un perfil de apoderado asociado.')
+
+    avisos = (
+        AvisoRetiro.objects.filter(destinatario=apoderado, leido=False)
+        .select_related('retiro__parvulo')
+        .order_by('-creado')[:5]
+    )
+    datos = []
+    for aviso in avisos:
+        parvulo = aviso.retiro.parvulo
+        nombre = f'{parvulo.nombre} {parvulo.apellido}'.strip() if parvulo else 'un párvulo'
+        hora = timezone.localtime(aviso.creado).strftime('%H:%M')
+        datos.append({
+            'id': aviso.pk,
+            'titulo': 'Retiro registrado',
+            'mensaje': f'Retiraron a {nombre} a las {hora}.',
+            'fecha': aviso.creado.isoformat(),
+        })
+    return JsonResponse({'avisos': datos})
 
 
 # -----------------------------------------------------------------------------

@@ -122,7 +122,7 @@
                             <a href="{% url 'administrador:promocion' %}" class="nav-link link-body-emphasis"><i class="bi bi-arrow-up-right-circle me-2"></i>Promoción de párvulos</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'admin:administrador_eventoauditoria_changelist' %}" class="nav-link link-body-emphasis"><i class="bi bi-shield-check me-2"></i>Auditoría</a>
+                            <a href="{% url 'administrador:auditoria' %}" class="nav-link link-body-emphasis"><i class="bi bi-shield-check me-2"></i>Auditoría</a>
                         </li>
                     {% elif user.perfil_apoderado or user.rol == 'APODERADO' %}
                         <li class="nav-item mb-1">
@@ -244,35 +244,38 @@
         }
     </script>
 
-    {# Avisos globales: solo personal operativo activo; nunca apoderados. #}
+    {# Toasts in-app: la función es común; cada rol decide qué eventos la dispara. #}
     {% if user.is_authenticated and user.is_active %}
-        {% if user.is_superuser or user.rol == 'ADMIN' or user.rol == 'DOCENTE' or user.rol == 'RECEPCION' %}
-            <script>
-                window.mostrarToast = function (mensaje, titulo) {
-                    const contenedor = document.getElementById('toastContainer');
-                    if (!contenedor || typeof bootstrap === 'undefined') {
-                        return;
-                    }
-                    const aviso = document.createElement('div');
-                    aviso.className = 'toast align-items-center text-bg-dark border-0';
-                    aviso.setAttribute('role', 'alert');
-                    aviso.setAttribute('aria-live', 'assertive');
-                    aviso.setAttribute('aria-atomic', 'true');
-                    aviso.innerHTML =
-                        '<div class="d-flex">' +
-                        '<div class="toast-body"><strong>' + (titulo || 'Aviso') + '</strong><br>' +
-                        String(mensaje || '').replace(/[<>&"]/g, function (caracter) {
-                            return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[caracter];
-                        }) + '</div>' +
-                        '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>' +
-                        '</div>';
-                    contenedor.appendChild(aviso);
-                    new bootstrap.Toast(aviso, { delay: 6000 }).show();
-                    aviso.addEventListener('hidden.bs.toast', function () {
-                        aviso.remove();
-                    });
-                };
+        <script>
+            window.mostrarToast = function (mensaje, titulo) {
+                const contenedor = document.getElementById('toastContainer');
+                if (!contenedor || typeof bootstrap === 'undefined') {
+                    return;
+                }
+                const aviso = document.createElement('div');
+                aviso.className = 'toast align-items-center text-bg-dark border-0';
+                aviso.setAttribute('role', 'alert');
+                aviso.setAttribute('aria-live', 'assertive');
+                aviso.setAttribute('aria-atomic', 'true');
+                aviso.innerHTML =
+                    '<div class="d-flex">' +
+                    '<div class="toast-body"><strong>' + (titulo || 'Aviso') + '</strong><br>' +
+                    String(mensaje || '').replace(/[<>&"]/g, function (caracter) {
+                        return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[caracter];
+                    }) + '</div>' +
+                    '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>' +
+                    '</div>';
+                contenedor.appendChild(aviso);
+                new bootstrap.Toast(aviso, { delay: 6000 }).show();
+                aviso.addEventListener('hidden.bs.toast', function () {
+                    aviso.remove();
+                });
+            };
+        </script>
 
+        {% if user.is_superuser or user.rol == 'ADMIN' or user.rol == 'DOCENTE' or user.rol == 'RECEPCION' %}
+            {# Avisos globales: solo personal operativo activo; nunca apoderados. #}
+            <script>
                 (function () {
                     const protocolo = window.location.protocol === 'https:' ? 'wss' : 'ws';
                     const url = protocolo + '://' + window.location.host + '/ws/chat/global/';
@@ -302,6 +305,40 @@
                     }
 
                     conectar();
+                })();
+            </script>
+        {% endif %}
+
+        {% if user.perfil_apoderado or user.rol == 'APODERADO' %}
+            {# Avisos de retiro del titular: polling simple, sin correo ni push. #}
+            <script>
+                (function () {
+                    const urlAvisos = "{% url 'apoderado:avisos_nuevos' %}";
+                    let vistos = [];
+                    try {
+                        vistos = JSON.parse(sessionStorage.getItem('avisosRetiroVistos') || '[]');
+                    } catch (error) {
+                        vistos = [];
+                    }
+
+                    async function consultarAvisos() {
+                        try {
+                            const respuesta = await fetch(urlAvisos, { headers: { 'X-Requested-With': 'fetch' } });
+                            if (!respuesta.ok) { return; }
+                            const datos = await respuesta.json();
+                            (datos.avisos || []).forEach(function (aviso) {
+                                if (vistos.indexOf(aviso.id) !== -1) { return; }
+                                vistos.push(aviso.id);
+                                window.mostrarToast(aviso.mensaje, aviso.titulo);
+                            });
+                            sessionStorage.setItem('avisosRetiroVistos', JSON.stringify(vistos.slice(-50)));
+                        } catch (error) {
+                            console.error('No se pudieron consultar los avisos de retiro', error);
+                        }
+                    }
+
+                    consultarAvisos();
+                    setInterval(consultarAvisos, 45000);
                 })();
             </script>
         {% endif %}

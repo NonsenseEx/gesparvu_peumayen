@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 27/11/2026 · Estado: **184 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 27/11/2026 · Estado: **201 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 48 pruebas
+## `administrador/tests.py` — 62 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -59,10 +59,24 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `SegundoFactorTest.test_limite_de_intentos_cierra_la_sesion_pendiente` | 5 verificaciones fallidas. | Sesión pendiente eliminada y vuelta al login. | 2FA · límite de intentos |
 | administrador/tests.py | `SegundoFactorTest.test_activacion_muestra_qr_y_entrega_ocho_respaldos` | Genera QR y confirma con TOTP. | Dispositivo confirmado; 8 `StaticToken`; evento `2FA_ACTIVAR`. | 2FA · enrolamiento |
 | administrador/tests.py | `SegundoFactorTest.test_desactivar_exige_contrasena_y_codigo` | Desactiva con contraseña inválida y luego válida. | Primero sigue activo; después se borra y registra `2FA_DESACTIVAR`. | 2FA · baja |
+| administrador/tests.py | `AuditoriaAmigableTest.test_solo_administracion_puede_consultar_la_bitacora` | Consulta la bitácora con administración y con otros tres roles. | HTTP 200 para administración; HTTP 403 para docente, recepción y apoderado. | Auditoría · permisos |
+| administrador/tests.py | `AuditoriaAmigableTest.test_el_menu_lleva_a_la_vista_propia_y_no_al_admin_crudo` | Abre el dashboard y revisa el enlace del menú lateral. | Enlaza a `administrador:auditoria`; no aparece el changelist de `EventoAuditoria`. | Auditoría · menú |
+| administrador/tests.py | `AuditoriaAmigableTest.test_por_defecto_muestra_la_semana_en_curso_y_etiqueta_el_rango` | Crea eventos en la semana actual y en otra; abre sin filtros. | Semana fija en curso; solo 1 evento; etiqueta "Semana" y contenedor `audit-scroll`. | Auditoría · default semanal |
+| administrador/tests.py | `AuditoriaAmigableTest.test_ver_todo_el_mes_agrupa_ambas_semanas` | Aplica `semana=todo` con eventos en dos semanas. | 2 eventos y 2 secciones agrupadas por semana. | Auditoría · vista mensual |
+| administrador/tests.py | `AuditoriaAmigableTest.test_la_semana_5_de_febrero_sin_dias_no_muestra_eventos_de_marzo` | Consulta febrero 2026, semana 5, con un evento el 1 de marzo. | Semana 5 seleccionada; 0 eventos y total 0; no filtra marzo. | Auditoría · semanas fijas |
+| administrador/tests.py | `AuditoriaAmigableTest.test_la_paginacion_es_de_50_y_el_todo_imprime_completo` | Crea 51 eventos y consulta página 1, página 2 y `todo=1`. | 50 filas por página; "Página 1 de 2"; impresión con 51 filas y sin paginación. | Auditoría · paginación e impresión |
+| administrador/tests.py | `AuditoriaAmigableTest.test_acciones_y_detalles_largos_son_amigables_y_expandibles` | Crea un `QR_RECHAZADO` con detalle extenso. | Etiqueta "QR rechazado", color `danger`, `expandible=True`, botón "Ver más" y texto completo. | Auditoría · lenguaje claro |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_vencido_envia_correo_y_no_autentica_hasta_confirmar` | Inicia sesión con una cuenta vencida. | Redirección a confirmación; sin autenticación; sesión pendiente; 1 correo enviado. | Verificación semestral · gate de login |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_enlace_valido_confirma_ingresa_y_no_activa_2fa` | Abre el enlace de correo y revisa el resultado. | Ingresa al dashboard; sin dispositivo TOTP; `ultima_confirmacion` actualizada y evento `CUENTA_CONFIRMADA`. | Verificación · correo y 2FA opt-in |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_segundo_factor_y_confirmacion_se_encadenan` | Activa TOTP, verifica código y confirma por correo. | Challenge 2FA y confirmación encadenados; usuario autenticado al final. | Verificación · convivencia con 2FA |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_sin_correo_lo_confirma_un_administrador_y_queda_auditoria` | Confirma manualmente una cuenta sin correo y lo intenta con docente. | 302 con administración; cuenta actualizada; evento del administrador; 403 para docente. | Verificación · confirmación manual |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_la_confirmacion_manual_en_el_challenge_exige_administrador` | Envía `confirmar_manual` desde una sesión pendiente sin usuario administrador. | HTTP 403; sin evento de confirmación. | Verificación · permisos del challenge |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_los_cortes_son_31_de_julio_y_31_de_diciembre` | Consulta los cortes para tres fechas de 2026. | 31/07 y 31/12 según corresponda. | Verificación · cortes fijos |
+| administrador/tests.py | `VerificacionDeCuentaTest.test_confirmar_cerca_del_corte_salta_al_siguiente_semestre` | Calcula ancla el 28/12 y vuelve a calcular el límite. | Ancla 31/12; límite 31/07 del año siguiente. | Verificación · gracia de 7 días |
 
 ---
 
-## `apoderado/tests.py` — 28 pruebas
+## `apoderado/tests.py` — 30 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -94,6 +108,8 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `GestionesDelTitularTest.test_estados_vigente_vencida_revocada_y_sin_vencimiento` | Crea autorizaciones con distintos estados. | Manager `vigentes()` devuelve solo las habilitadas; estados correctos. | Autorizados · estados |
 | apoderado/tests.py | `GestionesDelTitularTest.test_reactivar_autorizacion_revocada_no_duplica_la_fila` | Alta, revocación y nueva alta de la misma persona. | Una sola fila, vigente con fecha nueva; 2 altas y 1 baja auditadas. | Autorizados · reactivación |
 | apoderado/tests.py | `GestionesDelTitularTest.test_administracion_revoca_y_recepcion_no_puede_gestionar` | Recepción y administración abren la vista de autorizados. | 403 para recepción; 200 y revocación para administración. | Autorizados · permisos |
+| apoderado/tests.py | `AvisosParaToastTest.test_devuelve_solo_avisos_nuevos_del_titular` | El titular consulta el endpoint JSON de avisos. | HTTP 200; solo su aviso sin leer; mensaje con nombre y hora; aviso sigue sin leer. | Toasts in-app · polling del titular |
+| apoderado/tests.py | `AvisosParaToastTest.test_requiere_perfil_de_apoderado` | Un usuario de recepción consulta el endpoint. | HTTP 403; sin exponer avisos ajenos. | Toasts · permisos |
 
 ---
 
@@ -177,7 +193,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `recepcion/tests.py` — 28 pruebas
+## `recepcion/tests.py` — 29 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -209,6 +225,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_el_dashboard_no_duplica_al_mismo_parvulo_por_bloque` | Crea dos bloques del mismo párvulo en el día y abre el dashboard. | Una sola ENTRADA en los últimos movimientos, con la hora más reciente (15:20). | Recepción · movimientos sin duplicados |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_autorizacion_vencida_bloquea_el_retiro_con_qr` | Tercero con autorización vencida intenta retirar. | 403 con “vencida”; sin retiro; QR no consumido; evento `QR_RECHAZADO`. | Autorizados · vencimiento en retiro |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_autorizacion_revocada_no_aparece_en_la_validacion_del_qr` | Tercero revocado escanea su QR y confirma retiro. | Validación sin párvulos; confirmación 403 con “revocada”. | Autorizados · revocación en retiro |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_dashboard_incluye_toast_al_confirmar_retiro` | Abre el dashboard de recepción con ese rol. | HTTP 200; el JavaScript llama a `mostrarToast` con "Retiro confirmado". | Toasts in-app · confirmación local |
 
 ---
 
@@ -237,13 +254,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 48 |
-| apoderado/tests.py | 28 |
+| administrador/tests.py | 62 |
+| apoderado/tests.py | 30 |
 | docente/tests.py | 42 |
 | notificaciones/tests.py | 24 |
-| recepcion/tests.py | 28 |
+| recepcion/tests.py | 29 |
 | reportes/tests.py | 14 |
-| **Total** | **184** |
+| **Total** | **201** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -256,4 +273,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 184 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (47 compilados)`.
+Última ejecución: `Ran 201 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (49 compilados)`.
