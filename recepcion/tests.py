@@ -15,7 +15,12 @@ from django.utils import timezone
 from PIL import Image
 
 from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
-from apoderado.models import Apoderado, AutorizacionRetiro, AvisoRetiro
+from apoderado.models import (
+    Apoderado,
+    AutorizacionRetiro,
+    AvisoRetiro,
+    NotificacionApoderado,
+)
 from docente.models import Asistencia, BloqueAsistencia, Parvulo
 
 from .models import Retiro
@@ -279,6 +284,14 @@ class AsistenciaYRetiroTest(TestCase):
         self.assertEqual(aviso.destinatario, self.apoderado)
         self.assertFalse(aviso.leido)
         self.assertEqual(aviso.retiro.retirado_por, autorizado)
+        notificaciones = NotificacionApoderado.objects.filter(
+            tipo=NotificacionApoderado.Tipos.RETIRO_REGISTRADO
+        )
+        self.assertEqual(notificaciones.count(), 2)
+        self.assertEqual(
+            {n.destinatario_id for n in notificaciones},
+            {self.apoderado.pk, autorizado.pk},
+        )
 
     def test_autorizacion_vencida_bloquea_el_retiro_con_qr(self):
         autorizado_usuario = Usuario.objects.create_user(
@@ -495,17 +508,16 @@ class PeriodosRecepcionTest(TestCase):
         self.historico = PeriodoEscolar.objects.get(anio=2026, semestre=1)
         self.client.force_login(self.recepcionista)
 
-    def test_el_selector_de_periodos_esta_disponible_en_recepcion(self):
-        """Todos los roles ven el mismo selector global sin tocar el menú."""
+    def test_recepcion_no_ve_el_selector_de_periodos(self):
+        """Solo administración puede revisar semestres pasados o futuros."""
         respuesta = self.client.get(reverse('recepcion:dashboard'))
 
         self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, 'id="periodoSelector"')
-        self.assertContains(respuesta, '2026 · 1° semestre')
-        self.assertContains(respuesta, '2027 · 2° semestre')
+        self.assertNotContains(respuesta, 'id="periodoSelector"')
+        self.assertNotContains(respuesta, '2026 · 1° semestre')
 
-    def test_dashboard_y_listado_separan_la_asistencia_por_periodo(self):
-        """Un ingreso en 2026-1 no aparece al consultar 2026-2."""
+    def test_recepcion_ignora_el_periodo_del_get_y_sesion(self):
+        """El histórico queda oculto aunque llegue por GET o por sesión."""
         Asistencia.objects.create(
             parvulo=self.parvulo,
             fecha=timezone.localdate(),
@@ -513,6 +525,9 @@ class PeriodosRecepcionTest(TestCase):
             estado=Asistencia.EstadosAsistencia.PRESENTE,
             periodo=self.historico,
         )
+        sesion = self.client.session
+        sesion['periodo_escolar_id'] = self.historico.pk
+        sesion.save()
 
         pasado = self.client.get(
             reverse('recepcion:dashboard'), {'periodo': self.historico.pk}
@@ -523,16 +538,11 @@ class PeriodosRecepcionTest(TestCase):
         listado_pasado = self.client.get(
             reverse('recepcion:registro_asistencia'), {'periodo': self.historico.pk}
         )
-        listado_presente = self.client.get(
-            reverse('recepcion:registro_asistencia'), {'periodo': self.activo.pk}
-        )
 
-        self.assertEqual(
-            [m['tipo'] for m in pasado.context['ultimos_movimientos']], ['ENTRADA']
-        )
+        self.assertEqual(pasado.context['ultimos_movimientos'], [])
         self.assertEqual(presente.context['ultimos_movimientos'], [])
-        self.assertEqual(len(listado_pasado.context['asistencias_hoy']), 1)
-        self.assertEqual(len(listado_presente.context['asistencias_hoy']), 0)
+        self.assertEqual(len(listado_pasado.context['asistencias_hoy']), 0)
+        self.assertNotIn('periodo_escolar_id', self.client.session)
 
     def test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo(self):
         """El ingreso por RUN ignora el período que se esté revisando."""
@@ -542,7 +552,7 @@ class PeriodosRecepcionTest(TestCase):
 
         self.assertEqual(respuesta.status_code, 302)
         self.assertEqual(Asistencia.objects.get().periodo, self.activo)
-        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
+        self.assertIn(f'periodo={self.activo.pk}', respuesta.url)
 
 
 class ChatDeRecepcionTest(TestCase):
@@ -667,6 +677,14 @@ class ListaYComprobanteDeRetirosTest(TestCase):
         return retiro
 
     def test_la_lista_separa_los_retiros_de_hoy_por_periodo(self):
+        """La separación por período se usa desde administración."""
+        admin = Usuario.objects.create_user(
+            username='admin-periodos-retiros',
+            rut='68686868-8',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(admin)
         de_hoy = self._crear_retiro()
         de_hoy_historico = self._crear_retiro(periodo=self.historico)
         self._crear_retiro(

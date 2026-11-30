@@ -4,6 +4,7 @@ from datetime import date
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import BooleanField, Case, F, Q, Value, When
 from django.http import JsonResponse
@@ -29,7 +30,12 @@ from .forms import (
     ParvuloApoderadoForm,
     apoderados_habilitados_para_retiro,
 )
-from .models import Apoderado, AutorizacionRetiro, AvisoRetiro
+from .models import Apoderado, AutorizacionRetiro, AvisoRetiro, NotificacionApoderado
+from .notificaciones_service import (
+    notificar_alta_autorizado,
+    notificar_ficha_actualizada,
+    notificar_revocacion_autorizado,
+)
 from .services import generar_imagen_qr_base64, regenerar_token_qr
 
 
@@ -240,7 +246,12 @@ def editar_parvulo_view(request, parvulo_id):
     if request.method == 'POST':
         form = ParvuloApoderadoForm(request.POST, request.FILES, instance=parvulo)
         if form.is_valid():
+            hubo_cambios = bool(
+                set(form.changed_data) & set(ParvuloApoderadoForm.Meta.fields)
+            )
             form.save()
+            if hubo_cambios:
+                notificar_ficha_actualizada(parvulo, apoderado, actor=request.user)
             messages.success(
                 request,
                 f'Ficha de {parvulo.nombre} {parvulo.apellido} actualizada correctamente.',
@@ -369,6 +380,12 @@ def autorizados_view(request, parvulo_id=None):
                     parvulo=parvulo,
                     detalle=f'Autorizado {autorizacion.apoderado.rut} revocado por el titular',
                 )
+                notificar_revocacion_autorizado(
+                    parvulo,
+                    parvulo.apoderado_titular,
+                    autorizacion.apoderado,
+                    actor=request.user,
+                )
                 messages.success(
                     request,
                     f'{autorizacion.apoderado.nombres} {autorizacion.apoderado.apellidos} '
@@ -398,6 +415,9 @@ def autorizados_view(request, parvulo_id=None):
                 accion=EventoAuditoria.Acciones.ALTA_AUTORIZADO,
                 parvulo=parvulo,
                 detalle=f'Autorizado {autorizado.rut} con vigencia hasta {fecha.isoformat()}',
+            )
+            notificar_alta_autorizado(
+                parvulo, parvulo.apoderado_titular, autorizado, fecha, actor=request.user
             )
             messages.success(
                 request,
@@ -473,10 +493,12 @@ def historial_retiros_view(request):
         retiros = retiros.filter(parvulo_id=int(parvulo_texto))
 
     if request.method == 'POST' and request.POST.get('marcar_leidos'):
-        AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).update(
-            leido=True
-        )
-        messages.success(request, 'Avisos marcados como leídos.')
+        NotificacionApoderado.objects.filter(
+            destinatario=apoderado,
+            tipo=NotificacionApoderado.Tipos.RETIRO_REGISTRADO,
+            leido=False,
+        ).update(leido=True, leido_en=timezone.now())
+        messages.success(request, 'Avisos de retiro marcados como leídos.')
         return redirect(url_con_periodo(
             reverse('apoderado:historial_retiros'),
             periodo,
@@ -487,7 +509,11 @@ def historial_retiros_view(request):
             parvulo=parvulo_texto,
         ))
 
-    sin_leer = AvisoRetiro.objects.filter(destinatario=apoderado, leido=False).count()
+    sin_leer = NotificacionApoderado.objects.filter(
+        destinatario=apoderado,
+        tipo=NotificacionApoderado.Tipos.RETIRO_REGISTRADO,
+        leido=False,
+    ).count()
     context = {
         'apoderado': apoderado,
         'retiros': retiros.order_by('-fecha_hora'),
@@ -505,54 +531,102 @@ def historial_retiros_view(request):
 
 
 # -----------------------------------------------------------------------------
-# Avisos in-app: el titular consulta los retiros nuevos para mostrar toasts.
+# Bandeja in-app: historial de todos los cambios internos del apoderado.
+@login_required
+def notificaciones_view(request):
+    """Lista las notificaciones propias con filtros y paginación."""
+    apoderado = _exigir_perfil(request.user)
+    consulta = NotificacionApoderado.objects.filter(destinatario=apoderado)
+
+    tipo = request.GET.get('tipo') or request.POST.get('tipo') or ''
+    if tipo not in dict(NotificacionApoderado.Tipos.choices):
+        tipo = ''
+    estado = request.GET.get('estado') or request.POST.get('estado') or ''
+    if estado not in ('leidas', 'sin_leer'):
+        estado = ''
+    if tipo:
+        consulta = consulta.filter(tipo=tipo)
+    if estado == 'leidas':
+        consulta = consulta.filter(leido=True)
+    elif estado == 'sin_leer':
+        consulta = consulta.filter(leido=False)
+
+    if request.method == 'POST' and request.POST.get('marcar_todos'):
+        consulta.filter(leido=False).update(leido=True, leido_en=timezone.now())
+        messages.success(request, 'Notificaciones marcadas como leídas.')
+        return redirect(url_con_periodo(
+            reverse('apoderado:notificaciones'),
+            resolver_periodo(request),
+            tipo=tipo,
+            estado=estado,
+        ))
+
+    pagina = Paginator(consulta.select_related('parvulo', 'retiro'), 50).get_page(
+        request.GET.get('page')
+    )
+    return render(request, 'apoderado/notificaciones.html', {
+        'apoderado': apoderado,
+        'notificaciones': pagina,
+        'tipos': NotificacionApoderado.Tipos.choices,
+        'tipo_seleccionado': tipo,
+        'estado_seleccionado': estado,
+        'sin_leer': NotificacionApoderado.objects.filter(
+            destinatario=apoderado, leido=False
+        ).count(),
+    })
+
+
+# -----------------------------------------------------------------------------
+# Avisos in-app: el apoderado consulta las novedades para mostrar toasts.
 @login_required
 @require_GET
 def avisos_nuevos_view(request):
-    """Devuelve JSON con avisos sin leer del titular; no los marca como leídos."""
+    """Devuelve JSON con notificaciones sin leer; no las marca como leídas."""
     apoderado = _obtener_apoderado(request.user)
     if apoderado is None:
         raise PermissionDenied('Tu usuario no tiene un perfil de apoderado asociado.')
 
     avisos = (
-        AvisoRetiro.objects.filter(destinatario=apoderado, leido=False)
-        .select_related('retiro__parvulo')
+        NotificacionApoderado.objects.filter(destinatario=apoderado, leido=False)
+        .select_related('parvulo')
         .order_by('-creado')[:5]
     )
     datos = []
     for aviso in avisos:
-        parvulo = aviso.retiro.parvulo
-        nombre = f'{parvulo.nombre} {parvulo.apellido}'.strip() if parvulo else 'un párvulo'
-        hora = timezone.localtime(aviso.creado).strftime('%H:%M')
         datos.append({
             'id': aviso.pk,
-            'titulo': 'Retiro registrado',
-            'mensaje': f'Retiraron a {nombre} a las {hora}.',
+            'titulo': aviso.titulo,
+            'mensaje': aviso.mensaje,
             'fecha': aviso.creado.isoformat(),
+            'tipo': aviso.tipo,
+            'url': aviso.url or reverse('apoderado:notificaciones'),
         })
     return JsonResponse({'avisos': datos})
 
 
 # -----------------------------------------------------------------------------
-# Avisos in-app: marcar individualmente solo los avisos propios del titular.
+# Avisos in-app: marcar individualmente solo las notificaciones propias.
 @login_required
 @require_POST
 def marcar_aviso_leido_view(request, aviso_id):
-    """Marca como leído un aviso cuyo destinatario es el apoderado actual."""
+    """Marca como leída una notificación cuyo destinatario es el apoderado actual."""
     apoderado = _obtener_apoderado(request.user)
     if apoderado is None:
         raise PermissionDenied('Tu usuario no tiene un perfil de apoderado asociado.')
 
-    aviso = get_object_or_404(AvisoRetiro, pk=aviso_id, destinatario=apoderado)
+    aviso = get_object_or_404(
+        NotificacionApoderado, pk=aviso_id, destinatario=apoderado
+    )
     aviso.leido = True
-    aviso.save(update_fields=['leido'])
-    messages.success(request, 'Aviso marcado como leído.')
+    aviso.leido_en = timezone.now()
+    aviso.save(update_fields=['leido', 'leido_en'])
+    messages.success(request, 'Notificación marcada como leída.')
 
-    destino = request.POST.get('next') or reverse('apoderado:historial_retiros')
+    destino = request.POST.get('next') or reverse('apoderado:notificaciones')
     if not url_has_allowed_host_and_scheme(
         destino,
         allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
-        destino = reverse('apoderado:historial_retiros')
+        destino = reverse('apoderado:notificaciones')
     return redirect(destino)

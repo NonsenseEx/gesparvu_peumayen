@@ -29,6 +29,7 @@ from administrador.models import (
 from administrador.periodos import resolver_periodo, url_con_periodo
 from administrador.validators import formatear_rut
 from apoderado.models import Apoderado, AutorizacionRetiro, AvisoRetiro
+from apoderado.notificaciones_service import notificar_retiro
 from docente.bloques import bloque_para_hora, nota_fuera_de_horario
 from docente.models import Asistencia, Parvulo
 
@@ -486,6 +487,9 @@ def confirmar_retiro_view(request):
             'periodo': retiro.periodo,
         },
     )
+    notificar_retiro(retiro, parvulo.apoderado_titular, sufijo='titular')
+    if apoderado.pk != parvulo.apoderado_titular_id and apoderado.usuario_id:
+        notificar_retiro(retiro, apoderado, sufijo='retirador')
 
     parvulo.estado_actual = Parvulo.Estados.RETIRADO
     parvulo.save(update_fields=['estado_actual'])

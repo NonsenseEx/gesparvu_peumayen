@@ -16,7 +16,7 @@ from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
@@ -29,6 +29,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from .models import (
     EventoAuditoria,
+    ImportacionUsuarios,
     Usuario,
     PeriodoEscolar,
     Sala,
@@ -37,6 +38,7 @@ from .models import (
 )
 from .periodos import resolver_periodo, activar_periodo, url_con_periodo
 from .forms import (
+    ImportarUsuariosForm,
     RegistroApoderadoForm,
     UsuarioAdminCreateForm,
     UsuarioAdminUpdateForm,
@@ -45,9 +47,24 @@ from .forms import (
 from .mixins import rol_requerido
 from .validators import formatear_rut
 from apoderado.models import Apoderado, AutorizacionRetiro
+from apoderado.notificaciones_service import (
+    notificar_alta_autorizado,
+    notificar_cambio_titular,
+    notificar_cuenta_creada,
+    notificar_ficha_actualizada,
+    notificar_perfil_actualizado,
+    notificar_revocacion_autorizado,
+)
 from apoderado.services import generar_imagen_qr_base64
 from docente.models import Parvulo, Asistencia, Novedad
 
+from .services.importacion_usuarios import (
+    aplicar_importacion,
+    generar_plantilla,
+    generar_resultado,
+    parsear_archivo,
+    validar_filas,
+)
 from .kpis import (
     asistencia_del_periodo,
     informacion_importante_del_periodo,
@@ -1251,6 +1268,103 @@ def usuarios_lista_view(request):
     return render(request, 'administrador/usuarios_lista.html', context)
 
 
+def _importacion_para_admin(request, token):
+    """Solo el administrador que preparó la carga puede confirmarla o verla."""
+    return get_object_or_404(
+        ImportacionUsuarios, token=token, administrador=request.user
+    )
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def plantilla_usuarios_view(request):
+    """Descarga la plantilla de carga masiva con validaciones desplegables."""
+    respuesta = HttpResponse(
+        generar_plantilla().getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    respuesta['Content-Disposition'] = (
+        'attachment; filename="plantilla_carga_usuarios_gesparvu.xlsx"'
+    )
+    return respuesta
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def importar_usuarios_view(request):
+    """Sube, valida y deja en revisión una carga masiva (nada se aplica aún)."""
+    if request.method == 'POST':
+        form = ImportarUsuariosForm(request.POST, request.FILES)
+        if form.is_valid():
+            archivo = form.cleaned_data['archivo']
+            payload, errores = parsear_archivo(archivo)
+            if not errores:
+                payload, errores = validar_filas(payload)
+            if errores:
+                return render(request, 'administrador/usuario_importar.html', {
+                    'form': ImportarUsuariosForm(),
+                    'errores': errores,
+                })
+            importacion = ImportacionUsuarios.objects.create(
+                token=secrets.token_urlsafe(24),
+                administrador=request.user,
+                archivo_nombre=archivo.name,
+                payload=payload,
+            )
+            return render(request, 'administrador/usuario_importar_preview.html', {
+                'importacion': importacion,
+                'payload': payload,
+                'total': sum(len(filas) for filas in payload.values()),
+            })
+    else:
+        form = ImportarUsuariosForm()
+
+    return render(request, 'administrador/usuario_importar.html', {
+        'form': form,
+        'errores': [],
+    })
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def importar_usuarios_confirmar_view(request, token):
+    """Aplica la carga revisada en una sola transacción."""
+    importacion = _importacion_para_admin(request, token)
+    if importacion.estado == ImportacionUsuarios.Estados.APLICADO:
+        messages.info(request, 'Esta carga ya fue aplicada; no se duplicaron registros.')
+        return redirect('administrador:importar_resultado', token=importacion.token)
+
+    importacion.resultado = aplicar_importacion(importacion, request.user)
+    importacion.estado = ImportacionUsuarios.Estados.APLICADO
+    importacion.save(update_fields=['resultado', 'estado'])
+    messages.success(request, 'Carga masiva aplicada correctamente.')
+    return redirect('administrador:importar_resultado', token=importacion.token)
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def importar_usuarios_resultado_view(request, token):
+    """Muestra el resultado de una carga ya aplicada."""
+    importacion = _importacion_para_admin(request, token)
+    return render(request, 'administrador/usuario_importar_resultado.html', {
+        'importacion': importacion,
+        'resultado': importacion.resultado or {},
+    })
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def importar_usuarios_descargar_view(request, token):
+    """Entrega el Excel de resultado con las contraseñas generadas."""
+    importacion = _importacion_para_admin(request, token)
+    if importacion.estado != ImportacionUsuarios.Estados.APLICADO:
+        raise PermissionDenied('La carga todavía no fue aplicada.')
+    respuesta = HttpResponse(
+        generar_resultado(importacion.resultado or {}).getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    respuesta['Content-Disposition'] = (
+        f'attachment; filename="resultado_importacion_{importacion.pk}.xlsx"'
+    )
+    return respuesta
+
+
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def usuario_crear_view(request):
     """Crea una cuenta de apoderado, docente o recepción."""
@@ -1258,6 +1372,11 @@ def usuario_crear_view(request):
         form = UsuarioAdminCreateForm(request.POST, request.FILES)
         if form.is_valid():
             usuario = form.save()
+            perfil = getattr(usuario, 'perfil_apoderado', None)
+            if perfil is not None:
+                notificar_cuenta_creada(
+                    perfil, actor=request.user, foto_pendiente=not perfil.foto
+                )
             messages.success(
                 request,
                 f'Usuario {usuario.get_full_name()} creado correctamente.',
@@ -1289,9 +1408,23 @@ def usuario_editar_view(request, user_id):
     )
 
     if request.method == 'POST':
+        perfil = getattr(usuario, 'perfil_apoderado', None)
+        era_titular = perfil.es_titular if perfil is not None else None
         form = UsuarioAdminUpdateForm(request.POST, request.FILES, instance=usuario)
         if form.is_valid():
+            cambios = [
+                campo for campo in form.changed_data
+                if campo not in ('password1', 'password2')
+            ]
             usuario = form.save()
+            perfil = getattr(usuario, 'perfil_apoderado', None)
+            if perfil is not None:
+                if cambios:
+                    notificar_perfil_actualizado(perfil, actor=request.user)
+                if era_titular is not None and perfil.es_titular != era_titular:
+                    notificar_cambio_titular(
+                        None, perfil, actor=request.user, nuevo=perfil.es_titular
+                    )
             messages.success(
                 request,
                 f'Usuario {usuario.get_full_name()} actualizado correctamente.',
@@ -1454,9 +1587,25 @@ def parvulo_editar_view(request, parvulo_id):
     parvulo = get_object_or_404(Parvulo, pk=parvulo_id)
 
     if request.method == 'POST':
+        titular_anterior = parvulo.apoderado_titular
         form = ParvuloAdminForm(request.POST, request.FILES, instance=parvulo)
         if form.is_valid():
+            cambios = list(form.changed_data)
             parvulo = form.save()
+            if cambios:
+                notificar_ficha_actualizada(
+                    parvulo, parvulo.apoderado_titular, actor=request.user
+                )
+                if titular_anterior != parvulo.apoderado_titular:
+                    if titular_anterior is not None:
+                        notificar_cambio_titular(
+                            parvulo, titular_anterior, actor=request.user, nuevo=False
+                        )
+                    if parvulo.apoderado_titular is not None:
+                        notificar_cambio_titular(
+                            parvulo, parvulo.apoderado_titular,
+                            actor=request.user, nuevo=True,
+                        )
             messages.success(
                 request,
                 f'Ficha de {parvulo.nombre} {parvulo.apellido} actualizada correctamente.',
@@ -1494,6 +1643,12 @@ def autorizados_admin_view(request, parvulo_id):
                 accion=EventoAuditoria.Acciones.BAJA_AUTORIZADO,
                 parvulo=parvulo,
                 detalle=f'Autorizado {autorizacion.apoderado.rut} revocado por administración',
+            )
+            notificar_revocacion_autorizado(
+                parvulo,
+                parvulo.apoderado_titular,
+                autorizacion.apoderado,
+                actor=request.user,
             )
             messages.success(
                 request,

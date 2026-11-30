@@ -1,0 +1,51 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Resultado de importación - GESPARVU{% endblock %}
+{% block admin_title %}Resultado de la carga{% endblock %}
+{% block admin_subtitle %}{{ importacion.archivo_nombre }} · {{ importacion.creado|date:"d/m/Y H:i" }}{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:importar_descargar' importacion.token %}" class="btn btn-primary btn-sm">
+        <i class="bi bi-file-earmark-excel me-1"></i>Descargar Excel con contraseñas
+    </a>
+    <a href="{% url 'administrador:usuarios' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver a usuarios
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="alert alert-success">
+    <i class="bi bi-check2-circle me-2"></i>
+    Carga aplicada. Usuarios: {{ resultado.resumen.usuarios|default:0 }} ·
+    Párvulos: {{ resultado.resumen.parvulos|default:0 }} ·
+    Autorizados: {{ resultado.resumen.autorizados|default:0 }}.
+</div>
+
+<div class="admin-panel">
+    <div class="admin-panel-body">
+        <h5 class="fw-bold mb-3">Registros creados</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr><th>Tipo</th><th>RUN</th><th>Nombre</th><th>Detalle</th></tr>
+                </thead>
+                <tbody>
+                    {% for fila in resultado.creados %}
+                        <tr>
+                            <td>{{ fila.tipo }}</td>
+                            <td>{{ fila.run }}</td>
+                            <td>{{ fila.nombre }}</td>
+                            <td>{{ fila.detalle }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4" class="text-muted">No se crearon registros.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="text-muted small mb-0">
+            Las contraseñas no se muestran en pantalla: están en el Excel de resultado.
+            Guárdalo en un lugar seguro y entrégalo a cada persona responsable.
+        </p>
+    </div>
+</div>
+{% endblock %}

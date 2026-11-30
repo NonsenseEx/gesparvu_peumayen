@@ -23,8 +23,21 @@ from docente.models import Asistencia, InformacionImportante, ObservacionPersona
 from recepcion.models import Retiro
 
 from administrador.models import Sala
+from openpyxl import Workbook, load_workbook
+
 from . import views as administrador_views
-from .models import EventoAuditoria, PeriodoEscolar, Usuario, periodo_activo
+from .models import (
+    EventoAuditoria,
+    ImportacionUsuarios,
+    PeriodoEscolar,
+    Usuario,
+    periodo_activo,
+)
+from .services.importacion_usuarios import (
+    AUTORIZADOS_HEADERS,
+    PARVULOS_HEADERS,
+    USUARIOS_HEADERS,
+)
 from .periodos import SESION_PERIODO_KEY, activar_periodo
 from .validators import calcular_dv, formatear_rut
 
@@ -1500,3 +1513,269 @@ class VerificacionDeCuentaTest(TestCase):
             administrador_views._fecha_limite_confirmacion(self.usuario, hoy),
             date(2027, 7, 31),
         )
+
+
+def _rut_prueba(cuerpo):
+    """Construye un RUN válido para las pruebas de importación."""
+    return f'{cuerpo}-{calcular_dv(cuerpo)}'
+
+
+class ImportacionUsuariosTest(TestCase):
+    """La carga Excel se revisa, se aplica toda junta y entrega contraseñas."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin-importa',
+            rut=_rut_prueba('97000001'),
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+        self.ruts = {
+            'admin': _rut_prueba('97000010'),
+            'recepcion': _rut_prueba('97000011'),
+            'docente': _rut_prueba('97000012'),
+            'titular': _rut_prueba('97000013'),
+            'autorizado': _rut_prueba('97000014'),
+            'parvulo': _rut_prueba('97000015'),
+        }
+
+    def _excel(self, *, usuarios=None, parvulos=None, autorizados=None, formulas=False):
+        libro = Workbook()
+        libro.remove(libro.active)
+        hoja_usuarios = libro.create_sheet('Usuarios')
+        hoja_usuarios.append(USUARIOS_HEADERS)
+        if usuarios is None:
+            usuarios = [
+                [self.ruts['admin'], 'Nueva', 'Admin', '', '', 'ADMIN', '', '', ''],
+                [self.ruts['recepcion'], 'Nueva', 'Recepción', '', '', 'RECEPCION', '', '', ''],
+                [self.ruts['docente'], 'Nueva', 'Docente', '', '', 'DOCENTE', '', '3', ''],
+                [self.ruts['titular'], 'Ana', 'Titular', '', '+56911111111', 'APODERADO', '', '', 'SÍ'],
+                [self.ruts['autorizado'], 'Luis', 'Autorizado', '', '+56922222222', 'APODERADO', '', '', 'NO'],
+            ]
+        for fila in usuarios:
+            hoja_usuarios.append(fila)
+        if formulas:
+            hoja_usuarios['A2'] = '=1+1'
+
+        hoja_parvulos = libro.create_sheet('Párvulos')
+        hoja_parvulos.append(PARVULOS_HEADERS)
+        if parvulos is None:
+            parvulos = [[
+                self.ruts['parvulo'], 'Marta', 'Titular', '2020-05-01',
+                'NIVEL_MEDIO', '3', self.ruts['titular'], '', '', '', '',
+            ]]
+        for fila in parvulos:
+            hoja_parvulos.append(fila)
+
+        hoja_autorizados = libro.create_sheet('Autorizados')
+        hoja_autorizados.append(AUTORIZADOS_HEADERS)
+        if autorizados is None:
+            autorizados = [[self.ruts['parvulo'], self.ruts['autorizado'], '2026-12-31']]
+        for fila in autorizados:
+            hoja_autorizados.append(fila)
+
+        buffer = BytesIO()
+        libro.save(buffer)
+        return SimpleUploadedFile(
+            'carga.xlsx', buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+
+    def _preparar(self, archivo=None):
+        respuesta = self.client.post(
+            reverse('administrador:importar_usuarios'),
+            {'archivo': archivo or self._excel()},
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta
+
+    def test_la_plantilla_se_descarga_con_las_tres_hojas(self):
+        respuesta = self.client.get(reverse('administrador:plantilla_usuarios'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        libro = load_workbook(BytesIO(respuesta.content))
+        self.assertEqual(
+            ['Instrucciones', 'Usuarios', 'Párvulos', 'Autorizados'],
+            libro.sheetnames,
+        )
+        self.assertNotIn(
+            'contraseña',
+            [str(celda.value).lower() for celda in libro['Usuarios'][1]],
+        )
+
+    def test_solo_administracion_puede_importar(self):
+        rutas = [
+            reverse('administrador:plantilla_usuarios'),
+            reverse('administrador:importar_usuarios'),
+        ]
+        for indice, rol in enumerate((
+            Usuario.Roles.DOCENTE,
+            Usuario.Roles.RECEPCION,
+            Usuario.Roles.APODERADO,
+        ), start=1):
+            usuario = Usuario.objects.create_user(
+                username=f'no-admin-{rol}',
+                rut=_rut_prueba(f'98{indice:06d}'),
+                rol=rol,
+                password='ClaveSegura123!',
+            )
+            with self.subTest(rol=rol):
+                self.client.force_login(usuario)
+                for url in rutas:
+                    self.assertEqual(self.client.get(url).status_code, 403)
+                self.assertEqual(
+                    self.client.post(
+                        reverse('administrador:importar_usuarios'),
+                        {'archivo': self._excel()},
+                    ).status_code,
+                    403,
+                )
+        self.client.force_login(self.admin)
+
+    def test_preview_no_aplica_y_confirmo_crea_todos_los_registros(self):
+        respuesta = self._preparar()
+        self.assertContains(respuesta, 'Confirmar y aplicar carga')
+        importacion = ImportacionUsuarios.objects.get()
+        self.assertEqual(importacion.estado, ImportacionUsuarios.Estados.PENDIENTE)
+        self.assertNotIn('password', str(importacion.payload).lower())
+        self.assertFalse(Usuario.objects.exclude(pk=self.admin.pk).exists())
+
+        respuesta = self.client.post(
+            reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        importacion.refresh_from_db()
+        self.assertEqual(importacion.estado, ImportacionUsuarios.Estados.APLICADO)
+        self.assertEqual(len(importacion.resultado['creados']), 7)
+
+        administrado = Usuario.objects.get(username=self.ruts['admin'])
+        self.assertTrue(administrado.is_superuser)
+        self.assertTrue(administrado.is_staff)
+        self.assertEqual(administrado.rol, Usuario.Roles.ADMINISTRADOR)
+        docente = Usuario.objects.get(username=self.ruts['docente'])
+        self.assertEqual(docente.sala_id, '3')
+        self.assertEqual(docente.sala_nivel, 'NIVEL_MEDIO')
+
+        titular = Apoderado.objects.get(rut=self.ruts['titular'])
+        self.assertFalse(titular.foto)
+        self.assertTrue(titular.es_titular)
+        self.assertTrue(titular.notificaciones.filter(
+            tipo='CUENTA_CREADA'
+        ).exists())
+        self.assertTrue(titular.notificaciones.filter(
+            tipo='FOTO_PENDIENTE'
+        ).exists())
+
+        parvulo = Parvulo.objects.get(rut=self.ruts['parvulo'])
+        self.assertEqual(parvulo.apoderado_titular, titular)
+        autorizado = Apoderado.objects.get(rut=self.ruts['autorizado'])
+        self.assertFalse(autorizado.es_titular)
+        self.assertEqual(
+            autorizado.notificaciones.filter(tipo='CUENTA_CREADA').count(), 1
+        )
+
+    def test_el_excel_de_resultado_entrega_contraseñas_funcionales(self):
+        self._preparar()
+        importacion = ImportacionUsuarios.objects.get()
+        self.client.post(
+            reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
+        )
+        importacion.refresh_from_db()
+        creados = {
+            fila['run']: fila['contraseña']
+            for fila in importacion.resultado['creados']
+        }
+
+        from django.contrib.auth import authenticate
+        self.assertIsNotNone(
+            authenticate(
+                username=self.ruts['titular'],
+                password=creados[self.ruts['titular']],
+            )
+        )
+
+        respuesta = self.client.get(
+            reverse('administrador:importar_descargar', args=[importacion.token])
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        libro = load_workbook(BytesIO(respuesta.content))
+        filas = list(libro['Creados'].values)
+        self.assertEqual(filas[0][:5], ('Tipo', 'RUN', 'Nombre', 'Contraseña', 'Detalle'))
+        self.assertEqual(len(filas) - 1, 7)
+        self.assertTrue(all(fila[3] for fila in filas[1:] if fila[0] == 'Usuario'))
+
+    def test_un_error_no_crea_staging_ni_registros(self):
+        usuarios = [[
+            '11111111-0', 'Mal', 'RUN', '', '', 'DOCENTE', '', '3', ''
+        ]]
+        respuesta = self._preparar(self._excel(usuarios=usuarios))
+        self.assertContains(respuesta, 'no es válido')
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+        self.assertFalse(Usuario.objects.exclude(pk=self.admin.pk).exists())
+
+    def test_se_rechazan_formulas_extension_y_archivo_grande(self):
+        respuesta = self._preparar(self._excel(formulas=True))
+        self.assertContains(respuesta, 'no se permiten fórmulas')
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
+        texto = SimpleUploadedFile('carga.txt', b'no excel', content_type='text/plain')
+        respuesta = self.client.post(
+            reverse('administrador:importar_usuarios'), {'archivo': texto}
+        )
+        self.assertContains(respuesta, 'extensión .xlsx')
+
+        grande = SimpleUploadedFile(
+            'carga.xlsx', b'0' * (2 * 1024 * 1024 + 1),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        respuesta = self.client.post(
+            reverse('administrador:importar_usuarios'), {'archivo': grande}
+        )
+        self.assertContains(respuesta, 'no puede superar los 2 MB')
+
+    def test_un_token_no_puede_usarlo_otro_administrador(self):
+        self._preparar()
+        importacion = ImportacionUsuarios.objects.get()
+        otro = Usuario.objects.create_user(
+            username='otro-admin-importa',
+            rut=_rut_prueba('97000020'),
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(otro)
+        for nombre in ('importar_resultado', 'importar_descargar'):
+            self.assertEqual(
+                self.client.get(
+                    reverse(f'administrador:{nombre}', args=[importacion.token])
+                ).status_code,
+                404,
+            )
+        self.assertEqual(
+            self.client.post(
+                reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
+            ).status_code,
+            404,
+        )
+        importacion.refresh_from_db()
+        self.assertEqual(importacion.estado, ImportacionUsuarios.Estados.PENDIENTE)
+
+    def test_repetir_la_carga_no_resetea_contraseñas_ni_duplica(self):
+        self._preparar()
+        importacion = ImportacionUsuarios.objects.get()
+        self.client.post(
+            reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
+        )
+        usuarios = Usuario.objects.exclude(pk=self.admin.pk).count()
+
+        respuesta = self._preparar()
+        self.assertContains(respuesta, 'ya existe una cuenta')
+        self.assertEqual(ImportacionUsuarios.objects.count(), 1)
+        self.assertEqual(Usuario.objects.exclude(pk=self.admin.pk).count(), usuarios)
+
+        self.client.post(
+            reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
+        )
+        importacion.refresh_from_db()
+        self.assertEqual(importacion.estado, ImportacionUsuarios.Estados.APLICADO)
+        self.assertEqual(len(importacion.resultado['creados']), 7)

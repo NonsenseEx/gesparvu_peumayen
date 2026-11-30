@@ -3,7 +3,7 @@ from urllib.parse import urlencode
 
 from django.db import transaction
 
-from .models import PeriodoEscolar, periodo_activo
+from .models import PeriodoEscolar, Usuario, periodo_activo
 
 
 SESION_PERIODO_KEY = 'periodo_escolar_id'
@@ -16,19 +16,26 @@ def periodos_para_selector():
     return list(PeriodoEscolar.objects.order_by('anio', 'semestre'))
 
 
+def puede_elegir_periodo(usuario):
+    """Solo administración (o superusuario) puede consultar otros períodos."""
+    return bool(
+        getattr(usuario, 'is_authenticated', False)
+        and (
+            getattr(usuario, 'is_superuser', False)
+            or getattr(usuario, 'rol', None) == Usuario.Roles.ADMINISTRADOR
+        )
+    )
+
+
 def resolver_periodo(request):
     """Resuelve el período a consultar: GET, sesión y, por último, el activo.
 
-    Los docentes siempre consultan el período activo: no pueden cambiarlo por
-    GET, POST ni sesión. El resto de roles conserva el selector global.
+    Recepcionistas, docentes y apoderados trabajan siempre en el período
+    activo: no pueden cambiarlo por GET, POST ni sesión.
     """
     sesion = getattr(request, 'session', {})
     usuario = getattr(request, 'user', None)
-    if (
-        getattr(usuario, 'is_authenticated', False)
-        and not getattr(usuario, 'is_superuser', False)
-        and getattr(usuario, 'rol', None) == 'DOCENTE'
-    ):
+    if not puede_elegir_periodo(usuario):
         sesion.pop(SESION_PERIODO_KEY, None)
         return periodo_activo()
 

@@ -435,6 +435,27 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
                         perfil.delete()
         return user
 
+class ImportarUsuariosForm(forms.Form):
+    """Acepta solo el Excel de carga masiva generado desde la plantilla."""
+
+    MAXIMO_MB = 2
+
+    archivo = forms.FileField(
+        label='Archivo Excel (.xlsx)',
+        help_text='Descarga la plantilla, complétala y súbela para revisarla antes de aplicar.',
+    )
+
+    def clean_archivo(self):
+        archivo = self.cleaned_data['archivo']
+        if not archivo.name.lower().endswith('.xlsx'):
+            raise ValidationError('El archivo debe tener extensión .xlsx.')
+        if archivo.size > self.MAXIMO_MB * 1024 * 1024:
+            raise ValidationError(
+                f'El archivo no puede superar los {self.MAXIMO_MB} MB.'
+            )
+        return archivo
+
+
 class ParvuloAdminForm(forms.ModelForm):
     """Creación y edición de la ficha de un párvulo."""
 

@@ -67,6 +67,23 @@ urlpatterns = [
     path('docentes/', views.docentes_lista_view, name='docentes'),
     path('apoderados/', views.apoderados_lista_view, name='apoderados'),
     path('usuarios/', views.usuarios_lista_view, name='usuarios'),
+    path('usuarios/plantilla/', views.plantilla_usuarios_view, name='plantilla_usuarios'),
+    path('usuarios/importar/', views.importar_usuarios_view, name='importar_usuarios'),
+    path(
+        'usuarios/importar/<str:token>/confirmar/',
+        views.importar_usuarios_confirmar_view,
+        name='importar_usuarios_confirmar',
+    ),
+    path(
+        'usuarios/importar/<str:token>/resultado/',
+        views.importar_usuarios_resultado_view,
+        name='importar_resultado',
+    ),
+    path(
+        'usuarios/importar/<str:token>/descargar/',
+        views.importar_usuarios_descargar_view,
+        name='importar_descargar',
+    ),
     path('usuarios/nuevo/', views.usuario_crear_view, name='usuario_crear'),
     path('usuarios/<int:user_id>/editar/', views.usuario_editar_view, name='usuario_editar'),
     path('usuarios/<int:user_id>/desactivar/', views.usuario_desactivar_view, name='usuario_desactivar'),

@@ -1,0 +1,64 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Importar usuarios - GESPARVU{% endblock %}
+{% block admin_title %}Importar usuarios desde Excel{% endblock %}
+{% block admin_subtitle %}Alternativa a los scripts: completa la plantilla, súbela y revisa antes de aplicar.{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:plantilla_usuarios' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-download me-1"></i>Descargar plantilla
+    </a>
+    <a href="{% url 'administrador:usuarios' %}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver a usuarios
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="admin-panel">
+            <div class="admin-panel-body">
+                {% if errores %}
+                    <div class="alert alert-danger">
+                        <strong>Revisa el archivo:</strong>
+                        <ul class="mb-0 mt-2">
+                            {% for error in errores %}<li>{{ error }}</li>{% endfor %}
+                        </ul>
+                        <small class="d-block mt-2">No se creó ningún registro.</small>
+                    </div>
+                {% endif %}
+                <form method="post" enctype="multipart/form-data" class="row g-3">
+                    {% csrf_token %}
+                    <div class="col-12">
+                        <label for="{{ form.archivo.id_for_label }}" class="form-label fw-bold">{{ form.archivo.label }}</label>
+                        {{ form.archivo }}
+                        {% if form.archivo.errors %}
+                            <div class="text-danger small mt-1">{{ form.archivo.errors|striptags }}</div>
+                        {% endif %}
+                        <div class="form-text">{{ form.archivo.help_text }}</div>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-file-earmark-check me-1"></i>Validar y preparar carga
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="admin-panel">
+            <div class="admin-panel-body">
+                <h5 class="fw-bold">Antes de subir</h5>
+                <ul class="small mb-0">
+                    <li>Hojas: <strong>Usuarios</strong> y <strong>Párvulos</strong> (Autorizados es opcional).</li>
+                    <li>Roles: ADMIN, RECEPCION, DOCENTE y APODERADO.</li>
+                    <li>Sin columna de contraseña ni de foto.</li>
+                    <li>Las contraseñas se generan al aplicar y se entregan en el Excel de resultado.</li>
+                    <li>La foto queda pendiente y se avisa al apoderado en su bandeja.</li>
+                    <li>Si hay errores, la carga es todo o nada.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

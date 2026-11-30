@@ -1,0 +1,60 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Revisar carga - GESPARVU{% endblock %}
+{% block admin_title %}Revisión de la carga{% endblock %}
+{% block admin_subtitle %}{{ importacion.archivo_nombre }} · {{ total }} filas · preparada por {{ importacion.administrador.get_full_name }}{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:importar_usuarios' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Subir otro archivo
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="alert alert-warning">
+    <i class="bi bi-shield-check me-2"></i>
+    Todavía no se creó ningún registro. Confirma solo después de revisar el detalle.
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="admin-kpi"><div class="admin-kpi-label">Usuarios</div><div class="admin-kpi-value">{{ payload.usuarios|length }}</div></div></div>
+    <div class="col-md-4"><div class="admin-kpi"><div class="admin-kpi-label">Párvulos</div><div class="admin-kpi-value">{{ payload.parvulos|length }}</div></div></div>
+    <div class="col-md-4"><div class="admin-kpi"><div class="admin-kpi-label">Autorizados</div><div class="admin-kpi-value">{{ payload.autorizados|length }}</div></div></div>
+</div>
+
+{% for titulo, filas in payload.items %}
+    {% if filas %}
+        <div class="admin-panel mb-4">
+            <div class="admin-panel-body">
+                <h5 class="fw-bold mb-3">{{ titulo|title }}</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                {% for clave, valor in filas.0.items %}
+                                    {% if clave != 'fila' %}<th>{{ clave }}</th>{% endif %}
+                                {% endfor %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for fila in filas %}
+                                <tr>
+                                    {% for clave, valor in fila.items %}
+                                        {% if clave != 'fila' %}<td>{{ valor|default:'—' }}</td>{% endif %}
+                                    {% endfor %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endfor %}
+
+<form method="post" action="{% url 'administrador:importar_usuarios_confirmar' importacion.token %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-success btn-lg">
+        <i class="bi bi-check2-circle me-2"></i>Confirmar y aplicar carga
+    </button>
+</form>
+{% endblock %}

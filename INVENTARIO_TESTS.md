@@ -1,13 +1,13 @@
 # Inventario de pruebas — GESPARVU Peumayén
 
-Fecha: 27/11/2026 · Estado: **201 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
+Fecha: 29/11/2026 · Estado: **213 tests, todos OK** · Verificación: `.\scripts\verificar.ps1`
 
 Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cubierta**.
 `Testing` es el módulo (archivo `tests.py`); `nombre` es el método de prueba.
 
 ---
 
-## `administrador/tests.py` — 62 pruebas
+## `administrador/tests.py` — 70 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -73,10 +73,18 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `VerificacionDeCuentaTest.test_la_confirmacion_manual_en_el_challenge_exige_administrador` | Envía `confirmar_manual` desde una sesión pendiente sin usuario administrador. | HTTP 403; sin evento de confirmación. | Verificación · permisos del challenge |
 | administrador/tests.py | `VerificacionDeCuentaTest.test_los_cortes_son_31_de_julio_y_31_de_diciembre` | Consulta los cortes para tres fechas de 2026. | 31/07 y 31/12 según corresponda. | Verificación · cortes fijos |
 | administrador/tests.py | `VerificacionDeCuentaTest.test_confirmar_cerca_del_corte_salta_al_siguiente_semestre` | Calcula ancla el 28/12 y vuelve a calcular el límite. | Ancla 31/12; límite 31/07 del año siguiente. | Verificación · gracia de 7 días |
+| administrador/tests.py | `ImportacionUsuariosTest.test_la_plantilla_se_descarga_con_las_tres_hojas` | Descarga la plantilla y abre el libro con openpyxl. | HTTP 200; hojas Instrucciones, Usuarios, Párvulos y Autorizados; sin columna de contraseña. | Carga masiva · plantilla |
+| administrador/tests.py | `ImportacionUsuariosTest.test_solo_administracion_puede_importar` | Intenta descargar la plantilla y subir un archivo con docente, recepción y apoderado. | HTTP 403 en todas las rutas y en el POST; solo administración continúa. | Carga masiva · permisos |
+| administrador/tests.py | `ImportacionUsuariosTest.test_preview_no_aplica_y_confirmo_crea_todos_los_registros` | Prepara una carga con 5 usuarios, 1 párvulo y 1 autorizado; revisa y confirma. | Preview sin registros ni contraseñas en el payload; confirmación crea 7 registros, admin superusuario, docente en sala 3, titular con avisos de cuenta y foto; estado APLICADO. | Carga masiva · staging y aplicación atómica |
+| administrador/tests.py | `ImportacionUsuariosTest.test_el_excel_de_resultado_entrega_contraseñas_funcionales` | Confirma la carga, autentica con una contraseña generada y descarga el resultado. | Autenticación correcta; Excel `Creados` con 7 filas, contraseñas funcionales y columnas Tipo/RUN/Nombre/Contraseña/Detalle. | Carga masiva · entrega de credenciales |
+| administrador/tests.py | `ImportacionUsuariosTest.test_un_error_no_crea_staging_ni_registros` | Sube un Excel con un RUN inválido. | Mensaje "no es válido"; sin staging ni usuarios creados. | Carga masiva · validación |
+| administrador/tests.py | `ImportacionUsuariosTest.test_se_rechazan_formulas_extension_y_archivo_grande` | Prueba una fórmula, extensión `.txt` y archivo mayor a 2 MB. | Mensajes de fórmula, extensión y tamaño; sin staging. | Carga masiva · seguridad del archivo |
+| administrador/tests.py | `ImportacionUsuariosTest.test_un_token_no_puede_usarlo_otro_administrador` | Otro administrador intenta ver, descargar y confirmar la carga ajena. | HTTP 404 en las tres acciones; la carga sigue PENDIENTE. | Carga masiva · aislamiento por administrador |
+| administrador/tests.py | `ImportacionUsuariosTest.test_repetir_la_carga_no_resetea_contraseñas_ni_duplica` | Repite el archivo y vuelve a confirmar el token original. | Segundo staging rechazado por "ya existe una cuenta"; sin duplicados; el token original sigue APLICADO con 7 creados. | Carga masiva · idempotencia |
 
 ---
 
-## `apoderado/tests.py` — 30 pruebas
+## `apoderado/tests.py` — 34 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -86,20 +94,20 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `FichaDelApoderadoTest.test_el_titular_actualiza_la_ficha_pero_no_la_identidad` | El titular edita salud y contacto de emergencia. | Redirección 302; cambios persistidos; nombre del párvulo intacto. | Edición de ficha · límites de edición |
 | apoderado/tests.py | `FichaDelApoderadoTest.test_un_apoderado_no_relacionado_no_puede_editar` | Un apoderado ajeno envía un POST malicioso de edición. | HTTP 404; el dato malicioso no se guarda. | Seguridad · edición |
 | apoderado/tests.py | `GestionesDelTitularTest.test_el_titular_registra_informacion_y_el_autorizado_no_puede` | El titular registra información importante y luego prueba el acceso del autorizado. | 302 y registro con `registrado_por=titular`; autorizado recibe 403 en GET y POST; total sigue en 1. | Información importante · permisos |
-| apoderado/tests.py | `GestionesDelTitularTest.test_el_titular_asigna_y_quita_un_autorizado_registrado` | El titular asigna y después retira a un autorizado registrado. | 302 en ambas acciones; el autorizado entra y sale de `terceros_autorizados`. | Autorizados para retiro |
+| apoderado/tests.py | `GestionesDelTitularTest.test_el_titular_asigna_y_revoca_un_autorizado_registrado` | El titular asigna y después retira a un autorizado registrado. | 302 en ambas acciones; el autorizado entra y sale de `terceros_autorizados`. | Autorizados para retiro |
 | apoderado/tests.py | `GestionesDelTitularTest.test_el_menu_muestra_las_gestiones_solo_al_titular` | Compara el portal del titular y del autorizado. | Titular ve información importante, autorizados e historial; autorizado no ve las dos primeras. | Portal apoderado · menú por rol |
 | apoderado/tests.py | `GestionesDelTitularTest.test_el_historial_separa_retiros_del_titular_y_del_autorizado` | Crea un retiro del titular y otro del autorizado y aplica los filtros. | 2 retiros en "Todos", 1 en "Titular" y 1 en "Autorizado" con el flag correcto. | Historial de retiros · filtro |
-| apoderado/tests.py | `AvisoDeRetiroTest.test_marcar_todos_como_leidos` | Envía el POST `marcar_leidos` en el historial. | Redirección 302; el aviso queda con `leido=True`. | Notificaciones in-app |
+| apoderado/tests.py | `AvisoDeRetiroTest.test_marcar_todos_como_leidos` | Envía el POST `marcar_leidos` en el historial. | Redirección 302; la notificación queda con `leido=True` y `leido_en`. | Bandeja in-app · lectura masiva |
 | apoderado/tests.py | `AvisoDeRetiroTest.test_un_autorizado_solo_ve_sus_propios_retiros` | Un autorizado consulta el historial tras un retiro propio. | 1 solo retiro en el contexto, realizado por ese autorizado. | Historial · ámbito del autorizado |
-| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_separa_los_retiros_por_periodo` | Crea retiros en 2026-1 y 2026-2 y filtra por cada período. | Cada consulta devuelve únicamente el retiro de su período. | E1 · historial por período |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_apoderado_siempre_ve_solo_el_periodo_activo` | Crea retiros en 2026-1 y 2026-2 y filtra por cada período. | Ambas consultas devuelven solo el retiro de 2026-2; el histórico queda oculto. | Períodos · historial del apoderado |
 | apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_filtra_por_rango_de_fechas` | Filtra por `desde=2026-03-01&hasta=2026-03-31` y por una fecha inválida. | Solo el retiro de marzo; con fecha inválida se devuelven todos. | E1 · historial por fechas |
 | apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_historial_filtra_por_sala_y_parvulo` | Crea retiros en las salas 3 y 7 y filtra por sala y por párvulo. | Cada filtro devuelve únicamente el retiro correspondiente. | E1 · historial por sala y párvulo |
-| apoderado/tests.py | `FiltrosDelApoderadoTest.test_los_filtros_sobreviven_al_marcar_todos_como_leidos` | Envía `marcar_leidos` con período, sala, párvulo, tipo y fechas. | 302 conservando los cinco filtros en la URL; el aviso queda leído. | E1 · persistencia de filtros |
-| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_dashboard_del_apoderado_respeta_el_periodo` | Compara los retiros recientes del portal en 2026-1 y 2026-2. | Cada período muestra 1 retiro correspondiente a su etiqueta. | E1 · dashboard apoderado |
-| apoderado/tests.py | `FiltrosDelApoderadoTest.test_la_informacion_nueva_va_al_activo_aunque_se_consulte_otro` | Publica información importante revisando 2026-1. | Registro creado en 2026-2; redirección conserva `periodo=2026-1`. | E1 · altas al activo |
-| apoderado/tests.py | `AvisoIndividualTest.test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial` | El titular envía POST al aviso propio con `next` interno. | 302 al historial; aviso con `leido=True`. | E1 · aviso individual |
-| apoderado/tests.py | `AvisoIndividualTest.test_un_apoderado_no_puede_marcar_el_aviso_de_otro` | Otro apoderado intenta marcar el aviso ajeno. | HTTP 404; el aviso sigue sin leer. | E1 · seguridad de avisos |
-| apoderado/tests.py | `AvisoIndividualTest.test_un_next_externo_no_desvia_la_redireccion` | Envía `next` apuntando a un dominio externo. | 302 al historial local, sin redirección abierta. | E1 · redirección segura |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_los_filtros_sobreviven_al_marcar_todos_como_leidos` | Envía `marcar_leidos` con período, sala, párvulo, tipo y fechas. | 302 conservando los filtros, con el período forzado al activo; la notificación de retiro queda leída. | Períodos · persistencia de filtros |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_el_dashboard_del_apoderado_usa_siempre_el_periodo_activo` | Compara los retiros recientes del portal en 2026-1 y 2026-2. | Ambas consultas muestran 1 retiro de 2026-2, aunque se pida el histórico por GET. | Períodos · dashboard apoderado |
+| apoderado/tests.py | `FiltrosDelApoderadoTest.test_la_informacion_nueva_va_al_activo_aunque_se_consulte_otro` | Publica información importante revisando 2026-1. | Registro creado en 2026-2; redirección fuerza `periodo=2026-2`. | Períodos · altas al activo |
+| apoderado/tests.py | `AvisoIndividualTest.test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial` | El titular envía POST a la notificación propia con `next` interno. | 302 al historial; notificación con `leido=True` y `leido_en`. | Bandeja in-app · aviso individual |
+| apoderado/tests.py | `AvisoIndividualTest.test_un_apoderado_no_puede_marcar_el_aviso_de_otro` | Otro apoderado intenta marcar la notificación ajena. | HTTP 404; la notificación sigue sin leer. | Bandeja in-app · seguridad |
+| apoderado/tests.py | `AvisoIndividualTest.test_un_next_externo_no_desvia_la_redireccion` | Envía `next` apuntando a un dominio externo. | 302 a la bandeja local, sin redirección abierta. | Bandeja in-app · redirección segura |
 | apoderado/tests.py | `AnotacionesDelTitularTest.test_el_titular_ve_la_anotacion_y_puede_acusar_recibo` | El titular abre la ficha, acusa recibo y vuelve a consultarla. | Anotación visible; 302; estado ACUSADA, acusada por el titular con fecha y evento `ACUSAR_ANOTACION`; la ficha muestra "Acusada el". | E3-B · acuse del titular |
 | apoderado/tests.py | `AnotacionesDelTitularTest.test_un_tercero_autorizado_no_ve_ni_acusa_la_anotacion` | Un tercero autorizado abre la ficha e intenta acusar. | HTTP 200 sin anotaciones ni botón; POST con HTTP 403; la anotación sigue PENDIENTE. | E3-B · permisos de acuse |
 | apoderado/tests.py | `AnotacionesDelTitularTest.test_una_anotacion_retirada_no_aparece_en_el_portal` | Retira una anotación y abre la ficha como titular. | El texto retirado no aparece y el portal indica que no hay anotaciones. | E3-B · baja lógica en portal |
@@ -108,8 +116,12 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | apoderado/tests.py | `GestionesDelTitularTest.test_estados_vigente_vencida_revocada_y_sin_vencimiento` | Crea autorizaciones con distintos estados. | Manager `vigentes()` devuelve solo las habilitadas; estados correctos. | Autorizados · estados |
 | apoderado/tests.py | `GestionesDelTitularTest.test_reactivar_autorizacion_revocada_no_duplica_la_fila` | Alta, revocación y nueva alta de la misma persona. | Una sola fila, vigente con fecha nueva; 2 altas y 1 baja auditadas. | Autorizados · reactivación |
 | apoderado/tests.py | `GestionesDelTitularTest.test_administracion_revoca_y_recepcion_no_puede_gestionar` | Recepción y administración abren la vista de autorizados. | 403 para recepción; 200 y revocación para administración. | Autorizados · permisos |
-| apoderado/tests.py | `AvisosParaToastTest.test_devuelve_solo_avisos_nuevos_del_titular` | El titular consulta el endpoint JSON de avisos. | HTTP 200; solo su aviso sin leer; mensaje con nombre y hora; aviso sigue sin leer. | Toasts in-app · polling del titular |
+| apoderado/tests.py | `AvisosParaToastTest.test_devuelve_solo_avisos_nuevos_del_titular` | El titular consulta el endpoint JSON de avisos. | HTTP 200; solo su notificación sin leer, con tipo `RETIRO_REGISTRADO`, nombre y hora; sigue sin leer. | Toasts in-app · polling del titular |
 | apoderado/tests.py | `AvisosParaToastTest.test_requiere_perfil_de_apoderado` | Un usuario de recepción consulta el endpoint. | HTTP 403; sin exponer avisos ajenos. | Toasts · permisos |
+| apoderado/tests.py | `BandejaDeNotificacionesTest.test_la_bandeja_es_privada_y_filtra_por_tipo_y_estado` | Crea notificaciones propias y ajenas y aplica filtros de tipo y estado. | Solo 2 propias; sin mensaje ajeno; "2 sin leer"; cada filtro devuelve las correctas. | Bandeja in-app · privacidad y filtros |
+| apoderado/tests.py | `BandejaDeNotificacionesTest.test_marcar_todos_y_marcar_individual_dejan_fecha` | Marca todas con un filtro de tipo y luego una individual. | Solo la filtrada queda leída en la primera acción; la individual queda leída con `leido_en`; redirección a la bandeja. | Bandeja in-app · acuse de lectura |
+| apoderado/tests.py | `BandejaDeNotificacionesTest.test_el_toast_entrega_tipo_y_destino_de_la_bandeja` | Consulta el endpoint JSON con una notificación de foto pendiente. | JSON con tipo `FOTO_PENDIENTE`, título y URL a generar QR. | Toasts in-app · enlace a la bandeja |
+| apoderado/tests.py | `BandejaDeNotificacionesTest.test_alta_y_revocacion_de_autorizado_avisan_a_ambos` | El titular asigna y revoca a un autorizado con cuenta. | Titular recibe alta y revocación; autorizado recibe asignación y baja en su propia bandeja. | Bandeja in-app · autorizados |
 
 ---
 
@@ -204,7 +216,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_exige_firma_para_confirmar` | Envía la confirmación sin firma. | HTTP 400; ningún retiro creado. | Validación de firma |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_dashboard_muestra_movimientos_del_dia` | Crea una entrada y una salida y abre el dashboard. | HTTP 200; movimientos del día incluyen ENTRADA y SALIDA. | Dashboard de recepción |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_el_historial_diario_muestra_quien_confirmo_la_asistencia` | Crea una asistencia confirmada por una docente y abre el historial diario. | HTTP 200; columna "Confirmada por" con el nombre completo de la docente. | Asistencia · firma del docente |
-| recepcion/tests.py | `AsistenciaYRetiroTest.test_retiro_de_autorizado_crea_aviso_sin_leer_para_el_titular` | Un autorizado retira al párvulo. | HTTP 200; `AvisoRetiro` para el titular con `leido=False`. | Avisos in-app |
+| recepcion/tests.py | `AsistenciaYRetiroTest.test_retiro_de_autorizado_crea_aviso_sin_leer_para_el_titular` | Un autorizado retira al párvulo. | HTTP 200; `AvisoRetiro` para el titular y 2 notificaciones `RETIRO_REGISTRADO` sin leer: titular y autorizado. | Bandeja in-app · retiros |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_qr_vencido_no_valida_ni_confirma` | Vence el token y prueba validación y confirmación. | HTTP 410 en ambas; ningún retiro creado. | Vigencia del QR |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_formato_de_firma_no_permitido_se_rechaza` | Envía una firma con MIME `image/gif`. | HTTP 400 con mensaje "no permitido"; ningún retiro creado. | Validación de firma · MIME |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_firma_de_imagen_corrupta_se_rechaza` | Envía bytes que no forman una imagen. | HTTP 400 con mensaje "imagen válida"; ningún retiro creado. | Validación de firma · Pillow |
@@ -212,12 +224,12 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_verificar_integridad_firma_detecta_modificacion` | Verifica el hash de la firma original y luego altera el archivo. | `True` para la firma original; `False` al releer el archivo modificado. | Integridad SHA-256 |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_retiro_genera_evento_de_auditoria_y_periodo` | Confirma un retiro enviando `REMOTE_ADDR` y revisa auditoría y período. | Evento `RETIRAR_QR` con usuario, párvulo e IP; retiro y aviso con el período activo 2026-2. | Auditoría · multianualidad |
 | recepcion/tests.py | `AsistenciaYRetiroTest.test_rol_apoderado_no_puede_confirmar_retiro` | Un apoderado intenta confirmar un retiro. | HTTP 403; ningún retiro creado. | Permisos · confirmación de retiro |
-| recepcion/tests.py | `PeriodosRecepcionTest.test_el_selector_de_periodos_esta_disponible_en_recepcion` | Abre el panel de recepción con usuario de ese rol. | HTTP 200; selector global con 2026-1 y 2027-2. | E1 · selector para todos los roles |
-| recepcion/tests.py | `PeriodosRecepcionTest.test_dashboard_y_listado_separan_la_asistencia_por_periodo` | Crea un ingreso hoy en 2026-1 y consulta ambos períodos. | Movimiento y listado presentes en 2026-1; vacíos en 2026-2. | E1 · filtro en recepción |
-| recepcion/tests.py | `PeriodosRecepcionTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca ingreso por RUN revisando 2026-1. | Asistencia creada en 2026-2; redirección conserva 2026-1. | E1 · altas al activo |
+| recepcion/tests.py | `PeriodosRecepcionTest.test_recepcion_no_ve_el_selector_de_periodos` | Abre el panel de recepción con usuario de ese rol. | HTTP 200; sin `periodoSelector` ni semestres pasados o futuros. | Períodos · acceso restringido |
+| recepcion/tests.py | `PeriodosRecepcionTest.test_recepcion_ignora_el_periodo_del_get_y_sesion` | Crea un ingreso hoy en 2026-1 y fuerza ese período por GET y por sesión. | Movimiento y listado vacíos; la sesión queda limpia; el histórico no se filtra en recepción. | Períodos · GET y sesión ignorados |
+| recepcion/tests.py | `PeriodosRecepcionTest.test_el_marcaje_nuevo_se_guarda_en_el_periodo_activo` | Marca ingreso por RUN revisando 2026-1. | Asistencia creada en 2026-2; redirección conserva 2026-2. | Períodos · altas al activo |
 | recepcion/tests.py | `ChatDeRecepcionTest.test_el_dashboard_enlaza_el_chat_y_no_incrusta_el_canal_viejo` | Abre el panel de recepción. | HTTP 200; enlaza al chat y no aparece `id="chat-docente"`. | Mensajería · acceso recepción |
 | recepcion/tests.py | `ChatDeRecepcionTest.test_la_recepcion_ve_su_conversacion_aislada` | Abre el chat con usuario de recepción. | HTTP 200; sala `privado_<id>`; sin input de archivo. | Chat aislado · vista recepción |
-| recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_la_lista_separa_los_retiros_de_hoy_por_periodo` | Crea retiros hoy en dos períodos y uno de ayer; consulta cada período. | Cada consulta muestra solo los retiros de hoy de su período; total, titulares y firma verificada correctos. | E3-C · lista de retiros por período |
+| recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_la_lista_separa_los_retiros_de_hoy_por_periodo` | Con administración, crea retiros hoy en dos períodos y uno de ayer; consulta cada período. | Cada consulta muestra solo los retiros de hoy de su período; total, titulares y firma verificada correctos. | E3-C · lista de retiros por período |
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_la_lista_filtra_por_sala_y_cuenta_autorizados` | Crea retiros en las salas 3 y 7, uno por autorizado. | El filtro por sala devuelve solo el retiro de esa sala; el total separa 1 titular y 1 autorizado; enlaza al comprobante. | E3-C · filtro por sala y tipos |
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_el_comprobante_es_imprimible_y_muestra_la_firma_verificada` | Abre el comprobante de un retiro con firma válida. | HTTP 200; datos del párvulo y apoderado; "Firma verificada"; `@media print` y `window.print()`. | E3-C · comprobante web |
 | recepcion/tests.py | `ListaYComprobanteDeRetirosTest.test_roles_no_autorizados_no_ven_la_lista_ni_el_comprobante` | Docente y apoderado intentan abrir lista y comprobante; luego entra el admin. | HTTP 403 para ambos roles no autorizados; HTTP 200 para administración. | E3-C · permisos |

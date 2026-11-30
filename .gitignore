@@ -17,6 +17,10 @@ __pycache__/
 # Archivos de configuración y secretos
 .env
 
+# Salidas de graphify (mapa del proyecto)
+graphify-out/
+GRAPH_REPORT.md
+
 # Archivos estáticos y de media (firmas, fotos)
 media/
 staticfiles/

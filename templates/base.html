@@ -143,10 +143,13 @@
                             </li>
                         {% endif %}
                         <li class="nav-item mb-1">
-                            <a href="{% url 'apoderado:historial_retiros' %}" class="nav-link link-body-emphasis">
-                                <i class="bi bi-clock-history me-2"></i>Historial de retiros
+                            <a href="{% url 'apoderado:notificaciones' %}" class="nav-link link-body-emphasis">
+                                <i class="bi bi-bell me-2"></i>Notificaciones
                                 {% if avisos_pendientes %}<span class="badge bg-danger ms-1">{{ avisos_pendientes }}</span>{% endif %}
                             </a>
+                        </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'apoderado:historial_retiros' %}" class="nav-link link-body-emphasis"><i class="bi bi-clock-history me-2"></i>Historial de retiros</a>
                         </li>
                     {% elif user.rol == 'DOCENTE' %}
                         <li class="nav-item mb-1">
@@ -310,13 +313,13 @@
         {% endif %}
 
         {% if user.perfil_apoderado or user.rol == 'APODERADO' %}
-            {# Avisos de retiro del titular: polling simple, sin correo ni push. #}
+            {# Notificaciones in-app del apoderado: polling simple, sin correo ni push. #}
             <script>
                 (function () {
                     const urlAvisos = "{% url 'apoderado:avisos_nuevos' %}";
                     let vistos = [];
                     try {
-                        vistos = JSON.parse(sessionStorage.getItem('avisosRetiroVistos') || '[]');
+                        vistos = JSON.parse(sessionStorage.getItem('notificacionesVistas') || '[]');
                     } catch (error) {
                         vistos = [];
                     }
@@ -331,9 +334,9 @@
                                 vistos.push(aviso.id);
                                 window.mostrarToast(aviso.mensaje, aviso.titulo);
                             });
-                            sessionStorage.setItem('avisosRetiroVistos', JSON.stringify(vistos.slice(-50)));
+                            sessionStorage.setItem('notificacionesVistas', JSON.stringify(vistos.slice(-50)));
                         } catch (error) {
-                            console.error('No se pudieron consultar los avisos de retiro', error);
+                            console.error('No se pudieron consultar las notificaciones', error);
                         }
                     }
 

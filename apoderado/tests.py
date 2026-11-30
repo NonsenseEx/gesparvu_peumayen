@@ -13,7 +13,11 @@ from administrador.models import Sala, EventoAuditoria, PeriodoEscolar, Usuario,
 from docente.models import InformacionImportante, ObservacionPersonal, Parvulo
 from recepcion.models import Retiro
 
-from .models import Apoderado, AutorizacionRetiro, AvisoRetiro
+from .models import Apoderado, AutorizacionRetiro, AvisoRetiro, NotificacionApoderado
+from .notificaciones_service import (
+    crear_notificacion,
+    notificar_retiro,
+)
 
 
 def _foto_png_valida():
@@ -405,19 +409,23 @@ class AvisosParaToastTest(TestCase):
                 sala=Usuario.Salas.SALA_1,
             )
 
-        self.aviso = AvisoRetiro.objects.create(
-            retiro=crear_retiro(),
-            destinatario=self.titular,
-        )
+        retiro = crear_retiro()
+        self.aviso = AvisoRetiro.objects.create(retiro=retiro, destinatario=self.titular)
+        self.notificacion = notificar_retiro(retiro, self.titular)
+
+        otro_retiro = crear_retiro()
         AvisoRetiro.objects.create(
-            retiro=crear_retiro(),
-            destinatario=self.otro_apoderado,
+            retiro=otro_retiro, destinatario=self.otro_apoderado
         )
+        notificar_retiro(otro_retiro, self.otro_apoderado)
+
+        retiro_leido = crear_retiro()
         self.aviso_leido = AvisoRetiro.objects.create(
-            retiro=crear_retiro(),
-            destinatario=self.titular,
-            leido=True,
+            retiro=retiro_leido, destinatario=self.titular, leido=True
         )
+        notificacion_leida = notificar_retiro(retiro_leido, self.titular)
+        notificacion_leida.leido = True
+        notificacion_leida.save(update_fields=['leido'])
         self.url = reverse('apoderado:avisos_nuevos')
 
     def test_devuelve_solo_avisos_nuevos_del_titular(self):
@@ -427,11 +435,13 @@ class AvisosParaToastTest(TestCase):
 
         self.assertEqual(respuesta.status_code, 200)
         datos = respuesta.json()['avisos']
-        self.assertEqual([aviso['id'] for aviso in datos], [self.aviso.pk])
+        self.assertEqual([aviso['id'] for aviso in datos], [self.notificacion.pk])
         self.assertEqual(datos[0]['titulo'], 'Retiro registrado')
+        self.assertEqual(datos[0]['tipo'], 'RETIRO_REGISTRADO')
         self.assertIn('Luis Pérez', datos[0]['mensaje'])
         self.aviso.refresh_from_db()
         self.assertFalse(self.aviso.leido)
+        self.assertFalse(self.notificacion.leido)
 
     def test_requiere_perfil_de_apoderado(self):
         self.client.force_login(self.recepcionista)
@@ -479,14 +489,16 @@ class AvisoDeRetiroTest(TestCase):
             recepcionista=self.recepcionista,
             firma_digital='firmas/prueba.png',
         )
-        aviso = AvisoRetiro.objects.create(retiro=retiro, destinatario=self.titular)
+        AvisoRetiro.objects.create(retiro=retiro, destinatario=self.titular)
+        notificacion = notificar_retiro(retiro, self.titular)
 
         respuesta = self.client.post(
             reverse('apoderado:historial_retiros'), {'marcar_leidos': '1'}
         )
         self.assertEqual(respuesta.status_code, 302)
-        aviso.refresh_from_db()
-        self.assertTrue(aviso.leido)
+        notificacion.refresh_from_db()
+        self.assertTrue(notificacion.leido)
+        self.assertIsNotNone(notificacion.leido_en)
 
     def test_un_autorizado_solo_ve_sus_propios_retiros(self):
         autorizado_usuario = Usuario.objects.create_user(
@@ -568,15 +580,15 @@ class FiltrosDelApoderadoTest(TestCase):
             retiro.refresh_from_db()
         return retiro
 
-    def test_el_historial_separa_los_retiros_por_periodo(self):
-        """2026-1 y 2026-2 pueden convivir sin mezclarse en el historial."""
-        antiguo = self._crear_retiro(self.historico)
+    def test_el_apoderado_siempre_ve_solo_el_periodo_activo(self):
+        """El ?periodo= histórico se ignora: no hay acceso a otros semestres."""
+        self._crear_retiro(self.historico)
         reciente = self._crear_retiro(self.activo)
 
         pasado = self.client.get(self.url, {'periodo': self.historico.pk})
         presente = self.client.get(self.url, {'periodo': self.activo.pk})
 
-        self.assertEqual([r.pk for r in pasado.context['retiros']], [antiguo.pk])
+        self.assertEqual([r.pk for r in pasado.context['retiros']], [reciente.pk])
         self.assertEqual([r.pk for r in presente.context['retiros']], [reciente.pk])
 
     def test_el_historial_filtra_por_rango_de_fechas(self):
@@ -625,9 +637,9 @@ class FiltrosDelApoderadoTest(TestCase):
         self.assertEqual([r.pk for r in por_parvulo.context['retiros']], [retiro_tres.pk])
 
     def test_los_filtros_sobreviven_al_marcar_todos_como_leidos(self):
-        """El POST de avisos conserva período, sala, párvulo, tipo y fechas."""
+        """El POST conserva los filtros y marca las notificaciones de retiro."""
         retiro = self._crear_retiro(self.historico)
-        AvisoRetiro.objects.create(retiro=retiro, destinatario=self.titular)
+        notificacion = notificar_retiro(retiro, self.titular)
 
         respuesta = self.client.post(self.url, {
             'marcar_leidos': '1',
@@ -640,15 +652,16 @@ class FiltrosDelApoderadoTest(TestCase):
         })
 
         self.assertEqual(respuesta.status_code, 302)
-        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
+        self.assertIn(f'periodo={self.activo.pk}', respuesta.url)
         self.assertIn('sala=3', respuesta.url)
         self.assertIn(f'parvulo={self.parvulo.pk}', respuesta.url)
         self.assertIn('tipo=titular', respuesta.url)
         self.assertIn('desde=2026-03-01', respuesta.url)
-        self.assertTrue(AvisoRetiro.objects.get().leido)
+        notificacion.refresh_from_db()
+        self.assertTrue(notificacion.leido)
 
-    def test_el_dashboard_del_apoderado_respeta_el_periodo(self):
-        """Los retiros recientes del portal cambian con el período elegido."""
+    def test_el_dashboard_del_apoderado_usa_siempre_el_periodo_activo(self):
+        """Ni el GET ni la sesión permiten ver retiros de otros semestres."""
         self._crear_retiro(self.historico)
         self._crear_retiro(self.activo)
 
@@ -660,7 +673,7 @@ class FiltrosDelApoderadoTest(TestCase):
         )
 
         self.assertEqual(len(pasado.context['retiros_recientes']), 1)
-        self.assertEqual(pasado.context['retiros_recientes'][0].periodo, self.historico)
+        self.assertEqual(pasado.context['retiros_recientes'][0].periodo, self.activo)
         self.assertEqual(len(presente.context['retiros_recientes']), 1)
         self.assertEqual(presente.context['retiros_recientes'][0].periodo, self.activo)
 
@@ -678,7 +691,7 @@ class FiltrosDelApoderadoTest(TestCase):
         self.assertEqual(respuesta.status_code, 302)
         informacion = InformacionImportante.objects.get()
         self.assertEqual(informacion.periodo, self.activo)
-        self.assertIn(f'periodo={self.historico.pk}', respuesta.url)
+        self.assertIn(f'periodo={self.activo.pk}', respuesta.url)
 
 
 class AvisoIndividualTest(TestCase):
@@ -733,7 +746,8 @@ class AvisoIndividualTest(TestCase):
             recepcionista=self.recepcionista,
             firma_digital='firmas/prueba.png',
         )
-        return AvisoRetiro.objects.create(retiro=retiro, destinatario=destinatario)
+        AvisoRetiro.objects.create(retiro=retiro, destinatario=destinatario)
+        return notificar_retiro(retiro, destinatario)
 
     def test_el_dueno_puede_marcar_un_aviso_y_volver_al_historial(self):
         aviso = self._crear_aviso(self.titular)
@@ -748,6 +762,7 @@ class AvisoIndividualTest(TestCase):
         self.assertEqual(respuesta.url, reverse('apoderado:historial_retiros'))
         aviso.refresh_from_db()
         self.assertTrue(aviso.leido)
+        self.assertIsNotNone(aviso.leido_en)
 
     def test_un_apoderado_no_puede_marcar_el_aviso_de_otro(self):
         aviso = self._crear_aviso(self.otro)
@@ -758,7 +773,7 @@ class AvisoIndividualTest(TestCase):
         )
 
         self.assertEqual(respuesta.status_code, 404)
-        self.assertFalse(AvisoRetiro.objects.get(pk=aviso.pk).leido)
+        self.assertFalse(NotificacionApoderado.objects.get(pk=aviso.pk).leido)
 
     def test_un_next_externo_no_desvia_la_redireccion(self):
         aviso = self._crear_aviso(self.titular)
@@ -770,7 +785,187 @@ class AvisoIndividualTest(TestCase):
         )
 
         self.assertEqual(respuesta.status_code, 302)
-        self.assertEqual(respuesta.url, reverse('apoderado:historial_retiros'))
+        self.assertEqual(respuesta.url, reverse('apoderado:notificaciones'))
+
+
+class BandejaDeNotificacionesTest(TestCase):
+    """Toda modificación interna queda en la bandeja in-app del apoderado."""
+
+    def setUp(self):
+        self.titular_usuario = Usuario.objects.create_user(
+            username='titular-bandeja',
+            rut='17777777-7',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.titular = Apoderado.objects.create(
+            usuario=self.titular_usuario,
+            rut='17777777-7',
+            nombres='Ana',
+            apellidos='Pérez',
+            telefono_contacto='+56911111111',
+        )
+        self.otro_usuario = Usuario.objects.create_user(
+            username='otro-bandeja',
+            rut='18888888-8',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.otro = Apoderado.objects.create(
+            usuario=self.otro_usuario,
+            rut='18888888-8',
+            nombres='Renata',
+            apellidos='Soto',
+            telefono_contacto='+56922222222',
+            es_titular=False,
+        )
+        self.admin = Usuario.objects.create_user(
+            username='admin-bandeja',
+            rut='19999999-9',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='16666666-6',
+            nombre='Luis',
+            apellido='Pérez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=self.titular,
+        )
+        self.url = reverse('apoderado:notificaciones')
+        self.client.force_login(self.titular_usuario)
+
+    def test_la_bandeja_es_privada_y_filtra_por_tipo_y_estado(self):
+        perfil = crear_notificacion(
+            self.titular,
+            NotificacionApoderado.Tipos.PERFIL_ACTUALIZADO,
+            'Actualizaron tus datos',
+            'Revisa tu perfil.',
+            actor=self.admin,
+        )
+        ficha = crear_notificacion(
+            self.titular,
+            NotificacionApoderado.Tipos.FICHA_ACTUALIZADA,
+            'Ficha actualizada',
+            'La ficha de Luis Pérez fue actualizada.',
+            actor=self.admin,
+            parvulo=self.parvulo,
+        )
+        crear_notificacion(
+            self.otro,
+            NotificacionApoderado.Tipos.PERFIL_ACTUALIZADO,
+            'Ajena',
+            'No debería verse.',
+        )
+
+        respuesta = self.client.get(self.url)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(len(respuesta.context['notificaciones'].object_list), 2)
+        self.assertContains(respuesta, 'Actualizaron tus datos')
+        self.assertContains(respuesta, 'Ficha actualizada')
+        self.assertNotContains(respuesta, 'No debería verse.')
+        self.assertContains(respuesta, '2 sin leer')
+
+        por_tipo = self.client.get(self.url, {'tipo': 'PERFIL_ACTUALIZADO'})
+        self.assertEqual(len(por_tipo.context['notificaciones'].object_list), 1)
+
+        perfil.leido = True
+        perfil.leido_en = timezone.now()
+        perfil.save(update_fields=['leido', 'leido_en'])
+        sin_leer = self.client.get(self.url, {'estado': 'sin_leer'})
+        leidas = self.client.get(self.url, {'estado': 'leidas'})
+        self.assertEqual([n.pk for n in sin_leer.context['notificaciones']], [ficha.pk])
+        self.assertEqual([n.pk for n in leidas.context['notificaciones']], [perfil.pk])
+
+    def test_marcar_todos_y_marcar_individual_dejan_fecha(self):
+        primera = crear_notificacion(
+            self.titular,
+            NotificacionApoderado.Tipos.PERFIL_ACTUALIZADO,
+            'Perfil', 'Cambio en el perfil.',
+        )
+        segunda = crear_notificacion(
+            self.titular,
+            NotificacionApoderado.Tipos.FICHA_ACTUALIZADA,
+            'Ficha', 'Cambio en la ficha.',
+            parvulo=self.parvulo,
+        )
+
+        respuesta = self.client.post(
+            self.url, {'marcar_todos': '1', 'tipo': 'PERFIL_ACTUALIZADO'}
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        primera.refresh_from_db()
+        segunda.refresh_from_db()
+        self.assertTrue(primera.leido)
+        self.assertIsNotNone(primera.leido_en)
+        self.assertFalse(segunda.leido)
+
+        respuesta = self.client.post(
+            reverse('apoderado:aviso_marcar_leido', args=[segunda.pk])
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(respuesta.url, self.url)
+        segunda.refresh_from_db()
+        self.assertTrue(segunda.leido)
+        self.assertIsNotNone(segunda.leido_en)
+
+    def test_el_toast_entrega_tipo_y_destino_de_la_bandeja(self):
+        crear_notificacion(
+            self.titular,
+            NotificacionApoderado.Tipos.FOTO_PENDIENTE,
+            'Falta tu foto',
+            'Súbela para generar tu QR.',
+            url=reverse('apoderado:generar_qr'),
+        )
+        datos = self.client.get(reverse('apoderado:avisos_nuevos')).json()['avisos']
+
+        self.assertEqual(len(datos), 1)
+        self.assertEqual(datos[0]['tipo'], 'FOTO_PENDIENTE')
+        self.assertEqual(datos[0]['url'], reverse('apoderado:generar_qr'))
+        self.assertEqual(datos[0]['titulo'], 'Falta tu foto')
+
+    def test_alta_y_revocacion_de_autorizado_avisan_a_ambos(self):
+        autorizado_usuario = Usuario.objects.create_user(
+            username='autorizado-bandeja',
+            rut='15555555-5',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        autorizado = Apoderado.objects.create(
+            usuario=autorizado_usuario,
+            rut='15555555-5',
+            nombres='Luis',
+            apellidos='Soto',
+            telefono_contacto='+56933333333',
+            es_titular=False,
+            foto=SimpleUploadedFile(
+                'foto.png', _foto_png_valida(), content_type='image/png'
+            ),
+        )
+        url = reverse('apoderado:autorizados_parvulo', args=[self.parvulo.pk])
+        vigencia = timezone.localdate() + timedelta(days=30)
+
+        respuesta = self.client.post(url, {
+            'apoderado': autorizado.pk,
+            'fecha_vigencia': vigencia.isoformat(),
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(self.titular.notificaciones.filter(
+            tipo=NotificacionApoderado.Tipos.AUTORIZADO_ALTA
+        ).exists())
+        self.assertTrue(autorizado.notificaciones.filter(
+            tipo=NotificacionApoderado.Tipos.AUTORIZADO_ASIGNADO
+        ).exists())
+
+        respuesta = self.client.post(url, {'revocar': autorizado.pk})
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(self.titular.notificaciones.filter(
+            tipo=NotificacionApoderado.Tipos.AUTORIZADO_REVOCACION
+        ).exists())
+        self.assertTrue(autorizado.notificaciones.filter(
+            tipo=NotificacionApoderado.Tipos.AUTORIZADO_REVOCADO
+        ).exists())
 
 
 class AnotacionesDelTitularTest(TestCase):

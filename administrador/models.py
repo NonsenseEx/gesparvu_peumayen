@@ -266,6 +266,34 @@ class EventoAuditoria(models.Model):
         )
 
 
+class ImportacionUsuarios(models.Model):
+    """Carga masiva revisada por administración antes de aplicar cambios."""
+
+    class Estados(models.TextChoices):
+        PENDIENTE = 'PENDIENTE', 'Pendiente de confirmación'
+        APLICADO = 'APLICADO', 'Aplicado'
+
+    token = models.CharField(max_length=40, unique=True, db_index=True)
+    administrador = models.ForeignKey(
+        Usuario, on_delete=models.PROTECT, related_name='importaciones'
+    )
+    archivo_nombre = models.CharField(max_length=200)
+    payload = models.JSONField(default=dict)
+    estado = models.CharField(
+        max_length=12, choices=Estados.choices, default=Estados.PENDIENTE
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    resultado = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "Importación de usuarios"
+        verbose_name_plural = "Importaciones de usuarios"
+        ordering = ['-creado']
+
+    def __str__(self):
+        return f'{self.archivo_nombre} · {self.get_estado_display()}'
+
+
 class EmergenciaPISE(models.Model):
     class TiposEmergencia(models.TextChoices):
         SISMO = 'SISMO', 'Sismo / Terremoto'

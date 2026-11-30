@@ -144,3 +144,70 @@ class AvisoRetiro(models.Model):
     def __str__(self):
         estado = "leído" if self.leido else "sin leer"
         return f"Aviso de retiro de {self.destinatario} ({estado})"
+
+
+class NotificacionApoderado(models.Model):
+    """Bandeja in-app: cualquier cambio interno que afecte al apoderado."""
+
+    class Tipos(models.TextChoices):
+        PERFIL_ACTUALIZADO = 'PERFIL_ACTUALIZADO', 'Perfil actualizado'
+        FICHA_ACTUALIZADA = 'FICHA_ACTUALIZADA', 'Ficha del párvulo actualizada'
+        TITULAR_ASIGNADO = 'TITULAR_ASIGNADO', 'Asignado como apoderado titular'
+        TITULAR_CAMBIADO = 'TITULAR_CAMBIADO', 'Apoderado titular cambiado'
+        AUTORIZADO_ALTA = 'AUTORIZADO_ALTA', 'Autorizado para retiro asignado'
+        AUTORIZADO_REVOCACION = 'AUTORIZADO_REVOCACION', 'Autorizado para retiro revocado'
+        AUTORIZADO_ASIGNADO = 'AUTORIZADO_ASIGNADO', 'Fuiste autorizado para retiro'
+        AUTORIZADO_REVOCADO = 'AUTORIZADO_REVOCADO', 'Te revocaron la autorización'
+        RETIRO_REGISTRADO = 'RETIRO_REGISTRADO', 'Retiro registrado'
+        CUENTA_CREADA = 'CUENTA_CREADA', 'Cuenta creada'
+        FOTO_PENDIENTE = 'FOTO_PENDIENTE', 'Foto de perfil pendiente'
+
+    destinatario = models.ForeignKey(
+        Apoderado, on_delete=models.CASCADE, related_name='notificaciones'
+    )
+    tipo = models.CharField(max_length=30, choices=Tipos.choices)
+    titulo = models.CharField(max_length=120)
+    mensaje = models.TextField()
+    leido = models.BooleanField(default=False)
+    leido_en = models.DateTimeField(null=True, blank=True)
+    creado = models.DateTimeField(default=timezone.now, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='notificaciones_creadas',
+    )
+    parvulo = models.ForeignKey(
+        'docente.Parvulo',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='notificaciones_apoderado',
+    )
+    retiro = models.ForeignKey(
+        'recepcion.Retiro',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='notificaciones_apoderado',
+    )
+    url = models.CharField(max_length=200, blank=True)
+    clave = models.CharField(max_length=120, blank=True, unique=True)
+    periodo = models.ForeignKey(
+        'administrador.PeriodoEscolar',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='notificaciones_apoderado',
+    )
+
+    class Meta:
+        verbose_name = "Notificación del apoderado"
+        verbose_name_plural = "Notificaciones de apoderados"
+        ordering = ['-creado']
+        indexes = [models.Index(fields=['destinatario', 'leido', 'creado'])]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} · {self.destinatario} ({self.creado:%d/%m/%Y})'
