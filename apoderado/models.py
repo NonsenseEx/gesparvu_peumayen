@@ -27,13 +27,35 @@ class Apoderado(models.Model):
         validators=[validar_imagen_perfil],
         help_text="Foto obligatoria del apoderado para validar el retiro.",
     )
-    es_titular = models.BooleanField(default=True, help_text="False si es un tercero autorizado")
+    es_titular = models.BooleanField(default=False, help_text="True si tiene párvulos a cargo")
+    # Solo las cuentas importadas pueden quedar sin foto hasta que administración
+    # o el propio apoderado la suban. El alta manual sigue exigiendo foto.
+    foto_pendiente = models.BooleanField(
+        default=False,
+        verbose_name="Foto pendiente de importación",
+    )
     token_qr_actual = models.CharField(max_length=255, blank=True, null=True, unique=True)
     token_qr_expira = models.DateTimeField(blank=True, null=True)
 
     class Meta:
         verbose_name = "Apoderado / Autorizado"
         verbose_name_plural = "Apoderados y Autorizados"
+
+    def save(self, *args, **kwargs):
+        """Mantiene es_titular sincronizado con los párvulos realmente a cargo."""
+        self.es_titular = self.hijos_a_cargo.exists() if self.pk else False
+        super().save(*args, **kwargs)
+
+    def refresh_es_titular(self):
+        """Recalcula y persiste el estado sin reescribir los demás campos."""
+        if not self.pk:
+            self.es_titular = False
+            return self.es_titular
+        tiene_hijos = self.hijos_a_cargo.exists()
+        if self.es_titular != tiene_hijos:
+            self.es_titular = tiene_hijos
+            type(self).objects.filter(pk=self.pk).update(es_titular=tiene_hijos)
+        return self.es_titular
 
     def __str__(self):
         tipo = "Titular" if self.es_titular else "Tercero Autorizado"

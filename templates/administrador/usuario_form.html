@@ -5,7 +5,7 @@
 {% block admin_title %}{% if modo == 'crear' %}Nuevo Usuario{% else %}Editar Usuario{% endif %}{% endblock %}
 {% block admin_subtitle %}
     {% if modo == 'crear' %}
-        Registra una cuenta de apoderado, docente o recepción.
+        Registra una cuenta de administrador, apoderado, docente o recepción.
     {% else %}
         Actualiza los datos de {{ usuario.get_full_name|default:usuario.username }}.
     {% endif %}
@@ -84,10 +84,19 @@
 
                 <div class="row g-3 mt-1" id="filaFotoApoderado">
                     <div class="col-md-6">
-                        <label for="{{ form.foto_apoderado.id_for_label }}" class="form-label fw-bold">{{ form.foto_apoderado.label }} <span class="text-danger">*</span></label>
+                        <label for="{{ form.foto_apoderado.id_for_label }}" class="form-label fw-bold">{{ form.foto_apoderado.label }}
+                            {% if form.foto_apoderado.field.required %}<span class="text-danger">*</span>{% endif %}
+                        </label>
                         {{ form.foto_apoderado }}
                         {% for error in form.foto_apoderado.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                         <div class="form-text">{{ form.foto_apoderado.help_text }}</div>
+                        {% if usuario.perfil_apoderado.foto_pendiente and not usuario.perfil_apoderado.foto %}
+                            <div class="alert alert-warning py-2 small mt-2 mb-0">
+                                <i class="bi bi-camera-video-off me-1"></i>
+                                Foto pendiente de importación. Puedes guardar sin foto;
+                                se avisará al apoderado para que la suba.
+                            </div>
+                        {% endif %}
                     </div>
                     <div class="col-md-6 d-flex align-items-end">
                         {% if usuario.perfil_apoderado.foto %}
@@ -103,18 +112,52 @@
                     </div>
                 </div>
 
-                <div class="row g-3 mt-1" id="filaEsTitular">
-                    <div class="col-md-6">
-                        <div class="form-check form-switch">
-                            {{ form.es_titular }}
-                            <label class="form-check-label fw-bold" for="{{ form.es_titular.id_for_label }}">
-                                {{ form.es_titular.label }}
+                <div class="row g-3 mt-1" id="filaParvulosCargo">
+                    <div class="col-md-7">
+                        <label for="{{ form.parvulos_a_cargo.id_for_label }}" class="form-label fw-bold">{{ form.parvulos_a_cargo.label }}</label>
+                        {{ form.parvulos_a_cargo }}
+                        {% for error in form.parvulos_a_cargo.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                        <div class="form-text">{{ form.parvulos_a_cargo.help_text }}</div>
+                    </div>
+                    <div class="col-md-5">
+                        <div class="form-check mt-4 pt-2">
+                            {{ form.confirmar_reemplazo_titular }}
+                            <label class="form-check-label fw-bold" for="{{ form.confirmar_reemplazo_titular.id_for_label }}">
+                                {{ form.confirmar_reemplazo_titular.label }}
                             </label>
                         </div>
-                        {% for error in form.es_titular.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                        <div class="form-text">{{ form.es_titular.help_text }}</div>
+                        {% for error in form.confirmar_reemplazo_titular.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                        <div class="form-text">{{ form.confirmar_reemplazo_titular.help_text }}</div>
                     </div>
                 </div>
+
+                {% if modo == 'editar' %}
+                    <div class="row g-3 mt-1" id="filaEstadoCuenta">
+                        <div class="col-md-6">
+                            <div class="form-check form-switch">
+                                {{ form.is_active }}
+                                <label class="form-check-label fw-bold" for="{{ form.is_active.id_for_label }}">
+                                    {{ form.is_active.label }}
+                                </label>
+                            </div>
+                            {% for error in form.is_active.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            <div class="form-text">{{ form.is_active.help_text }}</div>
+                            {% if usuario.password_temporal %}
+                                <div class="alert alert-warning py-2 small mt-2 mb-0">
+                                    <i class="bi bi-hourglass-split me-1"></i>
+                                    Cuenta pendiente de activación: debe cambiar su clave
+                                    temporal en el primer ingreso.
+                                </div>
+                            {% endif %}
+                            {% if usuario.activacion_solicitada %}
+                                <div class="alert alert-info py-2 small mt-2 mb-0">
+                                    <i class="bi bi-bell me-1"></i>
+                                    El usuario solicitó activación a administración.
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
 
                 <hr class="my-4">
 
@@ -126,6 +169,8 @@
                         La contraseña debe tener al menos 8 caracteres e incluir mayúscula, minúscula, número y símbolo.
                     {% else %}
                         Deja ambos campos en blanco para conservar la contraseña actual.
+                        Si defines una contraseña final, la cuenta queda activada y ya no
+                        se pedirá el cambio en el primer ingreso.
                     {% endif %}
                 </p>
 
@@ -162,7 +207,7 @@
     const rolSelect = document.getElementById('{{ form.rol.id_for_label }}');
     const filaSalaNivel = document.getElementById('filaSalaNivel');
     const filaFotoApoderado = document.getElementById('filaFotoApoderado');
-    const filaEsTitular = document.getElementById('filaEsTitular');
+    const filaParvulosCargo = document.getElementById('filaParvulosCargo');
 
     function actualizarFilas() {
         if (rolSelect && filaSalaNivel) {
@@ -171,8 +216,8 @@
         if (rolSelect && filaFotoApoderado) {
             filaFotoApoderado.style.display = rolSelect.value === 'APODERADO' ? '' : 'none';
         }
-        if (rolSelect && filaEsTitular) {
-            filaEsTitular.style.display = rolSelect.value === 'APODERADO' ? '' : 'none';
+        if (rolSelect && filaParvulosCargo) {
+            filaParvulosCargo.style.display = rolSelect.value === 'APODERADO' ? '' : 'none';
         }
     }
 

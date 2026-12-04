@@ -38,6 +38,7 @@ from .services.importacion_usuarios import (
     PARVULOS_HEADERS,
     USUARIOS_HEADERS,
 )
+from .services.passwords import password_temporal_para_run
 from .periodos import SESION_PERIODO_KEY, activar_periodo
 from .validators import calcular_dv, formatear_rut
 
@@ -1028,6 +1029,7 @@ class RecuperacionDeClaveTest(TestCase):
         self.assertEqual(len(mail.outbox), 5)
 
 
+@override_settings(HABILITAR_2FA=True)
 class SegundoFactorTest(TestCase):
     """Enrolamiento opcional, challenge de login y códigos de respaldo."""
 
@@ -1200,6 +1202,46 @@ class SegundoFactorTest(TestCase):
                 accion=EventoAuditoria.Acciones.DOS_FACTORES_DESACTIVAR
             ).exists()
         )
+
+
+class SegundoFactorDesactivadoTest(TestCase):
+    """Con HABILITAR_2FA apagado no se pide ni se muestra el segundo factor."""
+
+    def setUp(self):
+        self.usuario = Usuario.objects.create_user(
+            username='80000002-2',
+            rut='80000002-2',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        # Aunque exista un dispositivo confirmado, el flag manda.
+        TOTPDevice.objects.create(
+            user=self.usuario, name='GESPARVU', confirmed=True
+        )
+
+    def test_login_no_pide_2fa_aunque_exista_dispositivo(self):
+        respuesta = self.client.post(
+            reverse('administrador:login'),
+            {'username': self.usuario.rut, 'password': 'ClaveSegura123!'},
+        )
+        self.assertEqual(respuesta.url, reverse('administrador:dashboard'))
+        self.assertEqual(int(self.client.session['_auth_user_id']), self.usuario.pk)
+        self.assertNotIn('dos_factores_pendiente', self.client.session)
+
+    def test_verificar_2fa_redirige_al_login(self):
+        respuesta = self.client.get(reverse('administrador:verificar_2fa'))
+        self.assertEqual(respuesta.url, reverse('administrador:login'))
+
+    def test_seguridad_2fa_redirige_al_dashboard(self):
+        self.client.force_login(self.usuario)
+        respuesta = self.client.get(reverse('administrador:seguridad_2fa'))
+        self.assertEqual(respuesta.url, reverse('administrador:dashboard'))
+
+    def test_menu_no_muestra_seguridad_2fa(self):
+        self.client.force_login(self.usuario)
+        respuesta = self.client.get(reverse('administrador:dashboard'))
+        self.assertNotContains(respuesta, 'Seguridad (2FA)')
+        self.assertNotContains(respuesta, reverse('administrador:seguridad_2fa'))
 
 
 class AuditoriaAmigableTest(TestCase):
@@ -1420,6 +1462,7 @@ class VerificacionDeCuentaTest(TestCase):
             ).exists()
         )
 
+    @override_settings(HABILITAR_2FA=True)
     def test_segundo_factor_y_confirmacion_se_encadenan(self):
         dispositivo = TOTPDevice.objects.create(
             user=self.usuario, name='GESPARVU', confirmed=True
@@ -1538,20 +1581,23 @@ class ImportacionUsuariosTest(TestCase):
             'titular': _rut_prueba('97000013'),
             'autorizado': _rut_prueba('97000014'),
             'parvulo': _rut_prueba('97000015'),
+            'parvulo2': _rut_prueba('97000016'),
         }
 
-    def _excel(self, *, usuarios=None, parvulos=None, autorizados=None, formulas=False):
+    def _excel(self, *, usuarios=None, parvulos=None, autorizados=None, formulas=False,
+               legacy_titular=False):
         libro = Workbook()
         libro.remove(libro.active)
         hoja_usuarios = libro.create_sheet('Usuarios')
-        hoja_usuarios.append(USUARIOS_HEADERS)
+        encabezados = USUARIOS_HEADERS + (('Es titular',) if legacy_titular else ())
+        hoja_usuarios.append(encabezados)
         if usuarios is None:
             usuarios = [
-                [self.ruts['admin'], 'Nueva', 'Admin', '', '', 'ADMIN', '', '', ''],
-                [self.ruts['recepcion'], 'Nueva', 'Recepción', '', '', 'RECEPCION', '', '', ''],
-                [self.ruts['docente'], 'Nueva', 'Docente', '', '', 'DOCENTE', '', '3', ''],
-                [self.ruts['titular'], 'Ana', 'Titular', '', '+56911111111', 'APODERADO', '', '', 'SÍ'],
-                [self.ruts['autorizado'], 'Luis', 'Autorizado', '', '+56922222222', 'APODERADO', '', '', 'NO'],
+                [self.ruts['admin'], 'Nueva', 'Admin', '', '', 'ADMIN', '', ''],
+                [self.ruts['recepcion'], 'Nueva', 'Recepción', '', '', 'RECEPCION', '', ''],
+                [self.ruts['docente'], 'Nueva', 'Docente', '', '', 'DOCENTE', '', '3'],
+                [self.ruts['titular'], 'Ana', 'Titular', '', '+56911111111', 'APODERADO', '', ''],
+                [self.ruts['autorizado'], 'Luis', 'Autorizado', '', '+56922222222', 'APODERADO', '', ''],
             ]
         for fila in usuarios:
             hoja_usuarios.append(fila)
@@ -1571,7 +1617,10 @@ class ImportacionUsuariosTest(TestCase):
         hoja_autorizados = libro.create_sheet('Autorizados')
         hoja_autorizados.append(AUTORIZADOS_HEADERS)
         if autorizados is None:
-            autorizados = [[self.ruts['parvulo'], self.ruts['autorizado'], '2026-12-31']]
+            autorizados = [[
+                self.ruts['parvulo'], self.ruts['autorizado'],
+                (timezone.localdate() + timedelta(days=90)).isoformat(),
+            ]]
         for fila in autorizados:
             hoja_autorizados.append(fila)
 
@@ -1650,15 +1699,18 @@ class ImportacionUsuariosTest(TestCase):
         self.assertEqual(len(importacion.resultado['creados']), 7)
 
         administrado = Usuario.objects.get(username=self.ruts['admin'])
-        self.assertTrue(administrado.is_superuser)
-        self.assertTrue(administrado.is_staff)
+        self.assertFalse(administrado.is_superuser)
+        self.assertFalse(administrado.is_staff)
         self.assertEqual(administrado.rol, Usuario.Roles.ADMINISTRADOR)
+        self.assertTrue(administrado.password_temporal)
+        self.assertFalse(administrado.activacion_solicitada)
         docente = Usuario.objects.get(username=self.ruts['docente'])
         self.assertEqual(docente.sala_id, '3')
         self.assertEqual(docente.sala_nivel, 'NIVEL_MEDIO')
 
         titular = Apoderado.objects.get(rut=self.ruts['titular'])
         self.assertFalse(titular.foto)
+        self.assertTrue(titular.foto_pendiente)
         self.assertTrue(titular.es_titular)
         self.assertTrue(titular.notificaciones.filter(
             tipo='CUENTA_CREADA'
@@ -1701,13 +1753,13 @@ class ImportacionUsuariosTest(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         libro = load_workbook(BytesIO(respuesta.content))
         filas = list(libro['Creados'].values)
-        self.assertEqual(filas[0][:5], ('Tipo', 'RUN', 'Nombre', 'Contraseña', 'Detalle'))
+        self.assertEqual(filas[0][:5], ('Tipo', 'RUN', 'Nombre', 'Contraseña temporal', 'Detalle'))
         self.assertEqual(len(filas) - 1, 7)
         self.assertTrue(all(fila[3] for fila in filas[1:] if fila[0] == 'Usuario'))
 
     def test_un_error_no_crea_staging_ni_registros(self):
         usuarios = [[
-            '11111111-0', 'Mal', 'RUN', '', '', 'DOCENTE', '', '3', ''
+            '11111111-0', 'Mal', 'RUN', '', '', 'DOCENTE', '', '3'
         ]]
         respuesta = self._preparar(self._excel(usuarios=usuarios))
         self.assertContains(respuesta, 'no es válido')
@@ -1779,3 +1831,260 @@ class ImportacionUsuariosTest(TestCase):
         importacion.refresh_from_db()
         self.assertEqual(importacion.estado, ImportacionUsuarios.Estados.APLICADO)
         self.assertEqual(len(importacion.resultado['creados']), 7)
+
+
+    def test_fecha_vigencia_pasada_se_rechaza(self):
+        respuesta = self._preparar(self._excel(
+            autorizados=[[self.ruts['parvulo'], self.ruts['autorizado'], '2020-01-01']],
+        ))
+        self.assertContains(respuesta, 'no puede ser una fecha pasada')
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
+    def test_fecha_vigencia_mas_de_un_anio_se_rechaza(self):
+        fecha = (timezone.localdate() + timedelta(days=400)).isoformat()
+        respuesta = self._preparar(self._excel(
+            autorizados=[[self.ruts['parvulo'], self.ruts['autorizado'], fecha]],
+        ))
+        self.assertContains(respuesta, 'no puede superar 1 año')
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
+    def test_fecha_vigencia_vacia_se_permite(self):
+        respuesta = self._preparar(self._excel(
+            autorizados=[[self.ruts['parvulo'], self.ruts['autorizado'], '']],
+        ))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(ImportacionUsuarios.objects.exists())
+
+    def test_columna_es_titular_legacy_se_acepta_y_se_ignora(self):
+        respuesta = self._preparar(self._excel(legacy_titular=True))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(ImportacionUsuarios.objects.exists())
+
+    def test_run_cruzado_entre_usuario_y_parvulo_se_rechaza(self):
+        parvulos = [[
+            self.ruts['titular'], 'Marta', 'Titular', '2020-05-01',
+            'NIVEL_MEDIO', '3', self.ruts['titular'], '', '', '', '',
+        ]]
+        respuesta = self._preparar(self._excel(parvulos=parvulos))
+        self.assertContains(respuesta, 'aparece como usuario y como párvulo')
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
+    def test_limite_de_filas_es_por_hoja_y_no_por_total(self):
+        usuarios = [
+            [self.ruts['titular'], 'Ana', 'Titular', '', '+56911111111', 'APODERADO', '', ''],
+            [self.ruts['autorizado'], 'Luis', 'Autorizado', '', '+56922222222', 'APODERADO', '', ''],
+        ]
+        parvulos = [
+            [
+                self.ruts['parvulo'], 'Marta', 'Titular', '2020-05-01',
+                'NIVEL_MEDIO', '3', self.ruts['titular'], '', '', '', '',
+            ],
+            [
+                self.ruts['parvulo2'], 'Pedro', 'Titular', '2021-05-01',
+                'NIVEL_MEDIO', '3', self.ruts['titular'], '', '', '', '',
+            ],
+        ]
+        with patch('administrador.services.importacion_usuarios.MAX_FILAS', 2):
+            respuesta = self._preparar(self._excel(
+                usuarios=usuarios, parvulos=parvulos, autorizados=[],
+            ))
+        self.assertNotContains(respuesta, 'máximo total')
+        self.assertTrue(ImportacionUsuarios.objects.exists())
+
+    def test_reimportacion_actualiza_vigencia_existente(self):
+        from types import SimpleNamespace
+
+        from apoderado.models import AutorizacionRetiro
+
+        from .services.importacion_usuarios import aplicar_importacion
+
+        titular = Apoderado.objects.create(
+            rut=self.ruts['titular'], nombres='Ana', apellidos='Titular',
+            telefono_contacto='+56911111111',
+        )
+        tercero = Apoderado.objects.create(
+            rut=self.ruts['autorizado'], nombres='Luis', apellidos='Autorizado',
+            telefono_contacto='+56922222222',
+        )
+        parvulo = Parvulo.objects.create(
+            rut=self.ruts['parvulo'], nombre='Marta', apellido='Titular',
+            fecha_nacimiento=date(2020, 5, 1), sala_nivel='NIVEL_MEDIO',
+            apoderado_titular=titular,
+        )
+        autorizacion = AutorizacionRetiro.objects.create(
+            parvulo=parvulo, apoderado=tercero,
+            fecha_vigencia=date(2026, 1, 1), creada_por=self.admin,
+        )
+        registro = SimpleNamespace(payload={
+            'usuarios': [],
+            'parvulos': [],
+            'autorizados': [{
+                'parvulo_run': parvulo.rut,
+                'autorizado_run': tercero.rut,
+                'vigente_hasta': '2026-12-31',
+            }],
+        })
+
+        aplicar_importacion(registro, self.admin)
+
+        autorizacion.refresh_from_db()
+        self.assertEqual(autorizacion.fecha_vigencia, date(2026, 12, 31))
+
+
+class ClaveTemporalPrimerIngresoTest(TestCase):
+    """Las cuentas importadas usan una clave temporal que debe cambiarse."""
+
+    run_prueba = '12345678-5'
+    clave = 'ClaveTemporal123!'
+
+    def setUp(self):
+        self.usuario = Usuario.objects.create_user(
+            username=self.run_prueba,
+            rut=self.run_prueba,
+            rol=Usuario.Roles.APODERADO,
+            password=self.clave,
+            password_temporal=True,
+        )
+        self.login_url = reverse('administrador:login')
+        self.activar_url = reverse('administrador:activar_cuenta')
+
+    def test_la_clave_temporal_es_estable_por_run_y_cumple_la_politica(self):
+        from .forms import validar_password_estricta
+
+        primera = password_temporal_para_run(self.run_prueba)
+        segunda = password_temporal_para_run(self.run_prueba)
+
+        self.assertEqual(primera, segunda)
+        self.assertNotEqual(primera, password_temporal_para_run('87654321-K'))
+        validar_password_estricta(primera)
+
+    def test_el_login_con_clave_temporal_pide_cambiarla_antes_de_entrar(self):
+        respuesta = self.client.post(self.login_url, {
+            'username': self.run_prueba, 'password': self.clave,
+        })
+
+        self.assertRedirects(respuesta, self.activar_url, fetch_redirect_response=False)
+        self.assertFalse(self.client.session.get('_auth_user_id'))
+
+        respuesta = self.client.post(self.activar_url, {
+            'accion': 'cambiar',
+            'password_actual': self.clave,
+            'password1': 'NuevaClave123!',
+            'password2': 'NuevaClave123!',
+        })
+
+        self.assertRedirects(
+            respuesta, reverse('apoderado:dashboard'), fetch_redirect_response=False
+        )
+        self.usuario.refresh_from_db()
+        self.assertFalse(self.usuario.password_temporal)
+        self.assertTrue(self.usuario.check_password('NuevaClave123!'))
+        self.assertTrue(self.client.session.get('_auth_user_id'))
+
+    def test_el_usuario_puede_solicitar_activacion_a_administracion(self):
+        self.client.post(self.login_url, {
+            'username': self.run_prueba, 'password': self.clave,
+        })
+
+        respuesta = self.client.post(self.activar_url, {'accion': 'solicitar'})
+
+        self.assertRedirects(respuesta, self.activar_url, fetch_redirect_response=False)
+        self.usuario.refresh_from_db()
+        self.assertTrue(self.usuario.activacion_solicitada)
+        self.assertTrue(self.usuario.password_temporal)
+
+
+class EdicionDeUsuarioYReemplazoDeTitularTest(TestCase):
+    """Administración puede activar cuentas y reasignar el titular de un párvulo."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin-editor',
+            rut='98000001-1',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+
+        anterior_usuario = Usuario.objects.create_user(
+            username='titular-anterior',
+            rut='98000002-2',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+        )
+        self.anterior = Apoderado.objects.create(
+            usuario=anterior_usuario,
+            rut='98000002-2',
+            nombres='Ana',
+            apellidos='Anterior',
+            telefono_contacto='+56911111111',
+        )
+        self.parvulo = Parvulo.objects.create(
+            rut='98000003-3',
+            nombre='Luis',
+            apellido='Gómez',
+            fecha_nacimiento=date(2020, 5, 1),
+            sala_nivel=Parvulo.Niveles.NIVEL_MEDIO,
+            apoderado_titular=self.anterior,
+        )
+        self.anterior.refresh_from_db()
+        self.assertTrue(self.anterior.es_titular)
+
+        self.nuevo_usuario = Usuario.objects.create_user(
+            username='titular-nuevo',
+            rut='98000004-4',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+            is_active=False,
+        )
+        self.nuevo = Apoderado.objects.create(
+            usuario=self.nuevo_usuario,
+            rut='98000004-4',
+            nombres='Beto',
+            apellidos='Nuevo',
+            telefono_contacto='+56922222222',
+            foto_pendiente=True,
+        )
+        self.url = reverse(
+            'administrador:usuario_editar', args=[self.nuevo_usuario.pk]
+        )
+        self.datos = {
+            'rut': self.nuevo.rut,
+            'first_name': self.nuevo.nombres,
+            'last_name': self.nuevo.apellidos,
+            'email': '',
+            'telefono': self.nuevo.telefono_contacto,
+            'rol': Usuario.Roles.APODERADO,
+            'sala_nivel': '',
+            'sala': '',
+            'is_active': 'on',
+            'parvulos_a_cargo': [self.parvulo.pk],
+            'password1': '',
+            'password2': '',
+        }
+
+    def test_el_reemplazo_de_titular_exige_confirmacion_y_avisa_a_ambos(self):
+        respuesta = self.client.post(self.url, self.datos)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.parvulo.refresh_from_db()
+        self.assertEqual(self.parvulo.apoderado_titular, self.anterior)
+
+        self.datos['confirmar_reemplazo_titular'] = 'on'
+        respuesta = self.client.post(self.url, self.datos)
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.parvulo.refresh_from_db()
+        self.nuevo.refresh_from_db()
+        self.anterior.refresh_from_db()
+        self.nuevo_usuario.refresh_from_db()
+        self.assertEqual(self.parvulo.apoderado_titular, self.nuevo)
+        self.assertTrue(self.nuevo.es_titular)
+        self.assertFalse(self.anterior.es_titular)
+        self.assertTrue(self.nuevo_usuario.is_active)
+        self.assertTrue(
+            self.nuevo.notificaciones.filter(tipo='TITULAR_ASIGNADO').exists()
+        )
+        self.assertTrue(
+            self.anterior.notificaciones.filter(tipo='TITULAR_CAMBIADO').exists()
+        )

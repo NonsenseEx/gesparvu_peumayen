@@ -124,11 +124,11 @@
         <div class="d-flex flex-wrap align-items-center">
             <span class="audit-leyenda">
                 <span class="audit-punto bg-danger"></span>
-                <span><strong>Requiere atención:</strong> QR rechazado, verificación fallida, autorización revocada</span>
+                <span><strong>Requiere atención:</strong> QR rechazado{% if dos_factores_habilitado %}, verificación fallida{% endif %}, autorización revocada</span>
             </span>
             <span class="audit-leyenda">
                 <span class="audit-punto bg-warning text-dark"></span>
-                <span><strong>Cambio importante:</strong> claves, verificación, cambio de sala</span>
+                <span><strong>Cambio importante:</strong> claves{% if dos_factores_habilitado %}, verificación{% endif %}, cambio de sala</span>
             </span>
             <span class="audit-leyenda">
                 <span class="audit-punto bg-primary"></span>
@@ -205,6 +205,7 @@
             <div class="admin-kpi-meta">Intentos que no terminaron en retiro</div>
         </div>
     </div>
+    {% if dos_factores_habilitado %}
     <div class="col-sm-6 col-xl-3">
         <div class="admin-kpi" style="--admin-accent: var(--bs-danger);">
             <i class="bi bi-shield-x admin-kpi-icon"></i>
@@ -213,6 +214,7 @@
             <div class="admin-kpi-meta">Códigos incorrectos al ingresar</div>
         </div>
     </div>
+    {% endif %}
     <div class="col-sm-6 col-xl-3">
         <div class="admin-kpi" style="--admin-accent: var(--bs-warning);">
             <i class="bi bi-person-x admin-kpi-icon"></i>

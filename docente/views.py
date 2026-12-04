@@ -40,7 +40,7 @@ from .models import (
 # Utilidades de acceso: el docente puede elegir libremente entre las salas activas.
 def _es_admin(user):
     """Indica si el usuario tiene acceso global."""
-    return user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR
+    return user.rol == Usuario.Roles.ADMINISTRADOR
 
 
 def _niveles_visibles():

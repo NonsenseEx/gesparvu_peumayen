@@ -51,7 +51,7 @@
                 <div class="d-flex flex-column flex-lg-row gap-2">
                     {% if user.is_authenticated %}
                         <a class="btn btn-light fw-semibold"
-                           href="{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:dashboard' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
+                           href="{% if user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:dashboard' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
                             <i class="bi bi-speedometer2 me-1"></i>Ir a mi panel
                         </a>
                     {% else %}
@@ -78,7 +78,7 @@
                     <div class="d-flex flex-column flex-sm-row gap-2 justify-content-center justify-content-lg-start">
                         {% if user.is_authenticated %}
                             <a class="btn btn-light btn-lg fw-semibold"
-                               href="{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:dashboard' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
+                               href="{% if user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:dashboard' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}">
                                 <i class="bi bi-speedometer2 me-2"></i>Ir a mi panel
                             </a>
                         {% else %}

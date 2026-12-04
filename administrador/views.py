@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib import messages
 from django.core.cache import cache
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -43,6 +43,7 @@ from .forms import (
     UsuarioAdminCreateForm,
     UsuarioAdminUpdateForm,
     ParvuloAdminForm,
+    validar_password_estricta,
 )
 from .mixins import rol_requerido
 from .validators import formatear_rut
@@ -73,6 +74,7 @@ from .kpis import (
 
 
 ROLES_GESTIONADOS = [
+    Usuario.Roles.ADMINISTRADOR,
     Usuario.Roles.DOCENTE,
     Usuario.Roles.APODERADO,
     Usuario.Roles.RECEPCION,
@@ -133,6 +135,7 @@ AUDITORIA_MAX_IMPRESION = 1000
 CONFIRMACION_GRACIA_DIAS = 30
 CONFIRMACION_VENTANA_CORTE_DIAS = 7
 SESION_CONFIRMACION_KEY = 'confirmacion_cuenta_pendiente'
+SESION_ACTIVACION_KEY = 'activacion_cuenta_pendiente'
 
 
 # -----------------------------------------------------------------------------
@@ -310,6 +313,17 @@ def _dejar_confirmacion_pendiente(request, usuario, backend, remember_me):
     _enviar_confirmacion(usuario, request)
 
 
+def _dejar_activacion_pendiente(request, usuario, backend, remember_me):
+    """Deja la sesión a la espera del cambio de clave temporal."""
+    request.session[SESION_ACTIVACION_KEY] = {
+        'user_id': usuario.pk,
+        'backend': backend or 'django.contrib.auth.backends.ModelBackend',
+        'remember_me': bool(remember_me),
+    }
+    request.session.pop('dos_factores_pendiente', None)
+    request.session.pop(SESION_CONFIRMACION_KEY, None)
+
+
 # -----------------------------------------------------------------------------
 # Utilidades: conserva el listado desde el que se gestionó cada usuario.
 def _destino_gestion_usuarios(request):
@@ -320,7 +334,7 @@ def _destino_gestion_usuarios(request):
 
 def redireccion_por_rol(user):
     """Devuelve la URL del panel principal según el rol del usuario."""
-    if user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR:
+    if user.rol == Usuario.Roles.ADMINISTRADOR:
         return reverse('administrador:dashboard')
     if user.rol == Usuario.Roles.APODERADO or hasattr(user, 'perfil_apoderado'):
         return reverse('apoderado:dashboard')
@@ -362,6 +376,11 @@ class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
 
     def form_valid(self, form):
         respuesta = super().form_valid(form)
+        self.user.password_temporal = False
+        self.user.activacion_solicitada = False
+        self.user.save(update_fields=[
+            'password_temporal', 'activacion_solicitada'
+        ])
         EventoAuditoria.objects.create(
             usuario=self.user,
             accion=EventoAuditoria.Acciones.PASSWORD_RESET,
@@ -410,23 +429,30 @@ def login_view(request):
                 user = authenticate(request, username=username_normalizado, password=password)
         
         if user is not None:
-            if _usuario_con_2fa(user):
+            backend = getattr(
+                user, 'backend', 'django.contrib.auth.backends.ModelBackend'
+            )
+            if settings.HABILITAR_2FA and _usuario_con_2fa(user):
                 # Autenticación incompleta: todavía no se llama a login().
                 request.session['dos_factores_pendiente'] = {
                     'user_id': user.pk,
-                    'backend': getattr(
-                        user, 'backend', 'django.contrib.auth.backends.ModelBackend'
-                    ),
+                    'backend': backend,
                     'remember_me': bool(request.POST.get('remember_me')),
                     'intentos': 0,
                 }
                 return redirect('administrador:verificar_2fa')
 
+            if user.password_temporal:
+                _dejar_activacion_pendiente(
+                    request, user, backend, request.POST.get('remember_me')
+                )
+                return redirect('administrador:activar_cuenta')
+
             if _requiere_confirmacion(user):
                 _dejar_confirmacion_pendiente(
                     request,
                     user,
-                    getattr(user, 'backend', 'django.contrib.auth.backends.ModelBackend'),
+                    backend,
                     request.POST.get('remember_me'),
                 )
                 return redirect('administrador:confirmar_cuenta')
@@ -450,6 +476,10 @@ def verificar_2fa_view(request):
     if request.user.is_authenticated:
         return redirect(redireccion_por_rol(request.user))
 
+    if not settings.HABILITAR_2FA:
+        request.session.pop('dos_factores_pendiente', None)
+        return redirect('administrador:login')
+
     pendiente = request.session.get('dos_factores_pendiente')
     if not pendiente:
         return redirect('administrador:login')
@@ -468,6 +498,10 @@ def verificar_2fa_view(request):
         if valido:
             backend = pendiente.get('backend') or 'django.contrib.auth.backends.ModelBackend'
             remember_me = pendiente.get('remember_me')
+            if user.password_temporal:
+                request.session.pop('dos_factores_pendiente', None)
+                _dejar_activacion_pendiente(request, user, backend, remember_me)
+                return redirect('administrador:activar_cuenta')
             if _requiere_confirmacion(user):
                 request.session.pop('dos_factores_pendiente', None)
                 _dejar_confirmacion_pendiente(request, user, backend, remember_me)
@@ -548,7 +582,7 @@ def confirmar_cuenta_view(request, uidb64=None, token=None):
             and default_token_generator.check_token(usuario, token)
         ):
             detalle = 'Cuenta confirmada mediante enlace de correo'
-            if _usuario_con_2fa(usuario):
+            if settings.HABILITAR_2FA and _usuario_con_2fa(usuario):
                 detalle += ' (con segundo factor activo)'
             return completar(detalle)
         messages.error(request, 'El enlace no es válido o ya venció. Solicita uno nuevo.')
@@ -569,7 +603,7 @@ def confirmar_cuenta_view(request, uidb64=None, token=None):
                     'Ya enviamos varios enlaces. Espera una hora antes de solicitar otro.',
                 )
         elif accion == 'confirmar_manual':
-            if not (usuario.is_superuser or usuario.rol == Usuario.Roles.ADMINISTRADOR):
+            if not (usuario.rol == Usuario.Roles.ADMINISTRADOR):
                 raise PermissionDenied('Solo un administrador puede confirmar cuentas manualmente.')
             return completar('Confirmación manual por administrador (sin correo)')
 
@@ -577,10 +611,101 @@ def confirmar_cuenta_view(request, uidb64=None, token=None):
         'usuario': usuario,
         'correo': usuario.email or 'sin correo registrado',
         'puede_confirmar_manual': (
-            usuario.is_superuser or usuario.rol == Usuario.Roles.ADMINISTRADOR
+            usuario.rol == Usuario.Roles.ADMINISTRADOR
         ),
         'fecha_limite': _fecha_limite_confirmacion(usuario),
         'url_reenviar': reverse('administrador:confirmar_cuenta'),
+    })
+
+
+# -----------------------------------------------------------------------------
+# Primer ingreso de cuentas importadas: cambiar la clave temporal o pedir ayuda.
+def activar_cuenta_view(request):
+    """Permite cambiar la clave temporal antes de completar el login."""
+    if request.user.is_authenticated:
+        return redirect(redireccion_por_rol(request.user))
+
+    pendiente = request.session.get(SESION_ACTIVACION_KEY)
+    if not pendiente:
+        return redirect('administrador:login')
+
+    usuario = Usuario.objects.filter(
+        pk=pendiente.get('user_id'), is_active=True
+    ).first()
+    if usuario is None:
+        request.session.pop(SESION_ACTIVACION_KEY, None)
+        messages.error(request, 'La cuenta ya no está disponible. Inicia sesión nuevamente.')
+        return redirect('administrador:login')
+
+    if not usuario.password_temporal:
+        request.session.pop(SESION_ACTIVACION_KEY, None)
+        messages.info(
+            request,
+            'Tu cuenta ya fue activada. Inicia sesión con tu nueva contraseña.',
+        )
+        return redirect('administrador:login')
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+
+        if accion == 'solicitar':
+            if not usuario.activacion_solicitada:
+                usuario.activacion_solicitada = True
+                usuario.save(update_fields=['activacion_solicitada'])
+            messages.success(
+                request,
+                'Solicitud enviada. Administración verá tu cuenta como pendiente '
+                'y podrá ayudarte a activarla.',
+            )
+            return redirect('administrador:activar_cuenta')
+
+        if accion == 'cambiar':
+            actual = request.POST.get('password_actual') or ''
+            nueva = request.POST.get('password1') or ''
+            repetir = request.POST.get('password2') or ''
+
+            if not usuario.check_password(actual):
+                messages.error(request, 'La contraseña temporal actual no es correcta.')
+            elif nueva != repetir:
+                messages.error(request, 'Las contraseñas nuevas no coinciden.')
+            else:
+                try:
+                    validar_password_estricta(nueva)
+                except ValidationError as error:
+                    messages.error(request, ' '.join(error.messages))
+                else:
+                    usuario.set_password(nueva)
+                    usuario.password_temporal = False
+                    usuario.activacion_solicitada = False
+                    usuario.ultima_confirmacion = _ancla_confirmacion(usuario)
+                    usuario.save(update_fields=[
+                        'password',
+                        'password_temporal',
+                        'activacion_solicitada',
+                        'ultima_confirmacion',
+                    ])
+                    EventoAuditoria.objects.create(
+                        usuario=usuario,
+                        accion=EventoAuditoria.Acciones.PASSWORD_RESET,
+                        detalle='Contraseña temporal cambiada en el primer ingreso',
+                    )
+                    backend = pendiente.get('backend') or (
+                        'django.contrib.auth.backends.ModelBackend'
+                    )
+                    login(request, usuario, backend=backend)
+                    request.session.set_expiry(
+                        settings.SESSION_COOKIE_AGE
+                        if pendiente.get('remember_me') else 0
+                    )
+                    request.session.pop(SESION_ACTIVACION_KEY, None)
+                    messages.success(
+                        request, 'Cuenta activada. Ya puedes usar el sistema.'
+                    )
+                    return redirect(redireccion_por_rol(usuario))
+
+    return render(request, 'administrador/activar_cuenta.html', {
+        'usuario': usuario,
+        'activacion_solicitada': usuario.activacion_solicitada,
     })
 
 
@@ -619,7 +744,7 @@ def auditoria_view(request):
             'usuario', 'parvulo'
         ).filter(
             fecha_hora__gte=_momento_del_dia(inicio),
-            fecha_hora__lt=_momento_del_dia(fin, fin=True),
+            fecha_hora__lt=_momento_del_dia(fin),
         ).order_by('-fecha_hora')
 
     total_eventos = eventos.count()
@@ -757,6 +882,10 @@ def auditoria_view(request):
 @login_required
 def seguridad_2fa_view(request):
     """Alta, confirmación, códigos de respaldo y baja del segundo factor."""
+    if not settings.HABILITAR_2FA:
+        messages.info(request, 'La verificación en dos pasos está desactivada.')
+        return redirect(redireccion_por_rol(request.user))
+
     user = request.user
     dispositivo = TOTPDevice.objects.filter(user=user, confirmed=True).first()
     borrador = None
@@ -1118,7 +1247,6 @@ def docentes_lista_view(request):
 
     docentes = Usuario.objects.filter(
         rol=Usuario.Roles.DOCENTE,
-        is_superuser=False,
     ).order_by('sala_nivel', 'sala', 'first_name', 'last_name')
 
     if busqueda:
@@ -1233,7 +1361,6 @@ def usuarios_lista_view(request):
 
     usuarios = Usuario.objects.filter(
         rol__in=ROLES_GESTIONADOS,
-        is_superuser=False,
     ).order_by('rol', 'first_name', 'last_name')
 
     if busqueda:
@@ -1252,6 +1379,10 @@ def usuarios_lista_view(request):
         usuarios = usuarios.filter(is_active=True)
     elif estado == 'inactivos':
         usuarios = usuarios.filter(is_active=False)
+    elif estado == 'pendientes':
+        usuarios = usuarios.filter(password_temporal=True, is_active=True)
+    elif estado == 'solicitudes':
+        usuarios = usuarios.filter(activacion_solicitada=True, is_active=True)
 
     context = {
         'usuarios': usuarios,
@@ -1377,6 +1508,14 @@ def usuario_crear_view(request):
                 notificar_cuenta_creada(
                     perfil, actor=request.user, foto_pendiente=not perfil.foto
                 )
+            for parvulo, anterior in form.reemplazos:
+                if anterior is not None:
+                    notificar_cambio_titular(
+                        parvulo, anterior, actor=request.user, nuevo=False
+                    )
+                notificar_cambio_titular(
+                    parvulo, perfil, actor=request.user, nuevo=True
+                )
             messages.success(
                 request,
                 f'Usuario {usuario.get_full_name()} creado correctamente.',
@@ -1404,33 +1543,41 @@ def usuario_editar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
-        is_superuser=False,
     )
 
     if request.method == 'POST':
         perfil = getattr(usuario, 'perfil_apoderado', None)
-        era_titular = perfil.es_titular if perfil is not None else None
         form = UsuarioAdminUpdateForm(request.POST, request.FILES, instance=usuario)
         if form.is_valid():
-            cambios = [
-                campo for campo in form.changed_data
-                if campo not in ('password1', 'password2')
-            ]
-            usuario = form.save()
-            perfil = getattr(usuario, 'perfil_apoderado', None)
-            if perfil is not None:
-                if cambios:
-                    notificar_perfil_actualizado(perfil, actor=request.user)
-                if era_titular is not None and perfil.es_titular != era_titular:
-                    notificar_cambio_titular(
-                        None, perfil, actor=request.user, nuevo=perfil.es_titular
-                    )
-            messages.success(
-                request,
-                f'Usuario {usuario.get_full_name()} actualizado correctamente.',
-            )
-            return redirect(_destino_gestion_usuarios(request))
-        messages.error(request, 'Revisa los datos ingresados.')
+            if usuario == request.user and not form.cleaned_data.get('is_active'):
+                form.add_error(
+                    'is_active', 'No puedes desactivar tu propia cuenta.'
+                )
+            else:
+                cambios = [
+                    campo for campo in form.changed_data
+                    if campo not in ('password1', 'password2', 'parvulos_a_cargo')
+                ]
+                usuario = form.save()
+                perfil = getattr(usuario, 'perfil_apoderado', None)
+                if perfil is not None:
+                    if cambios:
+                        notificar_perfil_actualizado(perfil, actor=request.user)
+                    for parvulo, anterior in form.reemplazos:
+                        if anterior is not None:
+                            notificar_cambio_titular(
+                                parvulo, anterior, actor=request.user, nuevo=False
+                            )
+                        notificar_cambio_titular(
+                            parvulo, perfil, actor=request.user, nuevo=True
+                        )
+                messages.success(
+                    request,
+                    f'Usuario {usuario.get_full_name()} actualizado correctamente.',
+                )
+                return redirect(_destino_gestion_usuarios(request))
+        if form.errors:
+            messages.error(request, 'Revisa los datos ingresados.')
     else:
         form = UsuarioAdminUpdateForm(instance=usuario)
 
@@ -1454,10 +1601,19 @@ def usuario_desactivar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
-        is_superuser=False,
     )
     if usuario == request.user:
         messages.error(request, 'No puedes desactivar tu propia cuenta.')
+    elif (
+        usuario.rol == Usuario.Roles.ADMINISTRADOR
+        and Usuario.objects.filter(
+            rol=Usuario.Roles.ADMINISTRADOR, is_active=True
+        ).count() <= 1
+    ):
+        messages.error(
+            request,
+            'No puedes desactivar al último administrador activo del sistema.',
+        )
     elif not usuario.is_active:
         messages.info(request, 'La cuenta ya estaba desactivada.')
     else:
@@ -1478,7 +1634,6 @@ def usuario_activar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
-        is_superuser=False,
     )
     if usuario.is_active:
         messages.info(request, 'La cuenta ya estaba activa.')
@@ -1500,7 +1655,6 @@ def usuario_confirmar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
-        is_superuser=False,
     )
     usuario.ultima_confirmacion = _ancla_confirmacion(usuario)
     usuario.save(update_fields=['ultima_confirmacion'])

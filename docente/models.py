@@ -74,6 +74,34 @@ class Parvulo(models.Model):
         verbose_name = "Párvulo"
         verbose_name_plural = "Párvulos"
 
+    def save(self, *args, **kwargs):
+        """Sincroniza es_titular del apoderado anterior y del nuevo."""
+        titular_anterior_id = None
+        if self.pk:
+            titular_anterior_id = type(self).objects.filter(pk=self.pk).values_list(
+                'apoderado_titular_id', flat=True
+            ).first()
+
+        super().save(*args, **kwargs)
+
+        from apoderado.models import Apoderado
+        ids = {self.apoderado_titular_id}
+        if titular_anterior_id:
+            ids.add(titular_anterior_id)
+        for apoderado in Apoderado.objects.filter(pk__in=ids):
+            apoderado.refresh_es_titular()
+
+    def delete(self, *args, **kwargs):
+        """Al eliminar, el titular anterior deja de tener este párvulo."""
+        titular_id = self.apoderado_titular_id
+        resultado = super().delete(*args, **kwargs)
+        if titular_id:
+            from apoderado.models import Apoderado
+            apoderado = Apoderado.objects.filter(pk=titular_id).first()
+            if apoderado is not None:
+                apoderado.refresh_es_titular()
+        return resultado
+
     def __str__(self):
         return f"{self.nombre} {self.apellido} ({self.sala_nivel})"
 

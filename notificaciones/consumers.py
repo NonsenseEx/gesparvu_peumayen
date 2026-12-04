@@ -104,7 +104,7 @@ class ChatPrivadoConsumer(_BaseChatConsumer):
         await super().connect()
 
     async def puede_conectar(self, user):
-        if user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR:
+        if user.rol == Usuario.Roles.ADMINISTRADOR:
             return await self._destinatario_valido()
         return user.pk == self.destinatario_id and user.rol in (
             Usuario.Roles.DOCENTE,
@@ -165,7 +165,7 @@ class ChatGlobalConsumer(_BaseChatConsumer):
     async def receive(self, text_data=None, bytes_data=None):
         user = self.scope['user']
         if bytes_data or not (
-            user.is_superuser or user.rol == Usuario.Roles.ADMINISTRADOR
+            user.rol == Usuario.Roles.ADMINISTRADOR
         ):
             return
         try:

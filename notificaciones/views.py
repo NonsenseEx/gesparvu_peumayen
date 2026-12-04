@@ -98,10 +98,7 @@ def chat_estado_view(request):
 @rol_requerido(Usuario.Roles.ADMINISTRADOR, Usuario.Roles.DOCENTE, Usuario.Roles.RECEPCION)
 def chat_privado_view(request):
     """Chat aislado del usuario con administración; el admin elige la conversación."""
-    es_admin = (
-        request.user.is_superuser
-        or request.user.rol == Usuario.Roles.ADMINISTRADOR
-    )
+    es_admin = request.user.rol == Usuario.Roles.ADMINISTRADOR
     if es_admin:
         usuario_id = request.GET.get('con', '').strip()
         if not usuario_id.isdigit():

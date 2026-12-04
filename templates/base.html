@@ -28,7 +28,7 @@
     <!-- Navbar Principal -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container-fluid">
-            <a class="navbar-brand fw-bold" href="{% if user.is_authenticated %}{% if user.is_superuser or user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:mi_sala' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}{% else %}{% url 'administrador:landing' %}{% endif %}">
+            <a class="navbar-brand fw-bold" href="{% if user.is_authenticated %}{% if user.rol == 'ADMIN' %}{% url 'administrador:dashboard' %}{% elif user.perfil_apoderado or user.rol == 'APODERADO' %}{% url 'apoderado:dashboard' %}{% elif user.rol == 'DOCENTE' %}{% url 'docente:mi_sala' %}{% elif user.rol == 'RECEPCION' %}{% url 'recepcion:dashboard' %}{% else %}{% url 'administrador:dashboard' %}{% endif %}{% else %}{% url 'administrador:landing' %}{% endif %}">
                 <i class="bi bi-heart-fill me-2"></i>GESPARVU Peumayén
             </a>
             <div class="d-flex align-items-center">
@@ -40,7 +40,7 @@
                 <div class="dropdown">
                     <button class="btn btn-light dropdown-toggle" type="button" data-bs-toggle="dropdown">
                         <i class="bi bi-person-circle me-1"></i> {{ user.get_full_name|default:user.username }}
-                        {% if user.rol %}<span class="badge bg-secondary ms-1">{% if user.is_superuser %}Administrador{% else %}{{ user.get_rol_display }}{% endif %}</span>{% endif %}
+                        {% if user.rol %}<span class="badge bg-secondary ms-1">{{ user.get_rol_display }}</span>{% endif %}
                         {% if user.perfil_apoderado %}
                             <span class="badge {% if user.perfil_apoderado.es_titular %}bg-primary{% else %}bg-info text-dark{% endif %} ms-1">
                                 {% if user.perfil_apoderado.es_titular %}Titular{% else %}Autorizado{% endif %}
@@ -48,11 +48,13 @@
                         {% endif %}
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end">
+                        {% if dos_factores_habilitado %}
                         <li>
                             <a class="dropdown-item" href="{% url 'administrador:seguridad_2fa' %}">
                                 <i class="bi bi-shield-lock me-2"></i>Seguridad (2FA)
                             </a>
                         </li>
+                        {% endif %}
                         <li>
                             <a class="dropdown-item text-danger" href="{% url 'administrador:logout' %}">
                                 <i class="bi bi-box-arrow-right me-2"></i>Cerrar Sesión
@@ -86,7 +88,7 @@
                     </div>
                 {% endif %}
                 <ul class="nav nav-pills flex-column mb-auto">
-                    {% if user.is_superuser or user.rol == 'ADMIN' %}
+                    {% if user.rol == 'ADMIN' %}
                         <li><span class="nav-section-label">Resumen</span></li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'administrador:dashboard' %}" class="nav-link link-body-emphasis"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a>
@@ -276,7 +278,7 @@
             };
         </script>
 
-        {% if user.is_superuser or user.rol == 'ADMIN' or user.rol == 'DOCENTE' or user.rol == 'RECEPCION' %}
+        {% if user.rol == 'ADMIN' or user.rol == 'DOCENTE' or user.rol == 'RECEPCION' %}
             {# Avisos globales: solo personal operativo activo; nunca apoderados. #}
             <script>
                 (function () {

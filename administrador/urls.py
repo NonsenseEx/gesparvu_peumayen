@@ -12,6 +12,7 @@ urlpatterns = [
     path('', views.landing_view, name='landing'),
     path('login/', views.login_view, name='login'),
     path('login/2fa/', views.verificar_2fa_view, name='verificar_2fa'),
+    path('cuenta/activar/', views.activar_cuenta_view, name='activar_cuenta'),
     path('cuenta/confirmar/', views.confirmar_cuenta_view, name='confirmar_cuenta'),
     path(
         'cuenta/confirmar/<uidb64>/<token>/',

@@ -17,13 +17,10 @@ def periodos_para_selector():
 
 
 def puede_elegir_periodo(usuario):
-    """Solo administración (o superusuario) puede consultar otros períodos."""
+    """Solo el rol ADMIN puede consultar otros períodos escolares."""
     return bool(
         getattr(usuario, 'is_authenticated', False)
-        and (
-            getattr(usuario, 'is_superuser', False)
-            or getattr(usuario, 'rol', None) == Usuario.Roles.ADMINISTRADOR
-        )
+        and getattr(usuario, 'rol', None) == Usuario.Roles.ADMINISTRADOR
     )
 
 

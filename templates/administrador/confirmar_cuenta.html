@@ -21,8 +21,9 @@
                     </p>
                     <div class="alert alert-info small">
                         <i class="bi bi-info-circle me-2"></i>
-                        El enlace dura 1 hora. Si tu cuenta tiene segundo factor activo,
-                        el código TOTP que acabas de usar ya quedó verificado: no necesitas escribirlo otra vez.
+                        El enlace dura 1 hora.{% if dos_factores_habilitado %}
+                        Si tu cuenta tiene segundo factor activo,
+                        el código TOTP que acabas de usar ya quedó verificado: no necesitas escribirlo otra vez.{% endif %}
                     </div>
                     <p class="text-muted small mb-4">
                         Fecha límite para confirmar: <strong>{{ fecha_limite|date:"d/m/Y" }}</strong>.

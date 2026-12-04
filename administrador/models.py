@@ -155,6 +155,16 @@ class Usuario(AbstractUser):
         blank=True,
         verbose_name="Última confirmación de cuenta",
     )
+    # Cuentas creadas por importación: la clave es temporal y debe cambiarse
+    # en el primer ingreso para activar la cuenta.
+    password_temporal = models.BooleanField(
+        default=False,
+        verbose_name="Contraseña temporal pendiente",
+    )
+    activacion_solicitada = models.BooleanField(
+        default=False,
+        verbose_name="Solicitó activación a administración",
+    )
 
     def __str__(self):
         return f"{self.get_full_name()} ({self.get_rol_display()}) - {self.rut}"

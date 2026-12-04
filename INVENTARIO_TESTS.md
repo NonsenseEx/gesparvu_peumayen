@@ -7,7 +7,7 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 ---
 
-## `administrador/tests.py` — 70 pruebas
+## `administrador/tests.py` - 81 pruebas
 
 | Testing | nombre | funcion | resultado esperado | area cubierta |
 |---|---|---|---|---|
@@ -59,6 +59,10 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `SegundoFactorTest.test_limite_de_intentos_cierra_la_sesion_pendiente` | 5 verificaciones fallidas. | Sesión pendiente eliminada y vuelta al login. | 2FA · límite de intentos |
 | administrador/tests.py | `SegundoFactorTest.test_activacion_muestra_qr_y_entrega_ocho_respaldos` | Genera QR y confirma con TOTP. | Dispositivo confirmado; 8 `StaticToken`; evento `2FA_ACTIVAR`. | 2FA · enrolamiento |
 | administrador/tests.py | `SegundoFactorTest.test_desactivar_exige_contrasena_y_codigo` | Desactiva con contraseña inválida y luego válida. | Primero sigue activo; después se borra y registra `2FA_DESACTIVAR`. | 2FA · baja |
+| administrador/tests.py | `SegundoFactorDesactivadoTest.test_login_no_pide_2fa_aunque_exista_dispositivo` | Inicia sesión con `HABILITAR_2FA=False` y un TOTP confirmado. | Entra directo al dashboard; sin sesión pendiente; flag manda sobre el dispositivo. | 2FA · interruptor apagado |
+| administrador/tests.py | `SegundoFactorDesactivadoTest.test_verificar_2fa_redirige_al_login` | Abre `/login/2fa/` con el flag apagado. | Redirección al login, sin mostrar el challenge. | 2FA · interruptor apagado |
+| administrador/tests.py | `SegundoFactorDesactivadoTest.test_seguridad_2fa_redirige_al_dashboard` | Abre `/seguridad/2fa/` autenticado con el flag apagado. | Redirección al dashboard con mensaje informativo. | 2FA · interruptor apagado |
+| administrador/tests.py | `SegundoFactorDesactivadoTest.test_menu_no_muestra_seguridad_2fa` | Revisa el menú del usuario con el flag apagado. | No aparece "Seguridad (2FA)" ni la URL de la vista. | 2FA · menú oculto |
 | administrador/tests.py | `AuditoriaAmigableTest.test_solo_administracion_puede_consultar_la_bitacora` | Consulta la bitácora con administración y con otros tres roles. | HTTP 200 para administración; HTTP 403 para docente, recepción y apoderado. | Auditoría · permisos |
 | administrador/tests.py | `AuditoriaAmigableTest.test_el_menu_lleva_a_la_vista_propia_y_no_al_admin_crudo` | Abre el dashboard y revisa el enlace del menú lateral. | Enlaza a `administrador:auditoria`; no aparece el changelist de `EventoAuditoria`. | Auditoría · menú |
 | administrador/tests.py | `AuditoriaAmigableTest.test_por_defecto_muestra_la_semana_en_curso_y_etiqueta_el_rango` | Crea eventos en la semana actual y en otra; abre sin filtros. | Semana fija en curso; solo 1 evento; etiqueta "Semana" y contenedor `audit-scroll`. | Auditoría · default semanal |
@@ -81,6 +85,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 | administrador/tests.py | `ImportacionUsuariosTest.test_se_rechazan_formulas_extension_y_archivo_grande` | Prueba una fórmula, extensión `.txt` y archivo mayor a 2 MB. | Mensajes de fórmula, extensión y tamaño; sin staging. | Carga masiva · seguridad del archivo |
 | administrador/tests.py | `ImportacionUsuariosTest.test_un_token_no_puede_usarlo_otro_administrador` | Otro administrador intenta ver, descargar y confirmar la carga ajena. | HTTP 404 en las tres acciones; la carga sigue PENDIENTE. | Carga masiva · aislamiento por administrador |
 | administrador/tests.py | `ImportacionUsuariosTest.test_repetir_la_carga_no_resetea_contraseñas_ni_duplica` | Repite el archivo y vuelve a confirmar el token original. | Segundo staging rechazado por "ya existe una cuenta"; sin duplicados; el token original sigue APLICADO con 7 creados. | Carga masiva · idempotencia |
+| administrador/tests.py | `ImportacionUsuariosTest.test_fecha_vigencia_pasada_se_rechaza` | Autoriza con "Vigente hasta" anterior a hoy. | Mensaje "no puede ser una fecha pasada"; sin staging. | Carga masiva · reglas de vigencia |
+| administrador/tests.py | `ImportacionUsuariosTest.test_fecha_vigencia_mas_de_un_anio_se_rechaza` | Autoriza con fecha a 400 días. | Mensaje "no puede superar 1 año"; sin staging. | Carga masiva · reglas de vigencia |
+| administrador/tests.py | `ImportacionUsuariosTest.test_fecha_vigencia_vacia_se_permite` | Autoriza sin fecha de vencimiento. | Carga aceptada y aplicada (sin vencimiento). | Carga masiva · reglas de vigencia |
+| administrador/tests.py | `ImportacionUsuariosTest.test_columna_es_titular_legacy_se_acepta_y_se_ignora` | Sube un Excel antiguo que todavía trae "Es titular". | Carga aceptada; el titular se deriva de "RUN apoderado titular". | Carga masiva · compatibilidad |
+| administrador/tests.py | `ImportacionUsuariosTest.test_run_cruzado_entre_usuario_y_parvulo_se_rechaza` | Usa el mismo RUN en la hoja Usuarios y en Párvulos. | Mensaje "aparece como usuario y como párvulo"; sin staging. | Carga masiva · unicidad de RUN |
+| administrador/tests.py | `ImportacionUsuariosTest.test_limite_de_filas_es_por_hoja_y_no_por_total` | Dos hojas con 2 filas cada una y máximo 2 por hoja. | Se acepta: el límite es por hoja, no por total. | Carga masiva · límite por hoja |
+| administrador/tests.py | `ImportacionUsuariosTest.test_reimportacion_actualiza_vigencia_existente` | Reaplica una autorización ya existente con fecha nueva. | `fecha_vigencia` se actualiza sin duplicar la relación. | Carga masiva · reimportación |
 
 ---
 

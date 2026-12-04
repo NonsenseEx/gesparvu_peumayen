@@ -1,12 +1,11 @@
 """Carga masiva de usuarios desde Excel, revisada y aplicada por administración.
 
-La plantilla no incluye contraseñas ni fotos: las contraseñas se generan al
-aplicar y se entregan solo en el Excel de resultado. La foto queda pendiente
-para que cada apoderado la suba desde su portal.
+La plantilla no incluye contraseñas ni fotos: al aplicar se genera una clave
+temporal derivada del RUN y se entrega solo en el Excel de resultado. Esa clave
+debe cambiarse en el primer ingreso. La foto queda pendiente para que cada
+apoderado la suba desde su portal.
 """
-import secrets
-import string
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 
 from django.db import transaction
@@ -21,14 +20,14 @@ from apoderado.models import Apoderado, AutorizacionRetiro
 from apoderado.notificaciones_service import notificar_cuenta_creada
 from docente.models import Parvulo
 
-from ..forms import validar_password_estricta
 from ..models import Sala, Usuario
 from ..validators import formatear_rut, validar_rut_chileno
+from .passwords import password_temporal_para_run
 
 MAX_FILAS = 500
 USUARIOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Email', 'Teléfono',
-    'Rol', 'Nivel sala', 'Sala', 'Es titular',
+    'Rol', 'Nivel sala', 'Sala',
 )
 PARVULOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Fecha nacimiento', 'Nivel sala', 'Sala',
@@ -71,9 +70,10 @@ def generar_plantilla():
         ('2', 'No incluyas contraseñas ni fotos: se generan y avisan al aplicar.'),
         ('3', 'RUN con formato 12345678-9, sin puntos. Máximo 500 filas por hoja.'),
         ('4', 'Nivel sala: SALA_CUNA, NIVEL_MEDIO o TRANSICION. Sala: número 1 a 10.'),
-        ('5', 'Fechas: AAAA-MM-DD o DD/MM/AAAA. Vigente hasta puede quedar vacía.'),
+        ('5', 'Fechas: AAAA-MM-DD o DD/MM/AAAA. Vigente hasta puede quedar vacía y no puede superar 1 año desde hoy.'),
         ('6', 'Todos los párvulos necesitan un apoderado titular existente o incluido en Usuarios.'),
         ('7', 'La carga es todo o nada: si hay errores, no se crea ningún registro.'),
+        ('8', 'Cada cuenta se crea con una contraseña temporal: debe cambiarla en su primer ingreso.'),
     ]
     for fila, (titulo, detalle) in enumerate(texto, start=1):
         instrucciones.cell(row=fila, column=1, value=titulo).font = Font(bold=True)
@@ -85,11 +85,11 @@ def generar_plantilla():
     usuarios.append(USUARIOS_HEADERS)
     usuarios.append([
         '95111111-1', 'María', 'González', 'maria@ejemplo.cl', '+56911111111',
-        'DOCENTE', 'NIVEL_MEDIO', '3', 'SÍ',
+        'DOCENTE', 'NIVEL_MEDIO', '3',
     ])
     usuarios.append([
         '95111112-0', 'Carlos', 'Pérez', 'carlos@ejemplo.cl', '+56922222222',
-        'APODERADO', '', '', 'SÍ',
+        'APODERADO', '', '',
     ])
     _estilo_encabezado(usuarios, len(USUARIOS_HEADERS))
     roles = DataValidation(
@@ -135,14 +135,31 @@ def _valor(celda):
     return str(valor).strip()
 
 
-def _leer_hoja(libro, nombre, encabezados, errores, obligatoria=True):
+def _encabezados_coinciden(hoja, encabezados, columnas_extra=()):
+    """Valida el encabezado y tolera columnas antiguas conocidas al final.
+
+    La plantilla nueva ya no incluye "Es titular", pero se aceptan archivos
+    anteriores que todavía la traigan para no romper cargas ya preparadas.
+    """
+    celdas = tuple(_valor(celda) for celda in hoja[1][:len(encabezados)])
+    if celdas != encabezados:
+        return False
+    if not columnas_extra:
+        return True
+    extra = tuple(
+        _valor(celda)
+        for celda in hoja[1][len(encabezados):len(encabezados) + len(columnas_extra)]
+    )
+    return not any(extra) or extra == tuple(columnas_extra)
+
+
+def _leer_hoja(libro, nombre, encabezados, errores, obligatoria=True, columnas_extra=()):
     if nombre not in libro.sheetnames:
         if obligatoria:
             errores.append(f'Falta la hoja "{nombre}".')
         return []
     hoja = libro[nombre]
-    encontrados = tuple(_valor(celda) for celda in hoja[1][:len(encabezados)])
-    if encontrados != encabezados:
+    if not _encabezados_coinciden(hoja, encabezados, columnas_extra):
         errores.append(
             f'Encabezados de "{nombre}" incorrectos. '
             f'Se esperan: {", ".join(encabezados)}.'
@@ -172,11 +189,12 @@ def parsear_archivo(archivo):
     except Exception:
         return {}, ['El archivo no es un Excel válido (.xlsx).']
 
-    usuarios = _leer_hoja(libro, 'Usuarios', USUARIOS_HEADERS, errores)
+    usuarios = _leer_hoja(
+        libro, 'Usuarios', USUARIOS_HEADERS, errores,
+        columnas_extra=('Es titular',),
+    )
     parvulos = _leer_hoja(libro, 'Párvulos', PARVULOS_HEADERS, errores)
     autorizados = _leer_hoja(libro, 'Autorizados', AUTORIZADOS_HEADERS, errores, False)
-    if sum(len(hoja) for hoja in (usuarios, parvulos, autorizados)) > MAX_FILAS:
-        errores.append(f'El archivo supera el máximo total de {MAX_FILAS} filas.')
 
     payload = {
         'usuarios': [
@@ -190,7 +208,6 @@ def parsear_archivo(archivo):
                 'rol': fila['Rol'].upper(),
                 'sala_nivel': fila['Nivel sala'].upper(),
                 'sala': fila['Sala'],
-                'es_titular': fila['Es titular'].upper() not in ('NO', 'N', 'FALSE', '0'),
             }
             for fila in usuarios
         ],
@@ -333,14 +350,19 @@ def validar_filas(payload):
         titular_run = fila['titular_run']
         if _validar_run(titular_run, errores, prefijo):
             if titular_run in apoderados_nuevos:
-                if not apoderados_nuevos[titular_run]['es_titular']:
-                    errores.append(
-                        f'{prefijo}: el apoderado {titular_run} del archivo no es titular.'
-                    )
-            elif not Apoderado.objects.filter(rut=titular_run, es_titular=True).exists():
+                # El vínculo real se crea al guardar el párvulo; no se exige
+                # que el Excel marque "Es titular" (ese estado es derivado).
+                pass
+            elif not Apoderado.objects.filter(rut=titular_run).exists():
                 errores.append(
-                    f'{prefijo}: no existe un apoderado titular con RUN {titular_run}.'
+                    f'{prefijo}: no existe un apoderado con RUN {titular_run}.'
                 )
+
+    for run in sorted(vistos & parvulos_vistos):
+        errores.append(
+            f'El RUN {run} aparece como usuario y como párvulo; '
+            'debe ser único en todo el archivo.'
+        )
 
     autorizados = payload.get('autorizados', [])
     conteo = {}
@@ -366,24 +388,27 @@ def validar_filas(payload):
 
         apoderado = None
         if autorizado_run in apoderados_nuevos:
-            candidato = apoderados_nuevos[autorizado_run]
-            if candidato['es_titular']:
-                errores.append(
-                    f'{prefijo}: {autorizado_run} figura como titular, no como autorizado.'
-                )
-            apoderado = candidato
+            apoderado = apoderados_nuevos[autorizado_run]
         else:
-            apoderado = Apoderado.objects.filter(
-                rut=autorizado_run, es_titular=False
-            ).first()
+            apoderado = Apoderado.objects.filter(rut=autorizado_run).first()
             if apoderado is None:
                 errores.append(
-                    f'{prefijo}: no existe un apoderado autorizado con RUN {autorizado_run}.'
+                    f'{prefijo}: no existe un apoderado con RUN {autorizado_run}.'
                 )
 
         fecha = _parsear_fecha(fila['vigente_hasta'])
         if fila['vigente_hasta'] and fecha is None:
             errores.append(f'{prefijo}: "Vigente hasta" no es una fecha válida.')
+        elif fecha is not None:
+            hoy = timezone.localdate()
+            if fecha < hoy:
+                errores.append(
+                    f'{prefijo}: "Vigente hasta" no puede ser una fecha pasada.'
+                )
+            elif fecha > hoy + timedelta(days=365):
+                errores.append(
+                    f'{prefijo}: "Vigente hasta" no puede superar 1 año desde hoy.'
+                )
         fila['vigente_hasta'] = fecha.isoformat() if fecha else ''
 
         if parvulo is not None:
@@ -406,35 +431,14 @@ def validar_filas(payload):
 
 # -----------------------------------------------------------------------------
 # Aplicación
-def _password_aleatoria():
-    """Contraseña aleatoria que cumple la política estricta del sistema."""
-    alfabeto = string.ascii_lowercase + string.ascii_uppercase + string.digits + '!@#$%&*'
-    while True:
-        caracteres = [
-            secrets.choice(string.ascii_lowercase),
-            secrets.choice(string.ascii_uppercase),
-            secrets.choice(string.digits),
-            secrets.choice('!@#$%&*'),
-        ]
-        caracteres += [secrets.choice(alfabeto) for _ in range(10)]
-        secrets.SystemRandom().shuffle(caracteres)
-        password = ''.join(caracteres)
-        try:
-            validar_password_estricta(password)
-            return password
-        except Exception:
-            continue
-
-
 @transaction.atomic
 def aplicar_importacion(registro, actor):
     """Aplica todo el payload en una sola transacción; devuelve el resultado."""
     payload = registro.payload
     creados = []
-    passwords = {}
 
     for fila in payload.get('usuarios', []):
-        password = _password_aleatoria()
+        password = password_temporal_para_run(fila['run'])
         usuario = Usuario.objects.create_user(
             username=fila['run'],
             rut=fila['run'],
@@ -447,16 +451,15 @@ def aplicar_importacion(registro, actor):
             sala_nivel=fila.get('sala_nivel', ''),
             sala_id=fila.get('sala') or None,
             ultima_confirmacion=timezone.now(),
+            is_active=True,
+            password_temporal=True,
+            activacion_solicitada=False,
         )
-        if fila['rol'] == Usuario.Roles.ADMINISTRADOR:
-            usuario.is_staff = True
-            usuario.is_superuser = True
-            usuario.save(update_fields=['is_staff', 'is_superuser'])
-        passwords[fila['run']] = password
         creados.append({
             'tipo': 'Usuario', 'run': fila['run'],
             'nombre': f'{fila["nombres"]} {fila["apellidos"]}',
-            'contraseña': password, 'detalle': fila['rol'],
+            'contraseña': password,
+            'detalle': f'{fila["rol"]} · Pendiente de activación',
         })
         if fila['rol'] == Usuario.Roles.APODERADO:
             perfil = Apoderado.objects.create(
@@ -465,7 +468,7 @@ def aplicar_importacion(registro, actor):
                 nombres=fila['nombres'],
                 apellidos=fila['apellidos'],
                 telefono_contacto=fila.get('telefono', ''),
-                es_titular=bool(fila.get('es_titular', True)),
+                foto_pendiente=True,
             )
             notificar_cuenta_creada(
                 perfil, actor=actor, foto_pendiente=not bool(perfil.foto)
@@ -495,22 +498,33 @@ def aplicar_importacion(registro, actor):
     for fila in payload.get('autorizados', []):
         parvulo = Parvulo.objects.filter(rut=fila['parvulo_run']).first()
         apoderado = Apoderado.objects.filter(rut=fila['autorizado_run']).first()
-        autorizacion, _ = AutorizacionRetiro.objects.get_or_create(
+        nueva_vigencia = (
+            date.fromisoformat(fila['vigente_hasta'])
+            if fila.get('vigente_hasta') else None
+        )
+        autorizacion, creada = AutorizacionRetiro.objects.get_or_create(
             parvulo=parvulo,
             apoderado=apoderado,
             defaults={
-                'fecha_vigencia': fila.get('vigente_hasta') or None,
+                'fecha_vigencia': nueva_vigencia,
                 'creada_por': actor,
             },
         )
-        if autorizacion.revocada:
-            autorizacion.revocada = False
-            autorizacion.fecha_revocacion = None
-            autorizacion.motivo_revocacion = ''
-            autorizacion.fecha_vigencia = fila.get('vigente_hasta') or None
-            autorizacion.save(update_fields=[
-                'revocada', 'fecha_revocacion', 'motivo_revocacion', 'fecha_vigencia'
-            ])
+        if not creada:
+            # Una recarga puede corregir la vigencia o reactivar una autorización.
+            campos = {}
+            if autorizacion.revocada:
+                campos.update({
+                    'revocada': False,
+                    'fecha_revocacion': None,
+                    'motivo_revocacion': '',
+                })
+            if autorizacion.fecha_vigencia != nueva_vigencia:
+                campos['fecha_vigencia'] = nueva_vigencia
+            if campos:
+                for campo, valor in campos.items():
+                    setattr(autorizacion, campo, valor)
+                autorizacion.save(update_fields=list(campos))
         creados.append({
             'tipo': 'Autorizado', 'run': fila['autorizado_run'],
             'nombre': str(apoderado), 'contraseña': '',
@@ -536,7 +550,7 @@ def generar_resultado(resultado):
     libro = Workbook()
     principal = libro.active
     principal.title = 'Creados'
-    principal.append(['Tipo', 'RUN', 'Nombre', 'Contraseña', 'Detalle'])
+    principal.append(['Tipo', 'RUN', 'Nombre', 'Contraseña temporal', 'Detalle'])
     for fila in resultado.get('creados', []):
         principal.append([
             fila.get('tipo', ''), fila.get('run', ''), fila.get('nombre', ''),

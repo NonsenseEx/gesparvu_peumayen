@@ -21,7 +21,6 @@ class RolRequeridoMixin(LoginRequiredMixin):
             return super().dispatch(request, *args, **kwargs)  # LoginRequiredMixin redirige
         if (
             self.roles_permitidos
-            and not request.user.is_superuser
             and request.user.rol not in self.roles_permitidos
         ):
             raise PermissionDenied("No tienes permiso para acceder a esta sección.")
@@ -39,7 +38,7 @@ def rol_requerido(*roles):
         @wraps(view_func)
         @login_required
         def _wrapped(request, *args, **kwargs):
-            if not request.user.is_superuser and request.user.rol not in roles:
+            if request.user.rol not in roles:
                 raise PermissionDenied("No tienes permiso para acceder a esta sección.")
             return view_func(request, *args, **kwargs)
         return _wrapped

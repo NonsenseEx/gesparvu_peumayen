@@ -196,6 +196,7 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
     """Alta de usuarios desde el panel administrador."""
 
     ROLES_GESTIONADOS = [
+        Usuario.Roles.ADMINISTRADOR,
         Usuario.Roles.DOCENTE,
         Usuario.Roles.APODERADO,
         Usuario.Roles.RECEPCION,
@@ -208,12 +209,21 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         help_text="Obligatoria para apoderados: se usará para validar el retiro.",
     )
-    es_titular = forms.BooleanField(
-        label="Es apoderado titular",
+    parvulos_a_cargo = forms.ModelMultipleChoiceField(
+        label="Párvulos a cargo",
+        queryset=Parvulo.objects.none(),
         required=False,
-        initial=True,
+        widget=forms.SelectMultiple(attrs={'class': 'form-select', 'size': 6}),
+        help_text=(
+            "Solo para apoderados titulares. Al asignar un párvulo queda como "
+            "titular; si ya tenía otro titular se pedirá confirmación."
+        ),
+    )
+    confirmar_reemplazo_titular = forms.BooleanField(
+        label="Confirmo el reemplazo del titular actual",
+        required=False,
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-        help_text="Desmarca para registrar un tercero habilitado para retiro.",
+        help_text="Marca esta casilla si algún párvulo seleccionado ya tiene otro titular.",
     )
 
     class Meta(UsuarioBaseForm.Meta):
@@ -245,6 +255,10 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
         self.fields['password1'].help_text = (
             'Mínimo 8 caracteres e incluir mayúscula, minúscula, número y símbolo.'
         )
+        self.fields['parvulos_a_cargo'].queryset = Parvulo.objects.select_related(
+            'apoderado_titular'
+        ).order_by('apellido', 'nombre')
+        self.reemplazos = []
 
     def clean(self):
         cleaned_data = super().clean()
@@ -253,6 +267,23 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
                 'foto_apoderado',
                 'La foto de perfil es obligatoria para los apoderados.',
             )
+        parvulos = cleaned_data.get('parvulos_a_cargo')
+        if parvulos and cleaned_data.get('rol') != Usuario.Roles.APODERADO:
+            self.add_error(
+                'parvulos_a_cargo',
+                'Solo un apoderado puede quedar a cargo de párvulos.',
+            )
+        elif parvulos:
+            con_titular = [
+                parvulo for parvulo in parvulos
+                if parvulo.apoderado_titular_id
+            ]
+            if con_titular and not cleaned_data.get('confirmar_reemplazo_titular'):
+                self.add_error(
+                    'confirmar_reemplazo_titular',
+                    'Algunos párvulos ya tienen titular. Confirma el reemplazo '
+                    'para continuar.',
+                )
         return cleaned_data
 
     def clean_rut(self):
@@ -276,15 +307,22 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
             with transaction.atomic():
                 user.save()
                 if user.rol == Usuario.Roles.APODERADO:
-                    Apoderado.objects.create(
+                    perfil = Apoderado.objects.create(
                         usuario=user,
                         rut=user.rut,
                         nombres=user.first_name,
                         apellidos=user.last_name,
                         telefono_contacto=user.telefono or '',
-                        es_titular=self.cleaned_data.get('es_titular', True),
                         foto=self.cleaned_data.get('foto_apoderado'),
+                        foto_pendiente=False,
                     )
+                    for parvulo in self.cleaned_data.get('parvulos_a_cargo') or []:
+                        anterior = parvulo.apoderado_titular
+                        if anterior.pk == perfil.pk:
+                            continue
+                        parvulo.apoderado_titular = perfil
+                        parvulo.save(update_fields=['apoderado_titular'])
+                        self.reemplazos.append((parvulo, anterior))
         return user
 
 
@@ -300,12 +338,28 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         help_text="Obligatoria si el apoderado aún no tiene foto registrada.",
     )
-    es_titular = forms.BooleanField(
-        label="Es apoderado titular",
+    is_active = forms.BooleanField(
+        label="Cuenta activa",
         required=False,
         initial=True,
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-        help_text="Desmarca para registrar un tercero habilitado para retiro.",
+        help_text="Desmarca para suspender el acceso sin borrar el historial.",
+    )
+    parvulos_a_cargo = forms.ModelMultipleChoiceField(
+        label="Párvulos a cargo",
+        queryset=Parvulo.objects.none(),
+        required=False,
+        widget=forms.SelectMultiple(attrs={'class': 'form-select', 'size': 6}),
+        help_text=(
+            "Al asignar un párvulo queda como titular. Para dejar de ser "
+            "titular, reasigna primero ese párvulo desde su ficha."
+        ),
+    )
+    confirmar_reemplazo_titular = forms.BooleanField(
+        label="Confirmo el reemplazo del titular actual",
+        required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        help_text="Marca esta casilla si algún párvulo seleccionado ya tiene otro titular.",
     )
 
     password1 = forms.CharField(
@@ -342,9 +396,15 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
         ]
         self.fields['first_name'].required = True
         self.fields['last_name'].required = True
+        self.fields['parvulos_a_cargo'].queryset = Parvulo.objects.select_related(
+            'apoderado_titular'
+        ).order_by('apellido', 'nombre')
         perfil = getattr(self.instance, 'perfil_apoderado', None)
         if perfil is not None:
-            self.fields['es_titular'].initial = perfil.es_titular
+            self.fields['parvulos_a_cargo'].initial = perfil.hijos_a_cargo.all()
+        if self.instance.pk:
+            self.fields['is_active'].initial = self.instance.is_active
+        self.reemplazos = []
 
     def clean_rut(self):
         rut = super().clean_rut()
@@ -359,6 +419,32 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
     def clean(self):
         cleaned_data = super().clean()
         nuevo_rol = cleaned_data.get('rol')
+
+        if self.instance.pk and self.instance.is_superuser and nuevo_rol != Usuario.Roles.ADMINISTRADOR:
+            self.add_error(
+                'rol',
+                'Esta cuenta es superusuario técnico: no se puede cambiar su rol '
+                'fuera de Administrador.',
+            )
+
+        if (
+            self.instance.pk
+            and self.instance.rol == Usuario.Roles.ADMINISTRADOR
+            and self.instance.is_active
+            and (
+                not cleaned_data.get('is_active')
+                or nuevo_rol != Usuario.Roles.ADMINISTRADOR
+            )
+        ):
+            otros = Usuario.objects.filter(
+                rol=Usuario.Roles.ADMINISTRADOR, is_active=True
+            ).exclude(pk=self.instance.pk)
+            if not otros.exists():
+                raise ValidationError(
+                    'No puedes desactivar ni degradar al último administrador '
+                    'activo del sistema.'
+                )
+
         if (
             self.instance.pk
             and self.instance.rol == Usuario.Roles.APODERADO
@@ -375,20 +461,42 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
                     "retiros asociados. Desactiva la cuenta si ya no debe usarse."
                 )
 
+        perfil = getattr(self.instance, 'perfil_apoderado', None)
+        parvulos = cleaned_data.get('parvulos_a_cargo')
         if nuevo_rol == Usuario.Roles.APODERADO:
-            perfil = getattr(self.instance, 'perfil_apoderado', None)
             tiene_foto = bool(perfil and perfil.foto)
-            if not tiene_foto and not cleaned_data.get('foto_apoderado'):
+            permite_pendiente = bool(perfil and perfil.foto_pendiente)
+            if not tiene_foto and not permite_pendiente and not cleaned_data.get('foto_apoderado'):
                 self.add_error(
                     'foto_apoderado',
                     'La foto de perfil es obligatoria para los apoderados.',
                 )
-            if not cleaned_data.get('es_titular') and perfil and perfil.hijos_a_cargo.exists():
-                self.add_error(
-                    'es_titular',
-                    'No se puede marcar como autorizado: es titular de párvulos. '
-                    'Reasigna primero esos párvulos.',
-                )
+
+            if perfil is not None:
+                actuales = set(perfil.hijos_a_cargo.values_list('pk', flat=True))
+                seleccionados = {parvulo.pk for parvulo in (parvulos or [])}
+                if actuales - seleccionados:
+                    self.add_error(
+                        'parvulos_a_cargo',
+                        'No puedes dejar párvulos sin titular desde este formulario. '
+                        'Reasígnalos desde la ficha del párvulo.',
+                    )
+                reemplazos = [
+                    parvulo for parvulo in (parvulos or [])
+                    if parvulo.apoderado_titular_id
+                    and parvulo.apoderado_titular_id != perfil.pk
+                ]
+                if reemplazos and not cleaned_data.get('confirmar_reemplazo_titular'):
+                    self.add_error(
+                        'confirmar_reemplazo_titular',
+                        'Algunos párvulos ya tienen otro titular. Confirma el '
+                        'reemplazo para continuar.',
+                    )
+        elif parvulos:
+            self.add_error(
+                'parvulos_a_cargo',
+                'Solo un apoderado puede quedar a cargo de párvulos.',
+            )
         return cleaned_data
 
     def clean_password1(self):
@@ -410,9 +518,12 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
     def save(self, commit=True):
         user = super().save(commit=False)
         user.username = user.rut
+        user.is_active = bool(self.cleaned_data.get('is_active'))
         password = self.cleaned_data.get('password1')
         if password:
             user.set_password(password)
+            user.password_temporal = False
+            user.activacion_solicitada = False
         if commit:
             with transaction.atomic():
                 user.save()
@@ -424,11 +535,18 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
                     perfil.nombres = user.first_name
                     perfil.apellidos = user.last_name
                     perfil.telefono_contacto = user.telefono or ''
-                    perfil.es_titular = self.cleaned_data.get('es_titular', True)
                     nueva_foto = self.cleaned_data.get('foto_apoderado')
                     if nueva_foto:
                         perfil.foto = nueva_foto
+                        perfil.foto_pendiente = False
                     perfil.save()
+                    for parvulo in self.cleaned_data.get('parvulos_a_cargo') or []:
+                        if parvulo.apoderado_titular_id == perfil.pk:
+                            continue
+                        anterior = parvulo.apoderado_titular
+                        parvulo.apoderado_titular = perfil
+                        parvulo.save(update_fields=['apoderado_titular'])
+                        self.reemplazos.append((parvulo, anterior))
                 else:
                     perfil = getattr(user, 'perfil_apoderado', None)
                     if perfil:
@@ -458,6 +576,13 @@ class ImportarUsuariosForm(forms.Form):
 
 class ParvuloAdminForm(forms.ModelForm):
     """Creación y edición de la ficha de un párvulo."""
+
+    confirmar_reemplazo_titular = forms.BooleanField(
+        label="Confirmo el reemplazo del titular actual",
+        required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        help_text="Marca esta casilla si el párvulo ya tenía otro titular.",
+    )
 
     class Meta:
         model = Parvulo
@@ -514,7 +639,9 @@ class ParvuloAdminForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['sala'].queryset = Sala.objects.filter(activa=True)
         self.fields['apoderado_titular'].queryset = Apoderado.objects.filter(
-            es_titular=True
+            usuario__isnull=False,
+            usuario__rol=Usuario.Roles.APODERADO,
+            usuario__is_active=True,
         ).order_by('nombres', 'apellidos')
         self.fields['terceros_autorizados'].queryset = Apoderado.objects.filter(
             es_titular=False,
@@ -538,12 +665,7 @@ class ParvuloAdminForm(forms.ModelForm):
         return terceros
 
     def clean_apoderado_titular(self):
-        titular = self.cleaned_data.get('apoderado_titular')
-        if titular and not titular.es_titular:
-            raise ValidationError(
-                'El titular principal debe estar marcado como titular en su perfil.'
-            )
-        return titular
+        return self.cleaned_data.get('apoderado_titular')
 
     def clean(self):
         cleaned_data = super().clean()
@@ -555,6 +677,17 @@ class ParvuloAdminForm(forms.ModelForm):
                 'terceros_autorizados',
                 'El titular principal no puede figurar como tercero autorizado.',
             )
+
+        if self.instance.pk and titular and self.instance.apoderado_titular_id:
+            if (
+                titular.pk != self.instance.apoderado_titular_id
+                and not cleaned_data.get('confirmar_reemplazo_titular')
+            ):
+                self.add_error(
+                    'confirmar_reemplazo_titular',
+                    'Este párvulo ya tiene otro titular. Confirma el reemplazo '
+                    'para continuar.',
+                )
 
         if titular:
             if not cleaned_data.get('contacto_emergencia_nombre'):

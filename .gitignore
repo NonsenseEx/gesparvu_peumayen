@@ -25,6 +25,12 @@ GRAPH_REPORT.md
 media/
 staticfiles/
 
+# Excel de prueba y guías locales (datos ficticios, no versionar)
+excel_pruebas/
+equipo_prueba.xlsx
+equipo_duplicado.xlsx
+INSTALAR_EN_PC_NUEVA.txt
+
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db

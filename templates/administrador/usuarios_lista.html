@@ -3,7 +3,7 @@
 {% block title %}Gestión de Usuarios - GESPARVU{% endblock %}
 
 {% block admin_title %}Gestión de Usuarios{% endblock %}
-{% block admin_subtitle %}Administra apoderados, docentes y personal de recepción.{% endblock %}
+{% block admin_subtitle %}Administra administradores, apoderados, docentes y personal de recepción.{% endblock %}
 {% block admin_actions %}
     <a href="{% url 'administrador:plantilla_usuarios' %}" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-file-earmark-excel me-1"></i>Descargar plantilla
@@ -39,6 +39,8 @@
                     <select name="estado" id="estado" class="form-select">
                         <option value="">Todos</option>
                         <option value="activos" {% if estado_seleccionado == 'activos' %}selected{% endif %}>Activos</option>
+                        <option value="pendientes" {% if estado_seleccionado == 'pendientes' %}selected{% endif %}>Pendientes de activación</option>
+                        <option value="solicitudes" {% if estado_seleccionado == 'solicitudes' %}selected{% endif %}>Solicitaron activación</option>
                         <option value="inactivos" {% if estado_seleccionado == 'inactivos' %}selected{% endif %}>Inactivos</option>
                     </select>
                 </div>
@@ -85,7 +87,15 @@
                                                 <i class="bi bi-camera-video-off"></i>
                                             </span>
                                         {% endif %}
-                                        <div class="fw-bold">{{ usuario.get_full_name|default:usuario.username }}</div>
+                                        <div>
+                                            <div class="fw-bold">{{ usuario.get_full_name|default:usuario.username }}</div>
+                                            {% if usuario.perfil_apoderado.foto_pendiente and not usuario.perfil_apoderado.foto %}
+                                                <span class="badge bg-warning-subtle text-warning-emphasis">Foto pendiente</span>
+                                            {% endif %}
+                                            {% if usuario.activacion_solicitada %}
+                                                <span class="badge bg-info text-dark">Solicitó activación</span>
+                                            {% endif %}
+                                        </div>
                                     </div>
                                 </td>
                                 <td>{{ usuario.rut }}</td>
@@ -94,6 +104,8 @@
                                         <span class="badge bg-info text-dark">{{ usuario.get_rol_display }}</span>
                                     {% elif usuario.rol == 'DOCENTE' %}
                                         <span class="badge bg-primary">{{ usuario.get_rol_display }}</span>
+                                    {% elif usuario.rol == 'ADMIN' %}
+                                        <span class="badge bg-dark">{{ usuario.get_rol_display }}</span>
                                     {% else %}
                                         <span class="badge bg-secondary">{{ usuario.get_rol_display }}</span>
                                     {% endif %}
@@ -101,7 +113,9 @@
                                 <td>{{ usuario.email|default:"—" }}</td>
                                 <td>{{ usuario.telefono|default:"—" }}</td>
                                 <td>
-                                    {% if usuario.is_active %}
+                                    {% if usuario.password_temporal and usuario.is_active %}
+                                        <span class="badge bg-warning text-dark">Pendiente</span>
+                                    {% elif usuario.is_active %}
                                         <span class="badge bg-success">Activo</span>
                                     {% else %}
                                         <span class="badge bg-secondary">Inactivo</span>

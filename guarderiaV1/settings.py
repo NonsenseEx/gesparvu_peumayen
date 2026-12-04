@@ -133,11 +133,22 @@ WSGI_APPLICATION = 'guarderiaV1.wsgi.application'
 ASGI_APPLICATION = 'guarderiaV1.asgi.application'
 
 # --- Channels (chat en tiempo real) ---
-CHANNEL_LAYERS = {
-    'default': {
-        'BACKEND': 'channels.layers.InMemoryChannelLayer',
-    },
-}
+# En producción se usa Redis para compartir mensajes entre workers; en local se
+# mantiene el canal en memoria para no exigir un servicio externo.
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
+if REDIS_URL:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {'hosts': [REDIS_URL]},
+        },
+    }
+else:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels.layers.InMemoryChannelLayer',
+        },
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -173,7 +184,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'es-cl'
 
 TIME_ZONE = 'America/Santiago'
 
@@ -187,6 +198,8 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+# Destino de `collectstatic` en producción (ya está en .gitignore).
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Email
@@ -209,6 +222,12 @@ PASSWORD_RESET_TIMEOUT = 3600
 
 # TOTP: nombre del emisor que verá el usuario en su app de autenticación.
 OTP_TOTP_ISSUER = 'GESPARVU Peumayén'
+
+# Interruptor del segundo factor. Apagado por defecto: el código, los modelos y
+# los dispositivos existentes se conservan para poder reactivarlo por entorno.
+HABILITAR_2FA = os.getenv('HABILITAR_2FA', 'False').lower() in (
+    '1', 'true', 'yes', 'on',
+)
 
 AUTH_USER_MODEL = 'administrador.Usuario'
 

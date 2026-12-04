@@ -2,6 +2,13 @@
 
 Fecha: 27/11/2026 · Estado: **integrado en el repositorio, sin commit/push**.
 
+> **Interruptor vigente:** el segundo factor quedó apagado por defecto con
+> `HABILITAR_2FA=False` (variable de entorno o `.env`). Con el flag apagado no
+> se pide el código al entrar, el menú oculta **Seguridad (2FA)** y las rutas
+> `/login/2fa/` y `/seguridad/2fa/` redirigen sin mostrar el flujo. Los modelos,
+> dispositivos y eventos se conservan: poner `HABILITAR_2FA=True` reactiva todo
+> sin migraciones ni cambios de código.
+
 ## 1. Qué se integró
 
 ### Bloque A — Autorizados con vigencia y revocación
