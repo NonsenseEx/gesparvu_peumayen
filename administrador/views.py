@@ -66,6 +66,7 @@ from .services.importacion_usuarios import (
     parsear_archivo,
     validar_filas,
 )
+from .services import cuentas as servicio_cuentas
 from .kpis import (
     asistencia_del_periodo,
     informacion_importante_del_periodo,
@@ -119,6 +120,9 @@ AUDITORIA_ETIQUETAS = {
     '2FA_DESACTIVAR': 'Verificación desactivada',
     '2FA_FALLIDO': 'Intento de verificación fallido',
     'CUENTA_CONFIRMADA': 'Cuenta confirmada',
+    'SUSPENSION_CUENTA': 'Cuenta suspendida',
+    'DESACTIVACION_CUENTA': 'Cuenta desactivada',
+    'REACTIVACION_CUENTA': 'Cuenta reactivada',
 }
 AUDITORIA_REQUIERE_ATENCION = {
     'QR_RECHAZADO', '2FA_FALLIDO', 'BAJA_AUTORIZADO',
@@ -126,7 +130,8 @@ AUDITORIA_REQUIERE_ATENCION = {
 AUDITORIA_CAMBIO_IMPORTANTE = {
     'PASSWORD_RESET', 'PROMOCION_PARVULOS', '2FA_ACTIVAR', '2FA_DESACTIVAR',
     'CUENTA_CONFIRMADA', 'DESHACER_ASISTENCIA', 'RETIRAR_ANOTACION',
-    'RESTAURAR_ANOTACION',
+    'RESTAURAR_ANOTACION', 'SUSPENSION_CUENTA', 'DESACTIVACION_CUENTA',
+    'REACTIVACION_CUENTA',
 }
 AUDITORIA_DETALLE_MAX = 180
 AUDITORIA_POR_PAGINA = 50
@@ -1377,6 +1382,14 @@ def usuarios_lista_view(request):
 
     if estado == 'activos':
         usuarios = usuarios.filter(is_active=True)
+    elif estado == 'suspendidos':
+        usuarios = usuarios.filter(
+            is_active=False, tipo_baja=Usuario.TiposBaja.SUSPENSION
+        )
+    elif estado == 'desactivados':
+        usuarios = usuarios.filter(is_active=False).exclude(
+            tipo_baja=Usuario.TiposBaja.SUSPENSION
+        )
     elif estado == 'inactivos':
         usuarios = usuarios.filter(is_active=False)
     elif estado == 'pendientes':
@@ -1397,6 +1410,227 @@ def usuarios_lista_view(request):
         'total_usuarios': usuarios.count(),
     }
     return render(request, 'administrador/usuarios_lista.html', context)
+
+
+# -----------------------------------------------------------------------------
+# Cuentas en suspensión: suspensión temporal y desactivación definitiva.
+def _destino_cuentas(request, estado=None):
+    """Vuelve a la pestaña de cuentas desde la que se ejecutó la acción."""
+    estado = (
+        estado
+        or request.POST.get('estado')
+        or request.GET.get('estado')
+        or 'SUSPENDIDA'
+    )
+    url = reverse('administrador:cuentas_suspension')
+    if estado in ('SUSPENDIDA', 'DESACTIVADA'):
+        return f'{url}?estado={estado}'
+    return url
+
+
+def _fecha_reactivacion(request):
+    """Lee la fecha opcional de reactivación; informa si el formato es inválido."""
+    valor = (request.POST.get('reactivacion_prevista') or '').strip()
+    if not valor:
+        return None
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        raise servicio_cuentas.CuentaNoGestionable(
+            'La fecha de reactivación prevista no es válida.'
+        )
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def cuentas_suspension_view(request):
+    """Lista las cuentas suspendidas y desactivadas, con búsqueda y paginación."""
+    estado = (request.GET.get('estado') or 'SUSPENDIDA').upper()
+    if estado not in ('SUSPENDIDA', 'DESACTIVADA'):
+        estado = 'SUSPENDIDA'
+    busqueda = request.GET.get('q', '').strip()
+    rol_seleccionado = request.GET.get('rol', '')
+
+    cuentas = Usuario.objects.filter(
+        is_active=False, rol__in=ROLES_GESTIONADOS,
+    ).select_related('baja_por', 'perfil_apoderado').prefetch_related(
+        'perfil_apoderado__hijos_a_cargo'
+    )
+
+    if estado == 'SUSPENDIDA':
+        cuentas = cuentas.filter(tipo_baja=Usuario.TiposBaja.SUSPENSION)
+    else:
+        cuentas = cuentas.exclude(tipo_baja=Usuario.TiposBaja.SUSPENSION)
+
+    if busqueda:
+        cuentas = cuentas.filter(
+            Q(first_name__icontains=busqueda)
+            | Q(last_name__icontains=busqueda)
+            | Q(rut__icontains=busqueda)
+            | Q(email__icontains=busqueda)
+            | Q(username__icontains=busqueda)
+            | Q(motivo_baja__icontains=busqueda)
+        )
+
+    if rol_seleccionado in ROLES_GESTIONADOS:
+        cuentas = cuentas.filter(rol=rol_seleccionado)
+
+    cuentas = cuentas.order_by('-baja_en', 'first_name', 'last_name')
+
+    totales = Usuario.objects.filter(
+        is_active=False, rol__in=ROLES_GESTIONADOS,
+    )
+    suspendidas = totales.filter(tipo_baja=Usuario.TiposBaja.SUSPENSION).count()
+    desactivadas = totales.exclude(tipo_baja=Usuario.TiposBaja.SUSPENSION).count()
+    vencidas = totales.filter(
+        tipo_baja=Usuario.TiposBaja.SUSPENSION,
+        reactivacion_prevista__lt=timezone.localdate(),
+    ).count()
+
+    paginador = Paginator(cuentas, 50)
+    pagina = paginador.get_page(request.GET.get('page'))
+    filtros = {
+        'estado': estado,
+        'q': busqueda,
+        'rol': rol_seleccionado,
+    }
+
+    context = {
+        'page_obj': pagina,
+        'estado_actual': estado,
+        'busqueda': busqueda,
+        'rol_seleccionado': rol_seleccionado,
+        'roles_disponibles': [
+            (valor, etiqueta)
+            for valor, etiqueta in Usuario.Roles.choices
+            if valor in ROLES_GESTIONADOS
+        ],
+        'filtros_url': urlencode({k: v for k, v in filtros.items() if v}),
+        'total_cuentas': cuentas.count(),
+        'total_suspendidas': suspendidas,
+        'total_desactivadas': desactivadas,
+        'total_vencidas': vencidas,
+    }
+    return render(request, 'administrador/cuentas_suspension.html', context)
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def cuenta_suspender_view(request, user_id):
+    """Suspende una cuenta con motivo y fecha opcional de reactivación."""
+    usuario = get_object_or_404(
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+    )
+    try:
+        servicio_cuentas.suspender(
+            usuario,
+            request.user,
+            motivo=request.POST.get('motivo', ''),
+            reactivacion_prevista=_fecha_reactivacion(request),
+        )
+    except servicio_cuentas.CuentaNoGestionable as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f'Cuenta de {usuario.get_full_name() or usuario.username} suspendida. '
+            'El historial se conserva.',
+        )
+    return redirect(_destino_gestion_usuarios(request))
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def cuenta_desactivar_view(request, user_id):
+    """Desactiva una cuenta de forma indefinida, sin borrar historial."""
+    usuario = get_object_or_404(
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+    )
+    try:
+        servicio_cuentas.desactivar(
+            usuario, request.user, motivo=request.POST.get('motivo', ''),
+        )
+    except servicio_cuentas.CuentaNoGestionable as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f'Cuenta de {usuario.get_full_name() or usuario.username} desactivada. '
+            'El historial se conserva.',
+        )
+    return redirect(_destino_cuentas(request))
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def cuenta_reactivar_view(request, user_id):
+    """Reactiva una cuenta suspendida o desactivada."""
+    usuario = get_object_or_404(
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+    )
+    try:
+        servicio_cuentas.reactivar(usuario, request.user)
+    except servicio_cuentas.CuentaNoGestionable as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f'Cuenta de {usuario.get_full_name() or usuario.username} reactivada.',
+        )
+    return redirect(_destino_cuentas(request))
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def cuenta_motivo_view(request, user_id):
+    """Actualiza la nota interna de una cuenta dada de baja."""
+    usuario = get_object_or_404(
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+    )
+    try:
+        servicio_cuentas.actualizar_motivo(usuario, request.POST.get('motivo', ''))
+    except servicio_cuentas.CuentaNoGestionable as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, 'Motivo de la baja actualizado.')
+    return redirect(_destino_cuentas(request))
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+@require_POST
+def cuentas_accion_masiva_view(request):
+    """Reactiva o desactiva las cuentas seleccionadas en la pantalla."""
+    accion = request.POST.get('accion', '')
+    ids = request.POST.getlist('ids')
+
+    if not ids:
+        messages.warning(request, 'Selecciona al menos una cuenta.')
+        return redirect(_destino_cuentas(request))
+
+    if accion == 'reactivar':
+        aplicadas, omitidas = servicio_cuentas.reactivar_muchos(ids, request.user)
+    elif accion == 'desactivar':
+        aplicadas, omitidas = servicio_cuentas.desactivar_muchos(
+            ids, request.user, motivo=request.POST.get('motivo', ''),
+        )
+    else:
+        messages.error(request, 'Acción no reconocida.')
+        return redirect(_destino_cuentas(request))
+
+    if aplicadas:
+        messages.success(
+            request,
+            f'{len(aplicadas)} cuenta(s) actualizada(s) correctamente.',
+        )
+    if omitidas:
+        detalle = '; '.join(
+            f'{usuario.get_full_name() or usuario.username}: {motivo}'
+            for usuario, motivo in omitidas[:5]
+        )
+        messages.warning(
+            request,
+            f'{len(omitidas)} cuenta(s) no se pudieron actualizar. {detalle}',
+        )
+    return redirect(_destino_cuentas(request))
 
 
 def _importacion_para_admin(request, token):
@@ -1440,10 +1674,19 @@ def importar_usuarios_view(request):
                 archivo_nombre=archivo.name,
                 payload=payload,
             )
+            conflictos = [
+                fila for fila in payload.get('usuarios', [])
+                if fila.get('conflicto')
+            ]
             return render(request, 'administrador/usuario_importar_preview.html', {
                 'importacion': importacion,
                 'payload': payload,
-                'total': sum(len(filas) for filas in payload.values()),
+                'conflictos': conflictos,
+                'total': (
+                    len(payload.get('usuarios', []))
+                    + len(payload.get('parvulos', []))
+                    + len(payload.get('autorizados', []))
+                ),
             })
     else:
         form = ImportarUsuariosForm()
@@ -1463,7 +1706,11 @@ def importar_usuarios_confirmar_view(request, token):
         messages.info(request, 'Esta carga ya fue aplicada; no se duplicaron registros.')
         return redirect('administrador:importar_resultado', token=importacion.token)
 
-    importacion.resultado = aplicar_importacion(importacion, request.user)
+    importacion.resultado = aplicar_importacion(
+        importacion,
+        request.user,
+        reutilizar_filas=request.POST.getlist('reutilizar'),
+    )
     importacion.estado = ImportacionUsuarios.Estados.APLICADO
     importacion.save(update_fields=['resultado', 'estado'])
     messages.success(request, 'Carga masiva aplicada correctamente.')
@@ -1549,33 +1796,28 @@ def usuario_editar_view(request, user_id):
         perfil = getattr(usuario, 'perfil_apoderado', None)
         form = UsuarioAdminUpdateForm(request.POST, request.FILES, instance=usuario)
         if form.is_valid():
-            if usuario == request.user and not form.cleaned_data.get('is_active'):
-                form.add_error(
-                    'is_active', 'No puedes desactivar tu propia cuenta.'
-                )
-            else:
-                cambios = [
-                    campo for campo in form.changed_data
-                    if campo not in ('password1', 'password2', 'parvulos_a_cargo')
-                ]
-                usuario = form.save()
-                perfil = getattr(usuario, 'perfil_apoderado', None)
-                if perfil is not None:
-                    if cambios:
-                        notificar_perfil_actualizado(perfil, actor=request.user)
-                    for parvulo, anterior in form.reemplazos:
-                        if anterior is not None:
-                            notificar_cambio_titular(
-                                parvulo, anterior, actor=request.user, nuevo=False
-                            )
+            cambios = [
+                campo for campo in form.changed_data
+                if campo not in ('password1', 'password2', 'parvulos_a_cargo')
+            ]
+            usuario = form.save()
+            perfil = getattr(usuario, 'perfil_apoderado', None)
+            if perfil is not None:
+                if cambios:
+                    notificar_perfil_actualizado(perfil, actor=request.user)
+                for parvulo, anterior in form.reemplazos:
+                    if anterior is not None:
                         notificar_cambio_titular(
-                            parvulo, perfil, actor=request.user, nuevo=True
+                            parvulo, anterior, actor=request.user, nuevo=False
                         )
-                messages.success(
-                    request,
-                    f'Usuario {usuario.get_full_name()} actualizado correctamente.',
-                )
-                return redirect(_destino_gestion_usuarios(request))
+                    notificar_cambio_titular(
+                        parvulo, perfil, actor=request.user, nuevo=True
+                    )
+            messages.success(
+                request,
+                f'Usuario {usuario.get_full_name()} actualizado correctamente.',
+            )
+            return redirect(_destino_gestion_usuarios(request))
         if form.errors:
             messages.error(request, 'Revisa los datos ingresados.')
     else:
@@ -1602,23 +1844,11 @@ def usuario_desactivar_view(request, user_id):
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
     )
-    if usuario == request.user:
-        messages.error(request, 'No puedes desactivar tu propia cuenta.')
-    elif (
-        usuario.rol == Usuario.Roles.ADMINISTRADOR
-        and Usuario.objects.filter(
-            rol=Usuario.Roles.ADMINISTRADOR, is_active=True
-        ).count() <= 1
-    ):
-        messages.error(
-            request,
-            'No puedes desactivar al último administrador activo del sistema.',
-        )
-    elif not usuario.is_active:
-        messages.info(request, 'La cuenta ya estaba desactivada.')
+    try:
+        servicio_cuentas.desactivar(usuario, request.user)
+    except servicio_cuentas.CuentaNoGestionable as error:
+        messages.error(request, str(error))
     else:
-        usuario.is_active = False
-        usuario.save(update_fields=['is_active'])
         messages.success(
             request,
             f'Usuario {usuario.get_full_name()} desactivado. Su historial se conserva.',
@@ -1629,17 +1859,17 @@ def usuario_desactivar_view(request, user_id):
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
 @require_POST
 def usuario_activar_view(request, user_id):
-    """Reactiva una cuenta previamente desactivada."""
+    """Reactiva una cuenta previamente desactivada o suspendida."""
     usuario = get_object_or_404(
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
     )
-    if usuario.is_active:
-        messages.info(request, 'La cuenta ya estaba activa.')
+    try:
+        servicio_cuentas.reactivar(usuario, request.user)
+    except servicio_cuentas.CuentaNoGestionable as error:
+        messages.error(request, str(error))
     else:
-        usuario.is_active = True
-        usuario.save(update_fields=['is_active'])
         messages.success(
             request,
             f'Usuario {usuario.get_full_name()} reactivado correctamente.',

@@ -5,6 +5,9 @@
 {% block admin_title %}Gestión de Usuarios{% endblock %}
 {% block admin_subtitle %}Administra administradores, apoderados, docentes y personal de recepción.{% endblock %}
 {% block admin_actions %}
+    <a href="{% url 'administrador:cuentas_suspension' %}" class="btn btn-outline-warning btn-sm">
+        <i class="bi bi-person-dash me-1"></i>Cuentas en suspensión
+    </a>
     <a href="{% url 'administrador:plantilla_usuarios' %}" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-file-earmark-excel me-1"></i>Descargar plantilla
     </a>
@@ -41,7 +44,9 @@
                         <option value="activos" {% if estado_seleccionado == 'activos' %}selected{% endif %}>Activos</option>
                         <option value="pendientes" {% if estado_seleccionado == 'pendientes' %}selected{% endif %}>Pendientes de activación</option>
                         <option value="solicitudes" {% if estado_seleccionado == 'solicitudes' %}selected{% endif %}>Solicitaron activación</option>
-                        <option value="inactivos" {% if estado_seleccionado == 'inactivos' %}selected{% endif %}>Inactivos</option>
+                        <option value="suspendidos" {% if estado_seleccionado == 'suspendidos' %}selected{% endif %}>Suspendidos</option>
+                        <option value="desactivados" {% if estado_seleccionado == 'desactivados' %}selected{% endif %}>Desactivados</option>
+                        <option value="inactivos" {% if estado_seleccionado == 'inactivos' %}selected{% endif %}>Todas las bajas</option>
                     </select>
                 </div>
                 <div class="col-lg-2 d-flex gap-2">
@@ -117,8 +122,10 @@
                                         <span class="badge bg-warning text-dark">Pendiente</span>
                                     {% elif usuario.is_active %}
                                         <span class="badge bg-success">Activo</span>
+                                    {% elif usuario.tipo_baja == 'SUSPENSION' %}
+                                        <span class="badge bg-warning text-dark">Suspendido</span>
                                     {% else %}
-                                        <span class="badge bg-secondary">Inactivo</span>
+                                        <span class="badge bg-secondary">Desactivado</span>
                                     {% endif %}
                                 </td>
                                 <td class="text-end">
@@ -137,6 +144,13 @@
                                             </button>
                                         </form>
                                         {% if usuario.is_active %}
+                                            <button type="button" class="btn btn-sm btn-outline-warning btn-suspender"
+                                                    data-bs-toggle="modal" data-bs-target="#modalSuspender"
+                                                    data-action="{% url 'administrador:cuenta_suspender' usuario.pk %}"
+                                                    data-nombre="{{ usuario.get_full_name|default:usuario.username }}"
+                                                    title="Suspender temporalmente">
+                                                <i class="bi bi-pause-circle"></i>
+                                            </button>
                                             <form method="post"
                                                   action="{% url 'administrador:usuario_desactivar' usuario.pk %}"
                                                   onsubmit="return confirm('¿Desactivar la cuenta de {{ usuario.get_full_name|escapejs }}? El historial se conservará.');">
@@ -169,4 +183,59 @@
             </div>
         </div>
     </section>
+
+    <div class="modal fade" id="modalSuspender" tabindex="-1" aria-labelledby="modalSuspenderTitulo" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" id="formSuspender" class="modal-content">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalSuspenderTitulo">Suspender cuenta</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">
+                        La cuenta de <strong id="suspenderNombre"></strong> quedará sin acceso,
+                        pero conservará todo su historial. Podrás reactivarla cuando corresponda.
+                    </p>
+                    <div class="mb-3">
+                        <label for="suspenderMotivo" class="form-label fw-bold">Motivo (opcional)</label>
+                        <textarea name="motivo" id="suspenderMotivo" class="form-control" rows="2"
+                                  maxlength="500" placeholder="Ej.: solicitud de la familia, revisión interna"></textarea>
+                    </div>
+                    <div class="mb-0">
+                        <label for="suspenderFecha" class="form-label fw-bold">Reactivación prevista (opcional)</label>
+                        <input type="date" name="reactivacion_prevista" id="suspenderFecha" class="form-control">
+                        <div class="form-text">Solo es una referencia para administración; no reactiva sola.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning">Suspender cuenta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const modal = document.getElementById('modalSuspender');
+        if (!modal) {
+            return;
+        }
+        const formulario = document.getElementById('formSuspender');
+        const nombre = document.getElementById('suspenderNombre');
+        modal.addEventListener('show.bs.modal', function (evento) {
+            const boton = evento.relatedTarget;
+            if (!boton || !boton.dataset.action) {
+                return;
+            }
+            formulario.action = boton.dataset.action;
+            nombre.textContent = boton.dataset.nombre || 'esta cuenta';
+            document.getElementById('suspenderMotivo').value = '';
+            document.getElementById('suspenderFecha').value = '';
+        });
+    })();
+</script>
 {% endblock %}

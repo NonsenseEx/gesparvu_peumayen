@@ -16,13 +16,94 @@
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-md-4"><div class="admin-kpi"><div class="admin-kpi-label">Usuarios</div><div class="admin-kpi-value">{{ payload.usuarios|length }}</div></div></div>
-    <div class="col-md-4"><div class="admin-kpi"><div class="admin-kpi-label">Párvulos</div><div class="admin-kpi-value">{{ payload.parvulos|length }}</div></div></div>
-    <div class="col-md-4"><div class="admin-kpi"><div class="admin-kpi-label">Autorizados</div><div class="admin-kpi-value">{{ payload.autorizados|length }}</div></div></div>
+    <div class="col-md-3"><div class="admin-kpi"><div class="admin-kpi-label">Usuarios</div><div class="admin-kpi-value">{{ payload.usuarios|length }}</div></div></div>
+    <div class="col-md-3"><div class="admin-kpi"><div class="admin-kpi-label">Párvulos</div><div class="admin-kpi-value">{{ payload.parvulos|length }}</div></div></div>
+    <div class="col-md-3"><div class="admin-kpi"><div class="admin-kpi-label">Autorizados</div><div class="admin-kpi-value">{{ payload.autorizados|length }}</div></div></div>
+    <div class="col-md-3"><div class="admin-kpi"><div class="admin-kpi-label">Conflictos por RUN</div><div class="admin-kpi-value">{{ conflictos|length }}</div></div></div>
+</div>
+
+{% if conflictos %}
+    <div class="alert alert-info">
+        <i class="bi bi-arrow-repeat me-2"></i>
+        Hay {{ conflictos|length }} RUN que ya existen como cuenta suspendida o desactivada.
+        Marca <strong>Reutilizar y reactivar</strong> para actualizar sus datos y devolver el acceso.
+        Si no marcas una fila, esa cuenta se omitirá. La reutilización conserva el rol y la
+        contraseña actual de la cuenta.
+    </div>
+{% endif %}
+
+<div class="admin-panel mb-4">
+    <div class="admin-panel-body">
+        <h5 class="fw-bold mb-3">Usuarios</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Fila</th>
+                        <th>RUN</th>
+                        <th>Nombre</th>
+                        <th>Rol</th>
+                        <th>Estado</th>
+                        <th>Motivo de baja</th>
+                        <th>Cuenta existente</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in payload.usuarios %}
+                        <tr>
+                            <td>{{ fila.fila }}</td>
+                            <td>{{ fila.run }}</td>
+                            <td>{{ fila.nombres }} {{ fila.apellidos }}</td>
+                            <td>{{ fila.rol }}</td>
+                            <td>
+                                {% if fila.estado == 'SUSPENDIDA' %}
+                                    <span class="badge bg-warning text-dark">Suspendida</span>
+                                {% elif fila.estado == 'DESACTIVADA' %}
+                                    <span class="badge bg-secondary">Desactivada</span>
+                                {% else %}
+                                    <span class="badge bg-success">Activa</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ fila.motivo_baja|default:"—" }}</td>
+                            <td>
+                                {% if fila.conflicto %}
+                                    <span class="badge bg-warning text-dark">{{ fila.conflicto.estado }}</span>
+                                    <div class="small text-muted">
+                                        {{ fila.conflicto.rol }}
+                                        {% if fila.conflicto.motivo %}· {{ fila.conflicto.motivo }}{% endif %}
+                                    </div>
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if fila.conflicto %}
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox"
+                                               name="reutilizar" value="{{ fila.fila }}"
+                                               form="form-confirmar"
+                                               id="reutilizar-{{ fila.fila }}">
+                                        <label class="form-check-label small" for="reutilizar-{{ fila.fila }}">
+                                            Reutilizar y reactivar
+                                        </label>
+                                    </div>
+                                {% else %}
+                                    <span class="badge bg-success-subtle text-success-emphasis">Crear</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="8" class="text-muted">No hay usuarios en el archivo.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 {% for titulo, filas in payload.items %}
-    {% if filas %}
+    {% if titulo != 'usuarios' and filas %}
         <div class="admin-panel mb-4">
             <div class="admin-panel-body">
                 <h5 class="fw-bold mb-3">{{ titulo|title }}</h5>
@@ -31,7 +112,7 @@
                         <thead>
                             <tr>
                                 {% for clave, valor in filas.0.items %}
-                                    {% if clave != 'fila' %}<th>{{ clave }}</th>{% endif %}
+                                    {% if clave != 'fila' and clave != 'conflicto' %}<th>{{ clave }}</th>{% endif %}
                                 {% endfor %}
                             </tr>
                         </thead>
@@ -39,7 +120,7 @@
                             {% for fila in filas %}
                                 <tr>
                                     {% for clave, valor in fila.items %}
-                                        {% if clave != 'fila' %}<td>{{ valor|default:'—' }}</td>{% endif %}
+                                        {% if clave != 'fila' and clave != 'conflicto' %}<td>{{ valor|default:'—' }}</td>{% endif %}
                                     {% endfor %}
                                 </tr>
                             {% endfor %}
@@ -51,7 +132,7 @@
     {% endif %}
 {% endfor %}
 
-<form method="post" action="{% url 'administrador:importar_usuarios_confirmar' importacion.token %}">
+<form id="form-confirmar" method="post" action="{% url 'administrador:importar_usuarios_confirmar' importacion.token %}">
     {% csrf_token %}
     <button type="submit" class="btn btn-success btn-lg">
         <i class="bi bi-check2-circle me-2"></i>Confirmar y aplicar carga

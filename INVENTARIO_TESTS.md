@@ -277,13 +277,13 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 
 | Módulo | Pruebas |
 |---|---:|
-| administrador/tests.py | 62 |
-| apoderado/tests.py | 30 |
+| administrador/tests.py | 100 |
+| apoderado/tests.py | 34 |
 | docente/tests.py | 42 |
 | notificaciones/tests.py | 24 |
 | recepcion/tests.py | 29 |
 | reportes/tests.py | 14 |
-| **Total** | **201** |
+| **Total** | **243** |
 
 ```powershell
 # Los cuatro pasos de rigor en una sola ejecución
@@ -296,4 +296,4 @@ Formato solicitado: **Testing | nombre | funcion | resultado esperado | area cub
 .venv\Scripts\python.exe manage.py test recepcion
 ```
 
-Última ejecución: `Ran 201 tests ... OK`; `System check identified no issues`; `No changes detected`; `Templates OK (49 compilados)`.
+Última ejecución (04/12/2026): `Ran 243 tests ... OK`; `System check identified no issues (0 silenced)`; `No changes detected`; `Templates OK (55 compilados)`. Gate `scripts/verificar.ps1` completo.

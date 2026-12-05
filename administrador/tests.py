@@ -1585,11 +1585,16 @@ class ImportacionUsuariosTest(TestCase):
         }
 
     def _excel(self, *, usuarios=None, parvulos=None, autorizados=None, formulas=False,
-               legacy_titular=False):
+               legacy_titular=False, estados=False):
         libro = Workbook()
         libro.remove(libro.active)
         hoja_usuarios = libro.create_sheet('Usuarios')
-        encabezados = USUARIOS_HEADERS + (('Es titular',) if legacy_titular else ())
+        extras = []
+        if legacy_titular:
+            extras.append('Es titular')
+        if estados:
+            extras.extend(('Estado', 'Motivo de baja'))
+        encabezados = USUARIOS_HEADERS + tuple(extras)
         hoja_usuarios.append(encabezados)
         if usuarios is None:
             usuarios = [
@@ -1930,6 +1935,239 @@ class ImportacionUsuariosTest(TestCase):
         autorizacion.refresh_from_db()
         self.assertEqual(autorizacion.fecha_vigencia, date(2026, 12, 31))
 
+    def test_la_plantilla_incluye_estado_y_motivo_opcionales(self):
+        respuesta = self.client.get(reverse('administrador:plantilla_usuarios'))
+
+        libro = load_workbook(BytesIO(respuesta.content))
+        encabezados = [celda.value for celda in libro['Usuarios'][1]]
+        self.assertEqual(
+            encabezados,
+            list(USUARIOS_HEADERS) + ['Estado', 'Motivo de baja'],
+        )
+        instrucciones = ' '.join(
+            str(celda.value) for celda in libro['Instrucciones']['B']
+        )
+        self.assertIn('SUSPENDIDA', instrucciones)
+        self.assertIn('no puede importarse suspendido', instrucciones)
+
+    def test_estados_opcionales_crean_cuentas_con_o_sin_acceso(self):
+        usuarios = [
+            [
+                self.ruts['recepcion'], 'Nueva', 'Recepción', '', '',
+                'RECEPCION', '', '', 'ACTIVA', '',
+            ],
+            [
+                self.ruts['docente'], 'Nueva', 'Docente', '', '',
+                'DOCENTE', 'NIVEL_MEDIO', '3', 'SUSPENDIDA',
+                'Licencia médica',
+            ],
+            [
+                self.ruts['titular'], 'Ana', 'Titular', '', '',
+                'APODERADO', '', '', 'DESACTIVADA', 'Retiro voluntario',
+            ],
+        ]
+        respuesta = self._preparar(self._excel(
+            usuarios=usuarios, parvulos=[], autorizados=[], estados=True,
+        ))
+        self.assertContains(respuesta, 'Suspendida')
+        self.assertContains(respuesta, 'Desactivada')
+
+        importacion = ImportacionUsuarios.objects.get()
+        self.assertEqual(len(importacion.payload['usuarios']), 3)
+        self.client.post(
+            reverse(
+                'administrador:importar_usuarios_confirmar',
+                args=[importacion.token],
+            )
+        )
+
+        activa = Usuario.objects.get(username=self.ruts['recepcion'])
+        suspendida = Usuario.objects.get(username=self.ruts['docente'])
+        desactivada = Usuario.objects.get(username=self.ruts['titular'])
+
+        self.assertTrue(activa.is_active)
+        self.assertEqual(activa.tipo_baja, '')
+        self.assertFalse(suspendida.is_active)
+        self.assertEqual(suspendida.tipo_baja, Usuario.TiposBaja.SUSPENSION)
+        self.assertEqual(suspendida.motivo_baja, 'Licencia médica')
+        self.assertIsNotNone(suspendida.baja_en)
+        self.assertEqual(suspendida.baja_por, self.admin)
+        self.assertFalse(desactivada.is_active)
+        self.assertEqual(desactivada.tipo_baja, Usuario.TiposBaja.DESACTIVACION)
+        self.assertEqual(desactivada.motivo_baja, 'Retiro voluntario')
+
+        perfil = Apoderado.objects.get(rut=self.ruts['titular'])
+        self.assertEqual(perfil.usuario, desactivada)
+        self.assertFalse(perfil.notificaciones.exists())
+
+        importacion.refresh_from_db()
+        self.assertEqual(importacion.resultado['resumen']['reutilizados'], 0)
+        self.assertEqual(importacion.resultado['resumen']['omitidos'], 0)
+
+    def test_un_admin_no_puede_importarse_suspendido(self):
+        usuarios = [[
+            self.ruts['admin'], 'Nuevo', 'Admin', '', '', 'ADMIN', '', '',
+            'SUSPENDIDA', '',
+        ]]
+        respuesta = self._preparar(self._excel(
+            usuarios=usuarios, parvulos=[], autorizados=[], estados=True,
+        ))
+
+        self.assertContains(
+            respuesta, 'un administrador no puede importarse suspendido'
+        )
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
+    def test_estado_invalido_y_motivo_en_activa_se_rechazan(self):
+        usuarios = [
+            [
+                self.ruts['recepcion'], 'Nueva', 'Recepción', '', '',
+                'RECEPCION', '', '', 'VACACIONES', '',
+            ],
+            [
+                self.ruts['docente'], 'Nueva', 'Docente', '', '',
+                'DOCENTE', 'NIVEL_MEDIO', '3', 'ACTIVA', 'No corresponde',
+            ],
+        ]
+        respuesta = self._preparar(self._excel(
+            usuarios=usuarios, parvulos=[], autorizados=[], estados=True,
+        ))
+
+        self.assertContains(respuesta, 'VACACIONES')
+        self.assertContains(respuesta, 'no válido')
+        self.assertContains(
+            respuesta,
+            'solo aplica a cuentas suspendidas o desactivadas',
+        )
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
+    def _crear_cuenta_dada_de_baja(self, rol=Usuario.Roles.APODERADO):
+        usuario = Usuario.objects.create_user(
+            username=self.ruts['titular'],
+            rut=self.ruts['titular'],
+            email='antiguo@ejemplo.cl',
+            first_name='Antigua',
+            last_name='Persona',
+            telefono='+56900000000',
+            rol=rol,
+            password='ClaveOriginal123!',
+            is_active=False,
+            tipo_baja=Usuario.TiposBaja.SUSPENSION,
+            motivo_baja='Motivo original',
+        )
+        if rol == Usuario.Roles.APODERADO:
+            Apoderado.objects.create(
+                usuario=usuario,
+                rut=usuario.rut,
+                nombres='Antigua',
+                apellidos='Persona',
+                telefono_contacto='+56900000000',
+            )
+        return usuario
+
+    def _excel_conflicto(self):
+        return self._excel(
+            usuarios=[[
+                self.ruts['titular'], 'Ana', 'Actualizada', 'nueva@ejemplo.cl',
+                '+56999999999', 'APODERADO', '', '', 'ACTIVA', '',
+            ]],
+            parvulos=[], autorizados=[], estados=True,
+        )
+
+    def test_run_suspendido_se_reutiliza_sin_cambiar_rol_ni_clave(self):
+        usuario = self._crear_cuenta_dada_de_baja()
+        clave_anterior = usuario.password
+
+        respuesta = self._preparar(self._excel_conflicto())
+        self.assertContains(respuesta, 'Reutilizar y reactivar')
+        self.assertContains(respuesta, 'Suspensión temporal')
+        importacion = ImportacionUsuarios.objects.get()
+        self.assertEqual(
+            importacion.payload['usuarios'][0]['conflicto']['usuario_id'],
+            usuario.pk,
+        )
+
+        respuesta = self.client.post(
+            reverse(
+                'administrador:importar_usuarios_confirmar',
+                args=[importacion.token],
+            ),
+            {'reutilizar': ['2']},
+        )
+        self.assertEqual(respuesta.status_code, 302)
+
+        usuario.refresh_from_db()
+        self.assertTrue(usuario.is_active)
+        self.assertEqual(usuario.tipo_baja, '')
+        self.assertEqual(usuario.rol, Usuario.Roles.APODERADO)
+        self.assertEqual(usuario.password, clave_anterior)
+        self.assertTrue(usuario.check_password('ClaveOriginal123!'))
+        self.assertEqual(usuario.first_name, 'Ana')
+        self.assertEqual(usuario.last_name, 'Actualizada')
+        self.assertEqual(usuario.email, 'nueva@ejemplo.cl')
+        self.assertEqual(usuario.telefono, '+56999999999')
+
+        perfil = Apoderado.objects.get(rut=self.ruts['titular'])
+        self.assertEqual(perfil.usuario, usuario)
+        self.assertEqual(perfil.nombres, 'Ana')
+        self.assertEqual(perfil.telefono_contacto, '+56999999999')
+
+        importacion.refresh_from_db()
+        self.assertEqual(len(importacion.resultado['reutilizados']), 1)
+        self.assertEqual(importacion.resultado['omitidos'], [])
+        self.assertTrue(EventoAuditoria.objects.filter(
+            accion=EventoAuditoria.Acciones.REACTIVACION_CUENTA,
+            usuario=self.admin,
+        ).exists())
+
+        descarga = self.client.get(
+            reverse('administrador:importar_descargar', args=[importacion.token])
+        )
+        libro = load_workbook(BytesIO(descarga.content))
+        self.assertIn('Reutilizados', libro.sheetnames)
+        self.assertEqual(libro['Reutilizados']['B2'].value, self.ruts['titular'])
+        self.assertIn('contraseña actual', libro['Reutilizados']['D2'].value)
+
+    def test_conflicto_omitido_conserva_la_cuenta_suspendida(self):
+        usuario = self._crear_cuenta_dada_de_baja()
+
+        self._preparar(self._excel_conflicto())
+        importacion = ImportacionUsuarios.objects.get()
+        self.client.post(
+            reverse(
+                'administrador:importar_usuarios_confirmar',
+                args=[importacion.token],
+            )
+        )
+
+        usuario.refresh_from_db()
+        self.assertFalse(usuario.is_active)
+        self.assertEqual(usuario.tipo_baja, Usuario.TiposBaja.SUSPENSION)
+        self.assertEqual(usuario.motivo_baja, 'Motivo original')
+        self.assertEqual(usuario.email, 'antiguo@ejemplo.cl')
+        self.assertEqual(usuario.first_name, 'Antigua')
+        self.assertFalse(EventoAuditoria.objects.filter(
+            accion=EventoAuditoria.Acciones.REACTIVACION_CUENTA,
+        ).exists())
+
+        importacion.refresh_from_db()
+        self.assertEqual(importacion.resultado['creados'], [])
+        self.assertEqual(importacion.resultado['reutilizados'], [])
+        self.assertEqual(len(importacion.resultado['omitidos']), 1)
+        self.assertIn(
+            'omitida por decisión de administración',
+            importacion.resultado['omitidos'][0]['motivo'],
+        )
+
+    def test_run_con_rol_distinto_es_error_duro(self):
+        self._crear_cuenta_dada_de_baja(rol=Usuario.Roles.DOCENTE)
+
+        respuesta = self._preparar(self._excel_conflicto())
+
+        self.assertContains(respuesta, 'el rol del archivo')
+        self.assertContains(respuesta, 'no coincide')
+        self.assertFalse(ImportacionUsuarios.objects.exists())
+
 
 class ClaveTemporalPrimerIngresoTest(TestCase):
     """Las cuentas importadas usan una clave temporal que debe cambiarse."""
@@ -2057,7 +2295,6 @@ class EdicionDeUsuarioYReemplazoDeTitularTest(TestCase):
             'rol': Usuario.Roles.APODERADO,
             'sala_nivel': '',
             'sala': '',
-            'is_active': 'on',
             'parvulos_a_cargo': [self.parvulo.pk],
             'password1': '',
             'password2': '',
@@ -2081,10 +2318,312 @@ class EdicionDeUsuarioYReemplazoDeTitularTest(TestCase):
         self.assertEqual(self.parvulo.apoderado_titular, self.nuevo)
         self.assertTrue(self.nuevo.es_titular)
         self.assertFalse(self.anterior.es_titular)
-        self.assertTrue(self.nuevo_usuario.is_active)
+        # Editar la ficha ya no cambia el acceso: el estado se gestiona con las
+        # acciones de suspensión, desactivación y reactivación.
+        self.assertFalse(self.nuevo_usuario.is_active)
         self.assertTrue(
             self.nuevo.notificaciones.filter(tipo='TITULAR_ASIGNADO').exists()
         )
         self.assertTrue(
             self.anterior.notificaciones.filter(tipo='TITULAR_CAMBIADO').exists()
         )
+
+
+class EstadosDeCuentaTest(TestCase):
+    """Suspender, desactivar y reactivar sin borrar cuentas ni historial."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            username='admin-estados',
+            rut='91000000-1',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+        )
+        self.client.force_login(self.admin)
+        self.apoderado = Usuario.objects.create_user(
+            username='apoderado-estados',
+            rut='91000001-2',
+            rol=Usuario.Roles.APODERADO,
+            password='ClaveSegura123!',
+            email='apoderado@ejemplo.cl',
+        )
+        self.perfil = Apoderado.objects.create(
+            usuario=self.apoderado,
+            rut=self.apoderado.rut,
+            nombres='Ana',
+            apellidos='Estado',
+            telefono_contacto='+56911111111',
+        )
+
+    def _usuario_dado_de_baja(self, numero, nombre, tipo_baja,
+                              rol=Usuario.Roles.DOCENTE):
+        return Usuario.objects.create_user(
+            username=f'cuenta-{numero}',
+            rut=f'91000{numero}-3',
+            first_name=nombre,
+            last_name='de Prueba',
+            rol=rol,
+            password='ClaveSegura123!',
+            is_active=False,
+            tipo_baja=tipo_baja,
+            motivo_baja=f'Motivo {nombre}',
+        )
+
+    def test_suspender_corta_el_acceso_y_registra_el_motivo(self):
+        respuesta = self.client.post(
+            reverse('administrador:cuenta_suspender', args=[self.apoderado.pk]),
+            {
+                'motivo': 'Licencia médica',
+                'reactivacion_prevista': '2026-12-31',
+            },
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.apoderado.refresh_from_db()
+        self.assertFalse(self.apoderado.is_active)
+        self.assertEqual(
+            self.apoderado.tipo_baja, Usuario.TiposBaja.SUSPENSION
+        )
+        self.assertEqual(self.apoderado.motivo_baja, 'Licencia médica')
+        self.assertEqual(
+            self.apoderado.reactivacion_prevista, date(2026, 12, 31)
+        )
+        self.assertEqual(self.apoderado.baja_por, self.admin)
+        self.assertIsNotNone(self.apoderado.baja_en)
+
+        from django.contrib.auth import authenticate
+        self.assertIsNone(authenticate(
+            username=self.apoderado.username,
+            password='ClaveSegura123!',
+        ))
+
+        evento = EventoAuditoria.objects.get(
+            accion=EventoAuditoria.Acciones.SUSPENSION_CUENTA
+        )
+        self.assertEqual(evento.usuario, self.admin)
+        self.assertIn('Licencia médica', evento.detalle)
+
+        listado = self.client.get(reverse('administrador:cuentas_suspension'))
+        self.assertContains(listado, 'apoderado-estados')
+        self.assertContains(listado, 'Licencia médica')
+
+    def test_no_se_puede_suspender_a_si_mismo_ni_al_ultimo_admin(self):
+        from .services import cuentas
+
+        with self.assertRaisesMessage(
+            cuentas.CuentaNoGestionable, 'tu propia cuenta'
+        ):
+            cuentas.suspender(self.admin, self.admin)
+
+        actor_inactivo = Usuario.objects.create_user(
+            username='admin-inactivo-estados',
+            rut='91000009-9',
+            rol=Usuario.Roles.ADMINISTRADOR,
+            password='ClaveSegura123!',
+            is_active=False,
+            tipo_baja=Usuario.TiposBaja.DESACTIVACION,
+        )
+        with self.assertRaisesMessage(
+            cuentas.CuentaNoGestionable, 'último administrador activo'
+        ):
+            cuentas.desactivar(self.admin, actor_inactivo)
+
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.is_active)
+
+    def test_desactivar_y_reactivar_cambian_el_estado_y_auditan(self):
+        from .services import cuentas
+
+        cuentas.suspender(self.apoderado, self.admin, motivo='Temporal')
+        cuentas.desactivar(self.apoderado, self.admin)
+        self.apoderado.refresh_from_db()
+        self.assertFalse(self.apoderado.is_active)
+        self.assertEqual(
+            self.apoderado.tipo_baja, Usuario.TiposBaja.DESACTIVACION
+        )
+        self.assertEqual(self.apoderado.motivo_baja, 'Temporal')
+
+        cuentas.reactivar(self.apoderado, self.admin, 'prueba')
+        self.apoderado.refresh_from_db()
+        self.assertTrue(self.apoderado.is_active)
+        self.assertEqual(self.apoderado.tipo_baja, '')
+        self.assertIsNone(self.apoderado.baja_en)
+        self.assertIsNone(self.apoderado.baja_por)
+        self.assertIsNone(self.apoderado.reactivacion_prevista)
+
+        acciones = list(
+            EventoAuditoria.objects.filter(usuario=self.admin)
+            .order_by('fecha_hora')
+            .values_list('accion', flat=True)
+        )
+        self.assertEqual(acciones, [
+            EventoAuditoria.Acciones.SUSPENSION_CUENTA,
+            EventoAuditoria.Acciones.DESACTIVACION_CUENTA,
+            EventoAuditoria.Acciones.REACTIVACION_CUENTA,
+        ])
+
+    def test_la_pantalla_separa_estados_y_permite_buscar_y_filtrar(self):
+        suspendida = self._usuario_dado_de_baja(
+            '01', 'Suspendida', Usuario.TiposBaja.SUSPENSION
+        )
+        desactivada = self._usuario_dado_de_baja(
+            '02', 'Desactivada', Usuario.TiposBaja.DESACTIVACION
+        )
+        self._usuario_dado_de_baja('03', 'Legacy', '')
+        url = reverse('administrador:cuentas_suspension')
+
+        suspendidas = self.client.get(url)
+        self.assertContains(suspendidas, suspendida.get_full_name())
+        self.assertNotContains(suspendidas, desactivada.get_full_name())
+
+        desactivadas = self.client.get(url, {'estado': 'DESACTIVADA'})
+        self.assertContains(desactivadas, desactivada.get_full_name())
+        self.assertNotContains(desactivadas, suspendida.get_full_name())
+
+        busqueda = self.client.get(url, {'q': 'Suspendida'})
+        self.assertContains(busqueda, suspendida.get_full_name())
+        self.assertNotContains(busqueda, desactivada.get_full_name())
+
+        por_rol = self.client.get(url, {'rol': Usuario.Roles.DOCENTE})
+        self.assertEqual(por_rol.context['page_obj'].paginator.per_page, 50)
+        self.assertEqual(por_rol.context['total_cuentas'], 1)
+        self.assertContains(por_rol, suspendida.get_full_name())
+
+    def test_acciones_masivas_reactivan_y_desactivan(self):
+        from .services import cuentas
+
+        otro = Usuario.objects.create_user(
+            username='otro-masivo',
+            rut='91000010-4',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+        )
+        cuentas.suspender(self.apoderado, self.admin)
+        cuentas.suspender(otro, self.admin)
+        url = reverse('administrador:cuentas_accion_masiva')
+
+        respuesta = self.client.post(url, {
+            'accion': 'desactivar',
+            'ids': [self.apoderado.pk, otro.pk],
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.apoderado.refresh_from_db()
+        otro.refresh_from_db()
+        self.assertEqual(
+            self.apoderado.tipo_baja, Usuario.TiposBaja.DESACTIVACION
+        )
+        self.assertEqual(otro.tipo_baja, Usuario.TiposBaja.DESACTIVACION)
+
+        respuesta = self.client.post(url, {
+            'accion': 'reactivar',
+            'ids': [self.apoderado.pk, otro.pk],
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.apoderado.refresh_from_db()
+        otro.refresh_from_db()
+        self.assertTrue(self.apoderado.is_active)
+        self.assertTrue(otro.is_active)
+
+    def test_solo_administracion_gestiona_cuentas(self):
+        self.client.force_login(self.apoderado)
+        self.assertEqual(
+            self.client.get(reverse('administrador:cuentas_suspension')).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse(
+                    'administrador:cuenta_suspender',
+                    args=[self.apoderado.pk],
+                )
+            ).status_code,
+            403,
+        )
+
+    def test_editar_la_ficha_no_expone_ni_cambia_el_acceso(self):
+        from .forms import UsuarioAdminUpdateForm
+
+        form = UsuarioAdminUpdateForm(instance=self.apoderado)
+        self.assertNotIn('is_active', form.fields)
+
+        self.client.post(
+            reverse('administrador:cuenta_suspender', args=[self.apoderado.pk]),
+            {'motivo': 'Temporal'},
+        )
+        self.apoderado.refresh_from_db()
+        self.assertFalse(self.apoderado.is_active)
+
+        self.perfil.foto_pendiente = True
+        self.perfil.save(update_fields=['foto_pendiente'])
+
+        datos = {
+            'rut': self.apoderado.rut,
+            'first_name': 'Ana',
+            'last_name': 'Estado',
+            'email': self.apoderado.email,
+            'telefono': '+56911111111',
+            'rol': Usuario.Roles.APODERADO,
+            'sala_nivel': '',
+            'sala': '',
+            'parvulos_a_cargo': [],
+            'password1': '',
+            'password2': '',
+        }
+        respuesta = self.client.post(
+            reverse('administrador:usuario_editar', args=[self.apoderado.pk]),
+            datos,
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.apoderado.refresh_from_db()
+        self.assertFalse(self.apoderado.is_active)
+        self.assertEqual(
+            self.apoderado.tipo_baja, Usuario.TiposBaja.SUSPENSION
+        )
+
+    def test_la_lista_de_usuarios_filtra_por_estado_de_cuenta(self):
+        suspendida = self._usuario_dado_de_baja(
+            '11', 'Suspendida', Usuario.TiposBaja.SUSPENSION
+        )
+        desactivada = self._usuario_dado_de_baja(
+            '12', 'Desactivada', Usuario.TiposBaja.DESACTIVACION
+        )
+        pendiente = Usuario.objects.create_user(
+            username='pendiente-filtro',
+            rut='91000130-5',
+            first_name='Pendiente',
+            last_name='Filtro',
+            rol=Usuario.Roles.RECEPCION,
+            password='ClaveSegura123!',
+            password_temporal=True,
+        )
+        solicitud = Usuario.objects.create_user(
+            username='solicitud-filtro',
+            rut='91000140-2',
+            first_name='Solicitud',
+            last_name='Filtro',
+            rol=Usuario.Roles.DOCENTE,
+            password='ClaveSegura123!',
+            activacion_solicitada=True,
+        )
+        url = reverse('administrador:usuarios')
+
+        activas = self.client.get(url, {'estado': 'activos'})
+        self.assertContains(activas, self.apoderado.username)
+        self.assertNotContains(activas, suspendida.get_full_name())
+        self.assertNotContains(activas, desactivada.get_full_name())
+
+        suspendidas = self.client.get(url, {'estado': 'suspendidos'})
+        self.assertContains(suspendidas, suspendida.get_full_name())
+        self.assertNotContains(suspendidas, desactivada.get_full_name())
+
+        desactivadas = self.client.get(url, {'estado': 'desactivados'})
+        self.assertContains(desactivadas, desactivada.get_full_name())
+        self.assertNotContains(desactivadas, suspendida.get_full_name())
+
+        pendientes = self.client.get(url, {'estado': 'pendientes'})
+        self.assertContains(pendientes, pendiente.get_full_name())
+        self.assertNotContains(pendientes, solicitud.get_full_name())
+
+        solicitudes = self.client.get(url, {'estado': 'solicitudes'})
+        self.assertContains(solicitudes, solicitud.get_full_name())
+        self.assertNotContains(solicitudes, pendiente.get_full_name())

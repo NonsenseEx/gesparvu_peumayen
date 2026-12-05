@@ -19,6 +19,7 @@ USUARIOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Email', 'Teléfono',
     'Rol', 'Nivel sala', 'Sala',
 )
+USUARIOS_HEADERS_ESTADOS = USUARIOS_HEADERS + ('Estado', 'Motivo de baja')
 PARVULOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Fecha nacimiento', 'Nivel sala', 'Sala',
     'RUN apoderado titular', 'Detalles médicos',
@@ -47,12 +48,13 @@ def rut(cuerpo):
     return f'{cuerpo}-{_dv(cuerpo)}'
 
 
-def _libro(usuarios=(), parvulos=(), autorizados=()):
+def _libro(usuarios=(), parvulos=(), autorizados=(),
+           usuarios_headers=USUARIOS_HEADERS):
     libro = Workbook()
     libro.remove(libro.active)
 
     hoja = libro.create_sheet('Usuarios')
-    hoja.append(USUARIOS_HEADERS)
+    hoja.append(usuarios_headers)
     for fila in usuarios:
         hoja.append(fila)
 
@@ -189,7 +191,28 @@ def generar(carpeta):
     libro['Usuarios']['A1'] = 'Rut'
     _guardar(libro, carpeta, 'equipo_encabezados_malos.xlsx')
 
-    # 7) Límites por hoja (500 válidas / 501 rechazadas).
+    # 7) Cuentas con estado opcional (activa, suspendida y desactivada).
+    usuarios_estados = [
+        [
+            rut('87000001'), 'Paula', 'Activa', 'paula@ejemplo.cl', '+56970000001',
+            'RECEPCION', '', '', 'ACTIVA', '',
+        ],
+        [
+            rut('87000002'), 'Sofía', 'Suspendida', 'sofia@ejemplo.cl', '+56970000002',
+            'DOCENTE', 'NIVEL_MEDIO', '3', 'SUSPENDIDA',
+            'Licencia médica hasta fin de semestre',
+        ],
+        [
+            rut('87000003'), 'Andrés', 'Desactivado', 'andres@ejemplo.cl', '+56970000003',
+            'APODERADO', '', '', 'DESACTIVADA', 'Retiro voluntario del establecimiento',
+        ],
+    ]
+    _guardar(
+        _libro(usuarios_estados, usuarios_headers=USUARIOS_HEADERS_ESTADOS),
+        carpeta, 'equipo_estados_cuenta.xlsx',
+    )
+
+    # 8) Límites por hoja (500 válidas / 501 rechazadas).
     for cantidad, nombre in ((500, 'equipo_limite_500.xlsx'), (501, 'equipo_limite_501.xlsx')):
         filas = [
             [rut(f'86{indice:06d}'), f'Usuario {indice}', 'Prueba', '', '', 'RECEPCION', '', '']

@@ -338,13 +338,6 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         help_text="Obligatoria si el apoderado aún no tiene foto registrada.",
     )
-    is_active = forms.BooleanField(
-        label="Cuenta activa",
-        required=False,
-        initial=True,
-        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-        help_text="Desmarca para suspender el acceso sin borrar el historial.",
-    )
     parvulos_a_cargo = forms.ModelMultipleChoiceField(
         label="Párvulos a cargo",
         queryset=Parvulo.objects.none(),
@@ -402,8 +395,6 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
         perfil = getattr(self.instance, 'perfil_apoderado', None)
         if perfil is not None:
             self.fields['parvulos_a_cargo'].initial = perfil.hijos_a_cargo.all()
-        if self.instance.pk:
-            self.fields['is_active'].initial = self.instance.is_active
         self.reemplazos = []
 
     def clean_rut(self):
@@ -431,18 +422,14 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
             self.instance.pk
             and self.instance.rol == Usuario.Roles.ADMINISTRADOR
             and self.instance.is_active
-            and (
-                not cleaned_data.get('is_active')
-                or nuevo_rol != Usuario.Roles.ADMINISTRADOR
-            )
+            and nuevo_rol != Usuario.Roles.ADMINISTRADOR
         ):
             otros = Usuario.objects.filter(
                 rol=Usuario.Roles.ADMINISTRADOR, is_active=True
             ).exclude(pk=self.instance.pk)
             if not otros.exists():
                 raise ValidationError(
-                    'No puedes desactivar ni degradar al último administrador '
-                    'activo del sistema.'
+                    'No puedes degradar al último administrador activo del sistema.'
                 )
 
         if (
@@ -518,7 +505,6 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
     def save(self, commit=True):
         user = super().save(commit=False)
         user.username = user.rut
-        user.is_active = bool(self.cleaned_data.get('is_active'))
         password = self.cleaned_data.get('password1')
         if password:
             user.set_password(password)

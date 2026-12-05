@@ -108,6 +108,12 @@ class Usuario(AbstractUser):
         NIVEL_MEDIO = 'NIVEL_MEDIO', 'Nivel Medio'
         TRANSICION = 'TRANSICION', 'Transición'
 
+    class TiposBaja(models.TextChoices):
+        """Motivo por el que una cuenta dejó de estar activa."""
+
+        SUSPENSION = 'SUSPENSION', 'Suspensión temporal'
+        DESACTIVACION = 'DESACTIVACION', 'Desactivación definitiva'
+
     class Salas(models.TextChoices):
         """Las 10 salas ordenadas y su nivel por defecto."""
         SALA_1 = '1', 'Sala 1 · Sala Cuna'
@@ -165,9 +171,55 @@ class Usuario(AbstractUser):
         default=False,
         verbose_name="Solicitó activación a administración",
     )
+    # Estado de baja: is_active sigue siendo el interruptor real del login.
+    tipo_baja = models.CharField(
+        max_length=15,
+        choices=TiposBaja.choices,
+        blank=True,
+        default='',
+        verbose_name="Tipo de baja",
+    )
+    motivo_baja = models.TextField(blank=True, verbose_name="Motivo de la baja")
+    baja_en = models.DateTimeField(
+        null=True, blank=True, verbose_name="Fecha de baja"
+    )
+    baja_por = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='bajas_aplicadas',
+        verbose_name="Baja aplicada por",
+    )
+    reactivacion_prevista = models.DateField(
+        null=True, blank=True, verbose_name="Reactivación prevista"
+    )
 
     def __str__(self):
         return f"{self.get_full_name()} ({self.get_rol_display()}) - {self.rut}"
+
+    @property
+    def estado_cuenta(self):
+        """Estado derivado: activa, suspendida o desactivada."""
+        if self.is_active:
+            return 'ACTIVA'
+        return self.tipo_baja or self.TiposBaja.DESACTIVACION
+
+    @property
+    def estado_cuenta_display(self):
+        if self.is_active:
+            return 'Activa'
+        return self.get_tipo_baja_display() or 'Desactivada'
+
+    @property
+    def reactivacion_vencida(self):
+        """True si la fecha prevista de reactivación ya pasó."""
+        return bool(
+            not self.is_active
+            and self.tipo_baja == self.TiposBaja.SUSPENSION
+            and self.reactivacion_prevista
+            and self.reactivacion_prevista < timezone.localdate()
+        )
 
     @property
     def get_sala_display(self):
@@ -238,6 +290,9 @@ class EventoAuditoria(models.Model):
         DOS_FACTORES_DESACTIVAR = '2FA_DESACTIVAR', 'Desactivación de segundo factor'
         DOS_FACTORES_FALLIDO = '2FA_FALLIDO', 'Verificación de segundo factor fallida'
         CUENTA_CONFIRMADA = 'CUENTA_CONFIRMADA', 'Cuenta confirmada'
+        SUSPENSION_CUENTA = 'SUSPENSION_CUENTA', 'Suspensión de cuenta'
+        DESACTIVACION_CUENTA = 'DESACTIVACION_CUENTA', 'Desactivación de cuenta'
+        REACTIVACION_CUENTA = 'REACTIVACION_CUENTA', 'Reactivación de cuenta'
 
     usuario = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'

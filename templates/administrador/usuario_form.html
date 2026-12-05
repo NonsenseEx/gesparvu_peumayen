@@ -133,15 +133,22 @@
 
                 {% if modo == 'editar' %}
                     <div class="row g-3 mt-1" id="filaEstadoCuenta">
-                        <div class="col-md-6">
-                            <div class="form-check form-switch">
-                                {{ form.is_active }}
-                                <label class="form-check-label fw-bold" for="{{ form.is_active.id_for_label }}">
-                                    {{ form.is_active.label }}
-                                </label>
+                        <div class="col-md-8">
+                            <div class="alert alert-light border py-2 mb-2">
+                                <span class="fw-bold">Estado de la cuenta:</span>
+                                {% if usuario.is_active %}
+                                    <span class="badge bg-success">Activa</span>
+                                {% elif usuario.tipo_baja == 'SUSPENSION' %}
+                                    <span class="badge bg-warning text-dark">Suspendida</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Desactivada</span>
+                                {% endif %}
+                                <div class="form-text mt-1 mb-0">
+                                    El estado se cambia desde el listado de usuarios o desde
+                                    <a href="{% url 'administrador:cuentas_suspension' %}">Cuentas en suspensión</a>.
+                                    Editar la ficha no altera el acceso.
+                                </div>
                             </div>
-                            {% for error in form.is_active.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                            <div class="form-text">{{ form.is_active.help_text }}</div>
                             {% if usuario.password_temporal %}
                                 <div class="alert alert-warning py-2 small mt-2 mb-0">
                                     <i class="bi bi-hourglass-split me-1"></i>

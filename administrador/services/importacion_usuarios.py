@@ -20,7 +20,7 @@ from apoderado.models import Apoderado, AutorizacionRetiro
 from apoderado.notificaciones_service import notificar_cuenta_creada
 from docente.models import Parvulo
 
-from ..models import Sala, Usuario
+from ..models import EventoAuditoria, Sala, Usuario
 from ..validators import formatear_rut, validar_rut_chileno
 from .passwords import password_temporal_para_run
 
@@ -29,6 +29,21 @@ USUARIOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Email', 'Teléfono',
     'Rol', 'Nivel sala', 'Sala',
 )
+# Columnas opcionales al final de Usuarios. Los archivos antiguos de 8 columnas
+# siguen siendo válidos y se interpretan como cuentas activas.
+USUARIOS_COLUMNAS_OPCIONALES = ('Es titular', 'Estado', 'Motivo de baja')
+ESTADOS_IMPORTABLES = {
+    'ACTIVA': 'ACTIVA',
+    'ACTIVO': 'ACTIVA',
+    'ALTA': 'ACTIVA',
+    'SUSPENDIDA': 'SUSPENDIDA',
+    'SUSPENDIDO': 'SUSPENDIDA',
+    'SUSPENSION': 'SUSPENDIDA',
+    'DESACTIVADA': 'DESACTIVADA',
+    'DESACTIVADO': 'DESACTIVADA',
+    'DESACTIVACION': 'DESACTIVADA',
+    'BAJA': 'DESACTIVADA',
+}
 PARVULOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Fecha nacimiento', 'Nivel sala', 'Sala',
     'RUN apoderado titular', 'Detalles médicos',
@@ -74,6 +89,9 @@ def generar_plantilla():
         ('6', 'Todos los párvulos necesitan un apoderado titular existente o incluido en Usuarios.'),
         ('7', 'La carga es todo o nada: si hay errores, no se crea ningún registro.'),
         ('8', 'Cada cuenta se crea con una contraseña temporal: debe cambiarla en su primer ingreso.'),
+        ('9', 'Estado y Motivo de baja son opcionales. Estado: ACTIVA (por defecto), SUSPENDIDA o DESACTIVADA.'),
+        ('10', 'Un administrador no puede importarse suspendido ni desactivado.'),
+        ('11', 'Si el RUN ya existe como cuenta suspendida o desactivada, podrás omitirla o reutilizarla al confirmar.'),
     ]
     for fila, (titulo, detalle) in enumerate(texto, start=1):
         instrucciones.cell(row=fila, column=1, value=titulo).font = Font(bold=True)
@@ -82,16 +100,17 @@ def generar_plantilla():
     instrucciones.column_dimensions['B'].width = 95
 
     usuarios = libro.create_sheet('Usuarios')
-    usuarios.append(USUARIOS_HEADERS)
+    encabezados_usuarios = USUARIOS_HEADERS + ('Estado', 'Motivo de baja')
+    usuarios.append(encabezados_usuarios)
     usuarios.append([
         '95111111-1', 'María', 'González', 'maria@ejemplo.cl', '+56911111111',
-        'DOCENTE', 'NIVEL_MEDIO', '3',
+        'DOCENTE', 'NIVEL_MEDIO', '3', 'ACTIVA', '',
     ])
     usuarios.append([
         '95111112-0', 'Carlos', 'Pérez', 'carlos@ejemplo.cl', '+56922222222',
-        'APODERADO', '', '',
+        'APODERADO', '', '', 'ACTIVA', '',
     ])
-    _estilo_encabezado(usuarios, len(USUARIOS_HEADERS))
+    _estilo_encabezado(usuarios, len(encabezados_usuarios))
     roles = DataValidation(
         type='list', formula1='"ADMIN,RECEPCION,DOCENTE,APODERADO"', allow_blank=True
     )
@@ -102,6 +121,11 @@ def generar_plantilla():
     )
     usuarios.add_data_validation(niveles)
     niveles.add(f'G2:G{MAX_FILAS + 1}')
+    estados = DataValidation(
+        type='list', formula1='"ACTIVA,SUSPENDIDA,DESACTIVADA"', allow_blank=True
+    )
+    usuarios.add_data_validation(estados)
+    estados.add(f'I2:I{MAX_FILAS + 1}')
 
     parvulos = libro.create_sheet('Párvulos')
     parvulos.append(PARVULOS_HEADERS)
@@ -136,21 +160,26 @@ def _valor(celda):
 
 
 def _encabezados_coinciden(hoja, encabezados, columnas_extra=()):
-    """Valida el encabezado y tolera columnas antiguas conocidas al final.
+    """Valida el encabezado y tolera columnas opcionales conocidas al final.
 
-    La plantilla nueva ya no incluye "Es titular", pero se aceptan archivos
-    anteriores que todavía la traigan para no romper cargas ya preparadas.
+    La plantilla nueva no incluye "Es titular", pero se aceptan archivos
+    anteriores que todavía la traigan. También se aceptan las columnas
+    opcionales "Estado" y "Motivo de baja", en cualquier orden después de las
+    columnas base.
     """
-    celdas = tuple(_valor(celda) for celda in hoja[1][:len(encabezados)])
-    if celdas != encabezados:
+    celdas = tuple(_valor(celda) for celda in hoja[1])
+    if celdas[:len(encabezados)] != encabezados:
         return False
     if not columnas_extra:
         return True
-    extra = tuple(
-        _valor(celda)
-        for celda in hoja[1][len(encabezados):len(encabezados) + len(columnas_extra)]
+    extra = tuple(nombre for nombre in celdas[len(encabezados):] if nombre)
+    if not extra:
+        return True
+    permitidas = set(columnas_extra)
+    return (
+        all(nombre in permitidas for nombre in extra)
+        and len(set(extra)) == len(extra)
     )
-    return not any(extra) or extra == tuple(columnas_extra)
 
 
 def _leer_hoja(libro, nombre, encabezados, errores, obligatoria=True, columnas_extra=()):
@@ -160,25 +189,46 @@ def _leer_hoja(libro, nombre, encabezados, errores, obligatoria=True, columnas_e
         return []
     hoja = libro[nombre]
     if not _encabezados_coinciden(hoja, encabezados, columnas_extra):
+        esperadas = list(encabezados)
+        if columnas_extra:
+            esperadas.append(f'opcionales: {", ".join(columnas_extra)}')
         errores.append(
             f'Encabezados de "{nombre}" incorrectos. '
-            f'Se esperan: {", ".join(encabezados)}.'
+            f'Se esperan: {", ".join(esperadas)}.'
         )
         return []
+    nombres = tuple(encabezados) + tuple(columnas_extra)
+    encabezado_real = tuple(_valor(celda) for celda in hoja[1])
+    indices = {
+        nombre: posicion
+        for posicion, nombre in enumerate(encabezado_real)
+        if nombre
+    }
     filas = []
     for numero, fila in enumerate(hoja.iter_rows(min_row=2), start=2):
-        valores = [_valor(celda) for celda in fila[:len(encabezados)]]
-        if not any(valores):
+        valores = [_valor(celda) for celda in fila]
+        if not any(valores[:len(encabezado_real)]):
             continue
-        if any(celda.data_type == 'f' for celda in fila[:len(encabezados)]):
+        if any(celda.data_type == 'f' for celda in fila):
             errores.append(f'{nombre} fila {numero}: no se permiten fórmulas.')
             continue
-        registro = dict(zip(encabezados, valores))
+        registro = {
+            clave: valores[indices[clave]] if clave in indices else ''
+            for clave in nombres
+        }
         registro['_fila'] = numero
         filas.append(registro)
     if len(filas) > MAX_FILAS:
         errores.append(f'La hoja "{nombre}" supera el máximo de {MAX_FILAS} filas.')
     return filas[:MAX_FILAS]
+
+
+def _normalizar_estado(valor):
+    """Convierte el texto de la columna Estado al estado interno."""
+    texto = str(valor or '').strip().upper()
+    if not texto:
+        return 'ACTIVA'
+    return ESTADOS_IMPORTABLES.get(texto)
 
 
 def parsear_archivo(archivo):
@@ -191,7 +241,7 @@ def parsear_archivo(archivo):
 
     usuarios = _leer_hoja(
         libro, 'Usuarios', USUARIOS_HEADERS, errores,
-        columnas_extra=('Es titular',),
+        columnas_extra=USUARIOS_COLUMNAS_OPCIONALES,
     )
     parvulos = _leer_hoja(libro, 'Párvulos', PARVULOS_HEADERS, errores)
     autorizados = _leer_hoja(libro, 'Autorizados', AUTORIZADOS_HEADERS, errores, False)
@@ -208,6 +258,9 @@ def parsear_archivo(archivo):
                 'rol': fila['Rol'].upper(),
                 'sala_nivel': fila['Nivel sala'].upper(),
                 'sala': fila['Sala'],
+                'estado': _normalizar_estado(fila.get('Estado')),
+                'estado_texto': fila.get('Estado', '').strip(),
+                'motivo_baja': fila.get('Motivo de baja', '').strip(),
             }
             for fila in usuarios
         ],
@@ -298,12 +351,46 @@ def validar_filas(payload):
     for fila in usuarios:
         prefijo = f'Usuarios fila {fila["fila"]}'
         run = fila['run']
+        fila['conflicto'] = None
+
+        existente = None
         if _validar_run(run, errores, prefijo):
             if run in vistos:
                 errores.append(f'{prefijo}: RUN {run} repetido en el archivo.')
             vistos.add(run)
-            if Usuario.objects.filter(rut=run).exists() or Usuario.objects.filter(username=run).exists():
-                errores.append(f'{prefijo}: ya existe una cuenta con RUN {run}.')
+            existente = (
+                Usuario.objects.filter(rut=run).first()
+                or Usuario.objects.filter(username=run).first()
+            )
+            if existente is not None:
+                if existente.rol != fila['rol']:
+                    errores.append(
+                        f'{prefijo}: ya existe una cuenta con RUN {run} y rol '
+                        f'{existente.get_rol_display()}; el rol del archivo '
+                        f'({fila["rol"]}) no coincide.'
+                    )
+                elif existente.is_active:
+                    errores.append(
+                        f'{prefijo}: ya existe una cuenta activa con RUN {run}.'
+                    )
+                elif (
+                    fila['rol'] == Usuario.Roles.APODERADO
+                    and not Apoderado.objects.filter(rut=run).exists()
+                ):
+                    errores.append(
+                        f'{prefijo}: la cuenta existente con RUN {run} no tiene '
+                        'perfil de apoderado; corrígela antes de reimportar.'
+                    )
+                else:
+                    # Cuenta suspendida o desactivada: se ofrece omitirla o
+                    # reutilizarla (sin cambiar rol ni contraseña).
+                    fila['conflicto'] = {
+                        'usuario_id': existente.pk,
+                        'estado': existente.estado_cuenta_display,
+                        'rol': existente.get_rol_display(),
+                        'motivo': existente.motivo_baja,
+                    }
+
         if not fila['nombres'] or not fila['apellidos']:
             errores.append(f'{prefijo}: nombres y apellidos son obligatorios.')
         if fila['rol'] not in ROLES_IMPORTABLES:
@@ -311,8 +398,30 @@ def validar_filas(payload):
                 f'{prefijo}: rol "{fila["rol"]}" no permitido '
                 f'(ADMIN, RECEPCION, DOCENTE, APODERADO).'
             )
+
+        estado = fila.get('estado')
+        if estado is None:
+            errores.append(
+                f'{prefijo}: estado "{fila.get("estado_texto", "")}" no válido '
+                '(usa ACTIVA, SUSPENDIDA o DESACTIVADA).'
+            )
+            fila['estado'] = 'ACTIVA'
+        elif estado != 'ACTIVA' and fila['rol'] == Usuario.Roles.ADMINISTRADOR:
+            errores.append(
+                f'{prefijo}: un administrador no puede importarse suspendido '
+                'ni desactivado.'
+            )
+        if estado == 'ACTIVA' and fila.get('motivo_baja'):
+            errores.append(
+                f'{prefijo}: "Motivo de baja" solo aplica a cuentas '
+                'suspendidas o desactivadas.'
+            )
+
         if fila['rol'] == Usuario.Roles.APODERADO:
-            if Apoderado.objects.filter(rut=run).exists():
+            if (
+                Apoderado.objects.filter(rut=run).exists()
+                and fila['conflicto'] is None
+            ):
                 errores.append(f'{prefijo}: ya existe un apoderado con RUN {run}.')
         if fila['rol'] == Usuario.Roles.DOCENTE:
             _validar_sala(fila, errores, prefijo, obligatoria=True)
@@ -431,14 +540,110 @@ def validar_filas(payload):
 
 # -----------------------------------------------------------------------------
 # Aplicación
+def _estado_para_alta(fila):
+    """Devuelve (activo, tipo_baja, etiqueta) según la columna Estado."""
+    estado = fila.get('estado') or 'ACTIVA'
+    if estado == 'SUSPENDIDA':
+        return False, Usuario.TiposBaja.SUSPENSION, 'Suspendida (sin acceso)'
+    if estado == 'DESACTIVADA':
+        return False, Usuario.TiposBaja.DESACTIVACION, 'Desactivada (sin acceso)'
+    return True, '', 'Pendiente de activación'
+
+
+def _actualizar_perfil_apoderado(usuario, fila):
+    """Crea o actualiza el perfil de apoderado sin tocar la cuenta."""
+    perfil, creado = Apoderado.objects.get_or_create(
+        usuario=usuario,
+        defaults={
+            'rut': fila['run'],
+            'nombres': fila['nombres'],
+            'apellidos': fila['apellidos'],
+            'telefono_contacto': fila.get('telefono', ''),
+            'foto_pendiente': True,
+        },
+    )
+    if not creado:
+        perfil.rut = fila['run']
+        perfil.nombres = fila['nombres']
+        perfil.apellidos = fila['apellidos']
+        perfil.telefono_contacto = fila.get('telefono', '')
+        perfil.save(update_fields=[
+            'rut', 'nombres', 'apellidos', 'telefono_contacto',
+        ])
+    return perfil, creado
+
+
 @transaction.atomic
-def aplicar_importacion(registro, actor):
-    """Aplica todo el payload en una sola transacción; devuelve el resultado."""
+def aplicar_importacion(registro, actor, reutilizar_filas=()):
+    """Aplica todo el payload en una sola transacción; devuelve el resultado.
+
+    Las cuentas existentes suspendidas o desactivadas solo se reutilizan si el
+    administrador marcó explícitamente su fila. Reutilizar actualiza contacto,
+    sala y perfil, y reactiva la cuenta; nunca cambia rol ni contraseña.
+    """
     payload = registro.payload
+    reutilizar = {str(valor) for valor in reutilizar_filas}
     creados = []
+    reutilizados = []
+    omitidos = []
 
     for fila in payload.get('usuarios', []):
+        conflicto = fila.get('conflicto')
+        if conflicto:
+            if str(fila['fila']) not in reutilizar:
+                omitidos.append({
+                    'tipo': 'Usuario',
+                    'run': fila['run'],
+                    'motivo': (
+                        f'Cuenta existente {conflicto.get("estado", "dada de baja")} '
+                        'omitida por decisión de administración.'
+                    ),
+                })
+                continue
+
+            usuario = Usuario.objects.select_for_update().get(
+                pk=conflicto['usuario_id']
+            )
+            anterior = usuario.estado_cuenta_display
+            usuario.email = fila.get('email', '')
+            usuario.first_name = fila['nombres']
+            usuario.last_name = fila['apellidos']
+            usuario.telefono = fila.get('telefono', '')
+            usuario.sala_nivel = fila.get('sala_nivel', '')
+            usuario.sala_id = fila.get('sala') or None
+            usuario.is_active = True
+            usuario.tipo_baja = ''
+            usuario.baja_en = None
+            usuario.baja_por = None
+            usuario.reactivacion_prevista = None
+            usuario.save(update_fields=[
+                'email', 'first_name', 'last_name', 'telefono',
+                'sala_nivel', 'sala', 'is_active', 'tipo_baja', 'baja_en',
+                'baja_por', 'reactivacion_prevista',
+            ])
+            if fila['rol'] == Usuario.Roles.APODERADO:
+                _actualizar_perfil_apoderado(usuario, fila)
+            EventoAuditoria.objects.create(
+                usuario=actor,
+                accion=EventoAuditoria.Acciones.REACTIVACION_CUENTA,
+                detalle=(
+                    'reactivada por importación Excel (antes: '
+                    f'{anterior}) · cuenta: {usuario.rut}'
+                ),
+            )
+            reutilizados.append({
+                'tipo': 'Usuario',
+                'run': fila['run'],
+                'nombre': f'{fila["nombres"]} {fila["apellidos"]}',
+                'detalle': (
+                    f'{fila["rol"]} · Reutilizada (antes: {anterior}); '
+                    'conserva su contraseña actual'
+                ),
+            })
+            continue
+
         password = password_temporal_para_run(fila['run'])
+        activo, tipo_baja, etiqueta = _estado_para_alta(fila)
         usuario = Usuario.objects.create_user(
             username=fila['run'],
             rut=fila['run'],
@@ -451,31 +656,41 @@ def aplicar_importacion(registro, actor):
             sala_nivel=fila.get('sala_nivel', ''),
             sala_id=fila.get('sala') or None,
             ultima_confirmacion=timezone.now(),
-            is_active=True,
+            is_active=activo,
             password_temporal=True,
             activacion_solicitada=False,
+            tipo_baja=tipo_baja,
+            motivo_baja=(
+                '' if activo else fila.get('motivo_baja', '')
+            ),
+            baja_en=None if activo else timezone.now(),
+            baja_por=None if activo else actor,
         )
         creados.append({
             'tipo': 'Usuario', 'run': fila['run'],
             'nombre': f'{fila["nombres"]} {fila["apellidos"]}',
             'contraseña': password,
-            'detalle': f'{fila["rol"]} · Pendiente de activación',
+            'detalle': f'{fila["rol"]} · {etiqueta}',
         })
         if fila['rol'] == Usuario.Roles.APODERADO:
-            perfil = Apoderado.objects.create(
-                usuario=usuario,
-                rut=fila['run'],
-                nombres=fila['nombres'],
-                apellidos=fila['apellidos'],
-                telefono_contacto=fila.get('telefono', ''),
-                foto_pendiente=True,
-            )
-            notificar_cuenta_creada(
-                perfil, actor=actor, foto_pendiente=not bool(perfil.foto)
-            )
+            perfil, _creado = _actualizar_perfil_apoderado(usuario, fila)
+            if activo:
+                notificar_cuenta_creada(
+                    perfil, actor=actor, foto_pendiente=not bool(perfil.foto)
+                )
 
     for fila in payload.get('parvulos', []):
         titular = Apoderado.objects.filter(rut=fila['titular_run']).first()
+        if titular is None:
+            omitidos.append({
+                'tipo': 'Párvulo',
+                'run': fila['run'],
+                'motivo': (
+                    f'No se encontró un apoderado titular con RUN '
+                    f'{fila["titular_run"]}; no se creó el párvulo.'
+                ),
+            })
+            continue
         Parvulo.objects.create(
             rut=fila['run'],
             nombre=fila['nombres'],
@@ -498,6 +713,16 @@ def aplicar_importacion(registro, actor):
     for fila in payload.get('autorizados', []):
         parvulo = Parvulo.objects.filter(rut=fila['parvulo_run']).first()
         apoderado = Apoderado.objects.filter(rut=fila['autorizado_run']).first()
+        if parvulo is None or apoderado is None:
+            omitidos.append({
+                'tipo': 'Autorizado',
+                'run': fila['autorizado_run'],
+                'motivo': (
+                    'No se encontró el párvulo o el apoderado autorizado; '
+                    'no se creó la autorización.'
+                ),
+            })
+            continue
         nueva_vigencia = (
             date.fromisoformat(fila['vigente_hasta'])
             if fila.get('vigente_hasta') else None
@@ -533,12 +758,15 @@ def aplicar_importacion(registro, actor):
 
     return {
         'creados': creados,
-        'omitidos': [],
+        'reutilizados': reutilizados,
+        'omitidos': omitidos,
         'errores': [],
         'resumen': {
             'usuarios': len(payload.get('usuarios', [])),
             'parvulos': len(payload.get('parvulos', [])),
             'autorizados': len(payload.get('autorizados', [])),
+            'reutilizados': len(reutilizados),
+            'omitidos': len(omitidos),
         },
     }
 
@@ -559,6 +787,17 @@ def generar_resultado(resultado):
     _estilo_encabezado(principal, 5)
     principal.column_dimensions['C'].width = 35
     principal.column_dimensions['D'].width = 24
+
+    reutilizados = libro.create_sheet('Reutilizados')
+    reutilizados.append(['Tipo', 'RUN', 'Nombre', 'Detalle'])
+    for fila in resultado.get('reutilizados', []):
+        reutilizados.append([
+            fila.get('tipo', ''), fila.get('run', ''),
+            fila.get('nombre', ''), fila.get('detalle', ''),
+        ])
+    _estilo_encabezado(reutilizados, 4)
+    reutilizados.column_dimensions['C'].width = 35
+    reutilizados.column_dimensions['D'].width = 60
 
     omitidos = libro.create_sheet('Omitidos')
     omitidos.append(['Tipo', 'RUN', 'Motivo'])

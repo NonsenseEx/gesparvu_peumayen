@@ -1,0 +1,261 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Cuentas en suspensión - GESPARVU{% endblock %}
+{% block admin_title %}Cuentas en suspensión{% endblock %}
+{% block admin_subtitle %}Suspende, desactiva o reactiva cuentas sin borrar su historial.{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:usuarios' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver a usuarios
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="admin-kpi">
+            <div class="admin-kpi-label">Suspendidas</div>
+            <div class="admin-kpi-value">{{ total_suspendidas }}</div>
+            <div class="form-text mb-0">Baja temporal, con reactivación posible.</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="admin-kpi">
+            <div class="admin-kpi-label">Desactivadas</div>
+            <div class="admin-kpi-value">{{ total_desactivadas }}</div>
+            <div class="form-text mb-0">Baja indefinida, conserva el historial.</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="admin-kpi">
+            <div class="admin-kpi-label">Reactivación vencida</div>
+            <div class="admin-kpi-value">{{ total_vencidas }}</div>
+            <div class="form-text mb-0">Suspensiones cuya fecha prevista ya pasó.</div>
+        </div>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item">
+        <a class="nav-link {% if estado_actual == 'SUSPENDIDA' %}active{% endif %}"
+           href="{% url 'administrador:cuentas_suspension' %}?estado=SUSPENDIDA">
+            <i class="bi bi-pause-circle me-1"></i>Suspendidas
+            <span class="badge bg-light text-dark ms-1">{{ total_suspendidas }}</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if estado_actual == 'DESACTIVADA' %}active{% endif %}"
+           href="{% url 'administrador:cuentas_suspension' %}?estado=DESACTIVADA">
+            <i class="bi bi-person-slash me-1"></i>Desactivadas
+            <span class="badge bg-light text-dark ms-1">{{ total_desactivadas }}</span>
+        </a>
+    </li>
+</ul>
+
+<div class="admin-panel mb-4">
+    <div class="admin-panel-body">
+        <form method="get" class="row g-3 align-items-end">
+            <input type="hidden" name="estado" value="{{ estado_actual }}">
+            <div class="col-lg-5">
+                <label for="q" class="form-label fw-bold">Buscar</label>
+                <input type="text" name="q" id="q" value="{{ busqueda }}"
+                       class="form-control" placeholder="Nombre, RUN, correo o motivo">
+            </div>
+            <div class="col-lg-4">
+                <label for="rol" class="form-label fw-bold">Rol</label>
+                <select name="rol" id="rol" class="form-select">
+                    <option value="">Todos los roles</option>
+                    {% for valor, etiqueta in roles_disponibles %}
+                        <option value="{{ valor }}" {% if rol_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-lg-3 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                    <i class="bi bi-search me-1"></i>Filtrar
+                </button>
+                <a href="{% url 'administrador:cuentas_suspension' %}?estado={{ estado_actual }}"
+                   class="btn btn-outline-secondary" title="Limpiar filtros">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<form id="form-masivo" method="post" action="{% url 'administrador:cuentas_accion_masiva' %}">
+    {% csrf_token %}
+    <input type="hidden" name="estado" value="{{ estado_actual }}">
+</form>
+
+<section class="admin-panel">
+    <div class="admin-panel-head">
+        <h2 class="admin-panel-title">
+            <i class="bi bi-person-dash me-2 text-primary"></i>
+            {% if estado_actual == 'SUSPENDIDA' %}Cuentas suspendidas{% else %}Cuentas desactivadas{% endif %}
+        </h2>
+        <span class="admin-chip">{{ total_cuentas }} resultado{{ total_cuentas|pluralize:"s" }}</span>
+    </div>
+    <div class="admin-panel-body admin-panel-body--flush">
+        {% if page_obj.object_list %}
+            <div class="d-flex flex-wrap gap-2 align-items-center px-3 py-2 border-bottom">
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="seleccionar-pagina">
+                    <label class="form-check-label small" for="seleccionar-pagina">Seleccionar página</label>
+                </div>
+                <button type="submit" form="form-masivo" name="accion" value="reactivar"
+                        class="btn btn-sm btn-outline-success">
+                    <i class="bi bi-person-check me-1"></i>Reactivar seleccionadas
+                </button>
+                {% if estado_actual == 'SUSPENDIDA' %}
+                    <button type="submit" form="form-masivo" name="accion" value="desactivar"
+                            class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-person-slash me-1"></i>Desactivar seleccionadas
+                    </button>
+                {% endif %}
+                <span class="text-muted small ms-auto">La selección se aplica solo a esta página.</span>
+            </div>
+        {% endif %}
+        <div class="table-responsive">
+            <table class="table table-hover admin-table align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 36px;"></th>
+                        <th>Persona</th>
+                        <th>RUN</th>
+                        <th>Rol</th>
+                        <th>Baja</th>
+                        <th>Motivo</th>
+                        <th>Reactivación</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for usuario in page_obj.object_list %}
+                        <tr>
+                            <td>
+                                <input class="form-check-input casilla-cuenta" type="checkbox"
+                                       name="ids" value="{{ usuario.pk }}" form="form-masivo"
+                                       aria-label="Seleccionar {{ usuario.get_full_name|default:usuario.username }}">
+                            </td>
+                            <td>
+                                <div class="fw-bold">{{ usuario.get_full_name|default:usuario.username }}</div>
+                                <div class="small text-muted">
+                                    {% if usuario.perfil_apoderado %}
+                                        Apoderado · {{ usuario.perfil_apoderado.hijos_a_cargo.all|length }} párvulo(s)
+                                    {% elif usuario.rol == 'DOCENTE' and usuario.sala %}
+                                        Docente · {{ usuario.sala }}
+                                    {% else %}
+                                        {{ usuario.email|default:"Sin correo" }}
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td>{{ usuario.rut }}</td>
+                            <td><span class="badge bg-secondary">{{ usuario.get_rol_display }}</span></td>
+                            <td>
+                                <div>{{ usuario.baja_en|date:"d/m/Y H:i"|default:"—" }}</div>
+                                <div class="small text-muted">
+                                    por {% if usuario.baja_por %}{{ usuario.baja_por.get_full_name|default:usuario.baja_por.username }}{% else %}—{% endif %}
+                                </div>
+                            </td>
+                            <td style="min-width: 220px;">
+                                <form method="post" action="{% url 'administrador:cuenta_motivo' usuario.pk %}"
+                                      class="d-flex gap-1">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="estado" value="{{ estado_actual }}">
+                                    <input type="text" name="motivo" value="{{ usuario.motivo_baja }}"
+                                           class="form-control form-control-sm" maxlength="500"
+                                           placeholder="Sin motivo registrado"
+                                           aria-label="Motivo de la baja">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                            title="Guardar motivo">
+                                        <i class="bi bi-check2"></i>
+                                    </button>
+                                </form>
+                            </td>
+                            <td>
+                                {% if usuario.reactivacion_prevista %}
+                                    <div>{{ usuario.reactivacion_prevista|date:"d/m/Y" }}</div>
+                                    {% if usuario.reactivacion_vencida %}
+                                        <span class="badge bg-danger">Vencida</span>
+                                    {% endif %}
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1">
+                                    <form method="post" action="{% url 'administrador:cuenta_reactivar' usuario.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="estado" value="{{ estado_actual }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-success"
+                                                title="Reactivar cuenta">
+                                            <i class="bi bi-person-check"></i>
+                                        </button>
+                                    </form>
+                                    {% if estado_actual == 'SUSPENDIDA' %}
+                                        <form method="post" action="{% url 'administrador:cuenta_desactivar' usuario.pk %}"
+                                              onsubmit="return confirm('¿Desactivar definitivamente la cuenta de {{ usuario.get_full_name|escapejs }}? Conservará su historial, pero ya no aparecerá como suspensión temporal.');">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="estado" value="{{ estado_actual }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                                    title="Pasar a desactivada">
+                                                <i class="bi bi-person-slash"></i>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="8" class="text-center text-muted py-4">
+                                {% if estado_actual == 'SUSPENDIDA' %}
+                                    No hay cuentas suspendidas con los filtros seleccionados.
+                                {% else %}
+                                    No hay cuentas desactivadas con los filtros seleccionados.
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.paginator.num_pages > 1 %}
+            <div class="d-flex justify-content-between align-items-center px-3 py-2 border-top">
+                <span class="small text-muted">
+                    Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+                    · {{ page_obj.paginator.count }} cuentas
+                </span>
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{{ filtros_url }}{% if filtros_url %}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+                        </li>
+                    {% endif %}
+                    {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{{ filtros_url }}{% if filtros_url %}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const todas = document.getElementById('seleccionar-pagina');
+        if (!todas) {
+            return;
+        }
+        todas.addEventListener('change', function () {
+            document.querySelectorAll('.casilla-cuenta').forEach(function (casilla) {
+                casilla.checked = todas.checked;
+            });
+        });
+    })();
+</script>
+{% endblock %}
