@@ -1,0 +1,80 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Detalle de importación - GESPARVU{% endblock %}
+{% block admin_title %}Detalle de importación{% endblock %}
+{% block admin_subtitle %}{{ importacion.archivo_nombre }} · {{ importacion.aplicado|default:importacion.creado|date:"d/m/Y H:i" }}{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:importar_descargar' importacion.token %}" class="btn btn-primary btn-sm">
+        <i class="bi bi-file-earmark-excel me-1"></i>Descargar Excel de resultado
+    </a>
+    <a href="{% url 'administrador:importar_historial' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver al historial
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="alert alert-warning">
+    <i class="bi bi-shield-lock me-2"></i>
+    Esta vista muestra las <strong>claves temporales</strong> registradas al aplicar la carga. Trátalas como información sensible y entrégalas solo al usuario correspondiente.
+</div>
+
+<div class="admin-panel mb-4">
+    <div class="admin-panel-body">
+        <h5 class="mb-3">Usuarios creados</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>RUN</th><th>Nombre</th><th>Detalle</th><th>Contraseña temporal</th></tr></thead>
+                <tbody>
+                    {% for fila in resultado.creados %}
+                        <tr>
+                            <td>{{ fila.run }}</td>
+                            <td>{{ fila.nombre }}</td>
+                            <td>{{ fila.detalle }}</td>
+                            <td><code>{{ fila.contraseña|default:"-" }}</code></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4" class="text-muted">Sin usuarios nuevos.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if resultado.reutilizados %}
+<div class="admin-panel mb-4">
+    <div class="admin-panel-body">
+        <h5 class="mb-3">Cuentas reutilizadas</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>RUN</th><th>Nombre</th><th>Detalle</th></tr></thead>
+                <tbody>
+                    {% for fila in resultado.reutilizados %}
+                        <tr><td>{{ fila.run }}</td><td>{{ fila.nombre }}</td><td>{{ fila.detalle }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="text-muted small mb-0">Las cuentas reutilizadas conservan su contraseña anterior (no se muestra una nueva).</p>
+    </div>
+</div>
+{% endif %}
+
+{% if resultado.omitidos %}
+<div class="admin-panel mb-4">
+    <div class="admin-panel-body">
+        <h5 class="mb-3">Omitidos</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Tipo</th><th>RUN</th><th>Motivo</th></tr></thead>
+                <tbody>
+                    {% for fila in resultado.omitidos %}
+                        <tr><td>{{ fila.tipo }}</td><td>{{ fila.run }}</td><td>{{ fila.motivo }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1942,7 +1942,7 @@ class ImportacionUsuariosTest(TestCase):
         encabezados = [celda.value for celda in libro['Usuarios'][1]]
         self.assertEqual(
             encabezados,
-            list(USUARIOS_HEADERS) + ['Estado', 'Motivo de baja'],
+            list(USUARIOS_HEADERS) + ['Estado', 'Motivo de baja', 'Clave temporal'],
         )
         instrucciones = ' '.join(
             str(celda.value) for celda in libro['Instrucciones']['B']

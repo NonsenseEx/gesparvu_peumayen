@@ -20,6 +20,7 @@ USUARIOS_HEADERS = (
     'Rol', 'Nivel sala', 'Sala',
 )
 USUARIOS_HEADERS_ESTADOS = USUARIOS_HEADERS + ('Estado', 'Motivo de baja')
+USUARIOS_HEADERS_COMPLETOS = USUARIOS_HEADERS_ESTADOS + ('Clave temporal',)
 PARVULOS_HEADERS = (
     'RUN', 'Nombres', 'Apellidos', 'Fecha nacimiento', 'Nivel sala', 'Sala',
     'RUN apoderado titular', 'Detalles médicos',

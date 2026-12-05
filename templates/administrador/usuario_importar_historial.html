@@ -1,0 +1,58 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Historial de importaciones - GESPARVU{% endblock %}
+{% block admin_title %}Historial de importaciones{% endblock %}
+{% block admin_subtitle %}Cargas aplicadas con su resultado y claves temporales (solo visible para ti).{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:importar_usuarios' %}" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver a importar
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="admin-panel">
+    <div class="admin-panel-body">
+        {% if importaciones %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Archivo</th>
+                            <th>Usuarios</th>
+                            <th>Párvulos</th>
+                            <th>Autorizados</th>
+                            <th>Reutilizados</th>
+                            <th>Omitidos</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for imp in importaciones %}
+                            {% with r=imp.resultado.resumen %}
+                            <tr>
+                                <td>{{ imp.aplicado|default:imp.creado|date:"d/m/Y H:i" }}</td>
+                                <td>{{ imp.archivo_nombre }}</td>
+                                <td>{{ r.usuarios|default:0 }}</td>
+                                <td>{{ r.parvulos|default:0 }}</td>
+                                <td>{{ r.autorizados|default:0 }}</td>
+                                <td>{{ r.reutilizados|default:0 }}</td>
+                                <td>{{ r.omitidos|default:0 }}</td>
+                                <td class="text-end">
+                                    <a href="{% url 'administrador:importar_historial_detalle' imp.token %}" class="btn btn-outline-secondary btn-sm">Ver detalle</a>
+                                </td>
+                            </tr>
+                            {% endwith %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small mb-0 mt-2">
+                <i class="bi bi-shield-lock me-1"></i>Las claves temporales son sensibles: úsalas solo para entregar acceso y recuérdale al usuario cambiarlas en el primer ingreso.
+            </p>
+        {% else %}
+            <p class="text-muted mb-0">Aún no hay importaciones aplicadas.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

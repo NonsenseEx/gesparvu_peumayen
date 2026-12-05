@@ -1,189 +1,99 @@
-# COMANDOS · GESPARVU Peumayén
+# Comandos GESPARVU
 
-Guía corta de comandos para desarrollo y operación local. Ejecuta siempre con el
-Python del proyecto (`.venv`), no con el Python del sistema.
+Guia simple para usar GESPARVU en tu PC (Windows).
 
-```powershell
-.\.venv\Scripts\python.exe --version
-```
+## 1) Encender GESPARVU (uso normal)
 
-> **Advertencia:** no uses `manage.py flush` para "empezar de cero".
-> `flush` borra los datos pero deja las migraciones marcadas como aplicadas, así
-> que las siembras de salas y períodos **no vuelven a ejecutarse**. La base queda
-> sin las 10 salas ni los períodos escolares. Para un reinicio real usa el
-> procedimiento de la sección [Reiniciar todos los datos locales](#reiniciar-todos-los-datos-locales).
-
----
-
-## 1. Verificación y pruebas
-
-```powershell
-# Revisión rápida de configuración
-.\.venv\Scripts\python.exe manage.py check
-
-# Comprobar que no falten migraciones
-.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
-
-# Pruebas completas (usan una base temporal; no tocan db.sqlite3)
-.\.venv\Scripts\python.exe manage.py test
-
-# Gate completo: check + migraciones + tests + plantillas
-.\scripts\verificar.ps1
-```
-
-Resultado esperado del gate:
-
-```text
-VERIFICACION COMPLETA: los 4 pasos terminaron correctamente.
-```
-
-## 2. Base de datos
-
-```powershell
-# Aplicar migraciones pendientes
-.\.venv\Scripts\python.exe manage.py migrate --noinput
-
-# Crear migraciones tras cambiar modelos (revisar siempre el archivo generado)
-.\.venv\Scripts\python.exe manage.py makemigrations
-```
-
-Las migraciones siembran las 10 salas y los períodos 2026-1, 2026-2, 2027-1 y
-2027-2. El período activo inicial es 2026-2.
-
-## 3. Levantar la aplicación
+Abre una terminal PowerShell en la carpeta del proyecto y ejecuta:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py runserver
 ```
 
-Abre <http://127.0.0.1:8000/>.
+Luego abre en el navegador: `http://127.0.0.1:8000/`
 
-Variables opcionales:
+Para apagar el servidor: vuelve a la terminal y presiona `Ctrl + C`.
 
-| Variable | Uso |
-| --- | --- |
-| `HABILITAR_2FA=True` | Vuelve a mostrar el segundo factor. Por defecto está apagado. |
-| `REDIS_URL=redis://host:6379/0` | Canal de mensajería para varios procesos. Vacío usa memoria. |
-| `DEBUG=True` | Solo para desarrollo local. |
-| `ALLOWED_HOSTS=...` | Hosts permitidos, separados por coma. |
+## 2) Borrar todo y cargar los usuarios (paso a paso)
 
-## 4. Importación masiva desde Excel
+Usa esto cuando quieras dejar el sistema en cero y volver a cargar el equipo desde el Excel.
 
-La plantilla oficial se descarga desde **Usuarios → Descargar plantilla**.
-La hoja `Usuarios` acepta las columnas opcionales `Estado` y `Motivo de baja`:
+> Advertencia: esto borra la base de datos local y los archivos subidos (fotos/firmas en `media/`). No borra el codigo. Haz una copia de `db.sqlite3` y `media/` si necesitas conservar algo.
 
-- `ACTIVA` (o vacío): la cuenta se crea habilitada.
-- `SUSPENDIDA`: se crea sin acceso, con tipo de baja temporal.
-- `DESACTIVADA`: se crea sin acceso, con baja definitiva.
-- Un `ADMIN` **no** puede importarse suspendido ni desactivado.
+### A. Desde la terminal (PowerShell)
 
-Archivos antiguos de 8 columnas siguen siendo válidos y se interpretan como
-cuentas activas. Al confirmar, si un RUN ya existe:
+1. **Apagar el servidor** (si esta encendido): en la terminal donde corre, presiona `Ctrl + C`.
 
-- cuenta **activa** o rol distinto → error de validación;
-- cuenta **suspendida/desactivada** → aparece como conflicto y puedes elegir
-  **Omitir** o **Reutilizar y reactivar**. Reutilizar actualiza contacto, sala y
-  perfil, pero **no cambia el rol ni la contraseña** de la cuenta.
-
-Para regenerar los Excel de prueba en `excel_pruebas/` (carpeta ignorada por Git):
-
-```powershell
-.\.venv\Scripts\python.exe scripts\generar_excels_prueba.py
-```
-
-Archivos útiles:
-
-| Archivo | Contenido |
-| --- | --- |
-| `equipo_prueba_v2.xlsx` | Carga válida de ejemplo. |
-| `equipo_estados_cuenta.xlsx` | Cuentas activas, suspendidas y desactivadas. |
-| `equipo_reimportacion.xlsx` | Mismos RUN para probar conflictos y duplicados. |
-| `equipo_errores_validacion.xlsx` | Errores variados de validación. |
-| `equipo_autorizaciones_invalidas.xlsx` | Errores de autorizaciones. |
-| `equipo_formulas.xlsx` | Fórmulas prohibidas. |
-| `equipo_limite_500.xlsx` / `equipo_limite_501.xlsx` | Límite de filas por hoja. |
-
-## 5. Crear el primer administrador
-
-En una base limpia no existe ningún usuario. La importación Excel exige un
-`ADMIN`, así que crea uno antes de cargar archivos:
-
-```powershell
-.\.venv\Scripts\python.exe manage.py shell
-```
-
-Dentro del shell:
-
-```python
-from getpass import getpass
-from administrador.models import Usuario
-
-clave = getpass('Clave del admin: ')
-Usuario.objects.create_superuser(
-    username='admin',
-    rut='99000001-8',
-    email='admin@ejemplo.cl',
-    rol='ADMIN',
-    password=clave,
-)
-exit()
-```
-
-El login es `admin`. Los usuarios importados ingresan con su RUN, sin puntos y
-con guion (por ejemplo `95000001-5`).
-
-## 6. Reiniciar todos los datos locales
-
-Esto **borra todas las cuentas, párvulos, retiros, mensajes, auditoría y fotos**.
-Úsalo solo en desarrollo o en una instalación de prueba. Haz una copia de
-seguridad si hay datos que quieras conservar.
-
-1. Detén el servidor con `Ctrl+C`.
-2. (Opcional) Copia la base y los archivos:
-
+2. **Ir a la carpeta del proyecto** (ejemplo):
    ```powershell
-   Copy-Item db.sqlite3 "db.respaldo-$(Get-Date -Format yyyyMMdd-HHmm).sqlite3"
-   Copy-Item media "media.respaldo-$(Get-Date -Format yyyyMMdd-HHmm)" -Recurse
+   cd "C:\Users\tomas\Desktop\Proyectos Activos\gesparvu_limpio"
    ```
 
-3. Borra la base y los archivos subidos:
-
+3. **Borrar la base de datos local**:
    ```powershell
-   Remove-Item -LiteralPath db.sqlite3 -Force
-   Remove-Item -LiteralPath media -Recurse -Force
+   Remove-Item db.sqlite3 -Force
    ```
 
-4. Recrea la base con las siembras:
-
+4. **Borrar y recrear la carpeta de archivos subidos** (`media/`):
    ```powershell
-   .\.venv\Scripts\python.exe manage.py migrate --noinput
-   New-Item media -ItemType Directory -Force | Out-Null
+   Remove-Item media -Recurse -Force
+   New-Item -ItemType Directory -Path media -Force | Out-Null
    ```
 
-5. Crea el primer administrador (sección 5).
-6. Levanta la app e importa el Excel con los datos reales o de prueba.
+5. **Crear la base de datos limpia** (crea las tablas):
+   ```powershell
+   .\.venv\Scripts\python.exe manage.py migrate
+   ```
 
-> No uses `flush`, `manage.py crear_datos_prueba` ni borres migraciones para
-> reiniciar. El procedimiento soportado es eliminar `db.sqlite3` y volver a
-> ejecutar `migrate`.
+6. **Crear tu cuenta de administrador** (te pedira RUN, correo y clave):
+   ```powershell
+   .\.venv\Scripts\python.exe manage.py createsuperuser
+   ```
+   - El RUN se escribe sin puntos y con guion, por ejemplo: `12345678-9`.
+   - La clave no se muestra mientras la escribes (es normal).
 
-## 7. Reset solo de contraseñas o datos puntuales
+7. **Encender GESPARVU**:
+   ```powershell
+   .\.venv\Scripts\python.exe manage.py runserver
+   ```
 
-No hay comando de "reset de contraseñas" en producción. Para casos puntuales:
+### B. Desde el menu del administrador (navegador)
 
-- **Contraseña temporal olvidada:** administración puede reactivar la cuenta y
-  volver a generar el acceso desde la ficha del usuario.
-- **Cuenta suspendida o desactivada:** usa **Cuentas en suspensión** en el menú
-  de Personas. Reactivar conserva el historial y la contraseña actual.
-- **Datos de un párvulo o apoderado:** corrige desde su ficha; no borres la
-  cuenta para "limpiar" porque se perderían retiros y auditoría.
+8. **Inicia sesion** con la cuenta de administrador que creaste.
 
-## 8. Archivos que no se versionan
+9. **Cargar el Excel con los usuarios y roles**:
+   - En el menu ve a **Personas -> Usuarios**.
+   - Haz clic en **Importar Excel**.
+   - Selecciona el archivo `usuarios_equipo.xlsx` (esta en la raiz del proyecto). Ese archivo trae usuarios, parvulos y autorizaciones. Puede traer la columna **Clave temporal** (contraseña inicial); si se deja vacia, el sistema genera una por RUN.
+   - Haz clic en **Validar y preparar carga**.
+   - Revisa la vista previa. Si aparece un error, no se crea nada: corrige el Excel y vuelve a subirlo.
+   - Si todo esta bien, haz clic en **Confirmar y aplicar carga**.
 
-Estos archivos son locales y están en `.gitignore`:
+10. **Guardar las contraseñas temporales**:
+    - Al confirmar, se muestra/descarga un **Excel de resultado** con las contraseñas temporales.
+    - Tambien puedes verlas despues en **Personas -> Usuarios -> Importar Excel -> Historial de importaciones** (solo admin).
+    - Entrega cada clave por un canal seguro. Al primer ingreso la persona debera cambiarla.
+    - Los usuarios importados ingresan con su **RUN** (sin puntos y con guion, ejemplo `93000001-9`).
 
-- `db.sqlite3` y `media/` (datos y archivos subidos);
-- `excel_pruebas/` y los Excel de prueba de la raíz;
-- `INSTALAR_EN_PC_NUEVA.txt` (instructivo local de instalación).
+11. **Revisar** en **Personas -> Usuarios** que las cuentas y roles quedaron cargados. Las cuentas suspendidas/desactivadas se administran en **Personas -> Cuentas en suspension**.
 
-No hagas `git add -f` de esos archivos ni subas datos personales al repositorio.
+Notas importantes:
+- El Excel puede incluir `Clave temporal`. Si la defines, debe cumplir la politica: 8+ caracteres, mayuscula, minuscula, numero y simbolo. Ejemplos: `Admin123!`, `Recepcion123!`, `Docente123!`, `Apoderado123!`.
+- Si eliges "Reutilizar y reactivar" una cuenta existente, **no se cambia su contraseña**.
+- Formato de telefono: `+56912345678` (9 digitos, con `+56`).
+- **Nota sobre `media/`:** es la carpeta donde la app guarda archivos subidos (fotos y firmas de retiro). Si se borra, hay que volver a crearla (el paso 4 ya lo hace). No se versiona en git.
+- **No hagas esto para reiniciar:** no uses `flush`, no borres migraciones y no uses `crear_datos_prueba` para el reinicio real. El metodo correcto es borrar `db.sqlite3` + `media/` y volver a ejecutar `migrate`.
+
+## 3) Casos puntuales (sin borrar todo)
+
+- **Olvide la contraseña temporal:** revisa el Historial de importaciones (admin) o asigna una nueva contraseña desde la ficha del usuario.
+- **Cuenta suspendida o desactivada:** menu **Personas -> Cuentas en suspension** -> reactivar (conserva historial y contraseña).
+- **Corregir datos de un parvulo/apoderado:** editar su ficha. No borres la cuenta para "limpiar", porque se pierde historial.
+
+## 4) Archivos locales que no se suben a git
+
+- `db.sqlite3` y `media/` (datos reales y archivos subidos).
+- `excel_pruebas/` (Excel de prueba).
+- `INSTALAR_EN_PC_NUEVA.txt` (guia local).
+
+No subas datos personales ni bases de datos al repositorio.

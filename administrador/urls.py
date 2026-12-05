@@ -115,6 +115,16 @@ urlpatterns = [
         views.importar_usuarios_descargar_view,
         name='importar_descargar',
     ),
+    path(
+        'usuarios/importar/historial/',
+        views.importar_historial_view,
+        name='importar_historial',
+    ),
+    path(
+        'usuarios/importar/historial/<str:token>/',
+        views.importar_historial_detalle_view,
+        name='importar_historial_detalle',
+    ),
     path('usuarios/nuevo/', views.usuario_crear_view, name='usuario_crear'),
     path('usuarios/<int:user_id>/editar/', views.usuario_editar_view, name='usuario_editar'),
     path('usuarios/<int:user_id>/desactivar/', views.usuario_desactivar_view, name='usuario_desactivar'),

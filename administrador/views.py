@@ -1744,6 +1744,33 @@ def importar_usuarios_descargar_view(request, token):
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def importar_historial_view(request):
+    """Lista cargas masivas aplicadas para consultar resultados y claves temporales."""
+    importaciones = (
+        ImportacionUsuarios.objects.filter(
+            administrador=request.user,
+            estado=ImportacionUsuarios.Estados.APLICADO,
+        )
+        .order_by('-aplicado', '-creado')
+    )
+    return render(request, 'administrador/usuario_importar_historial.html', {
+        'importaciones': importaciones,
+    })
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def importar_historial_detalle_view(request, token):
+    """Muestra el detalle de una carga aplicada (incluye claves temporales)."""
+    importacion = _importacion_para_admin(request, token)
+    if importacion.estado != ImportacionUsuarios.Estados.APLICADO:
+        raise PermissionDenied('La carga todavía no fue aplicada.')
+    return render(request, 'administrador/usuario_importar_historial_detalle.html', {
+        'importacion': importacion,
+        'resultado': importacion.resultado or {},
+    })
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def usuario_crear_view(request):
     """Crea una cuenta de apoderado, docente o recepción."""
     if request.method == 'POST':

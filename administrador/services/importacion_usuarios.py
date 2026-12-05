@@ -1,9 +1,9 @@
 """Carga masiva de usuarios desde Excel, revisada y aplicada por administración.
 
-La plantilla no incluye contraseñas ni fotos: al aplicar se genera una clave
-temporal derivada del RUN y se entrega solo en el Excel de resultado. Esa clave
-debe cambiarse en el primer ingreso. La foto queda pendiente para que cada
-apoderado la suba desde su portal.
+La plantilla no incluye fotos. La clave temporal puede venir en el Excel
+(columna opcional "Clave temporal") o generarse automáticamente por RUN; en
+ambos casos se entrega en el Excel de resultado y debe cambiarse en el primer
+ingreso. La foto queda pendiente para que cada apoderado la suba desde su portal.
 """
 from datetime import date, datetime, timedelta
 from io import BytesIO
@@ -22,6 +22,7 @@ from docente.models import Parvulo
 
 from ..models import EventoAuditoria, Sala, Usuario
 from ..validators import formatear_rut, validar_rut_chileno
+from ..forms import validar_password_estricta
 from .passwords import password_temporal_para_run
 
 MAX_FILAS = 500
@@ -31,7 +32,7 @@ USUARIOS_HEADERS = (
 )
 # Columnas opcionales al final de Usuarios. Los archivos antiguos de 8 columnas
 # siguen siendo válidos y se interpretan como cuentas activas.
-USUARIOS_COLUMNAS_OPCIONALES = ('Es titular', 'Estado', 'Motivo de baja')
+USUARIOS_COLUMNAS_OPCIONALES = ('Es titular', 'Estado', 'Motivo de baja', 'Clave temporal')
 ESTADOS_IMPORTABLES = {
     'ACTIVA': 'ACTIVA',
     'ACTIVO': 'ACTIVA',
@@ -82,16 +83,17 @@ def generar_plantilla():
         ('GESPARVU · Carga masiva de usuarios', ''),
         ('', ''),
         ('1', 'Completa las hojas Usuarios, Párvulos y Autorizados (esta última es opcional).'),
-        ('2', 'No incluyas contraseñas ni fotos: se generan y avisan al aplicar.'),
+        ('2', 'No incluyas fotos. La columna "Clave temporal" es opcional: si la dejas vacía, el sistema genera una clave por RUN.'),
         ('3', 'RUN con formato 12345678-9, sin puntos. Máximo 500 filas por hoja.'),
         ('4', 'Nivel sala: SALA_CUNA, NIVEL_MEDIO o TRANSICION. Sala: número 1 a 10.'),
         ('5', 'Fechas: AAAA-MM-DD o DD/MM/AAAA. Vigente hasta puede quedar vacía y no puede superar 1 año desde hoy.'),
         ('6', 'Todos los párvulos necesitan un apoderado titular existente o incluido en Usuarios.'),
         ('7', 'La carga es todo o nada: si hay errores, no se crea ningún registro.'),
         ('8', 'Cada cuenta se crea con una contraseña temporal: debe cambiarla en su primer ingreso.'),
-        ('9', 'Estado y Motivo de baja son opcionales. Estado: ACTIVA (por defecto), SUSPENDIDA o DESACTIVADA.'),
-        ('10', 'Un administrador no puede importarse suspendido ni desactivado.'),
-        ('11', 'Si el RUN ya existe como cuenta suspendida o desactivada, podrás omitirla o reutilizarla al confirmar.'),
+        ('9', 'Clave temporal (si la defines) debe tener 8+ caracteres, mayúscula, minúscula, número y símbolo. Ej.: Apoderado123!'),
+        ('10', 'Estado y Motivo de baja son opcionales. Estado: ACTIVA (por defecto), SUSPENDIDA o DESACTIVADA.'),
+        ('11', 'Un administrador no puede importarse suspendido ni desactivado.'),
+        ('12', 'Si el RUN ya existe como cuenta suspendida o desactivada, podrás omitirla o reutilizarla al confirmar. Reutilizar no cambia la contraseña.'),
     ]
     for fila, (titulo, detalle) in enumerate(texto, start=1):
         instrucciones.cell(row=fila, column=1, value=titulo).font = Font(bold=True)
@@ -100,7 +102,7 @@ def generar_plantilla():
     instrucciones.column_dimensions['B'].width = 95
 
     usuarios = libro.create_sheet('Usuarios')
-    encabezados_usuarios = USUARIOS_HEADERS + ('Estado', 'Motivo de baja')
+    encabezados_usuarios = USUARIOS_HEADERS + ('Estado', 'Motivo de baja', 'Clave temporal')
     usuarios.append(encabezados_usuarios)
     usuarios.append([
         '95111111-1', 'María', 'González', 'maria@ejemplo.cl', '+56911111111',
@@ -261,6 +263,7 @@ def parsear_archivo(archivo):
                 'estado': _normalizar_estado(fila.get('Estado')),
                 'estado_texto': fila.get('Estado', '').strip(),
                 'motivo_baja': fila.get('Motivo de baja', '').strip(),
+                'clave_temporal': fila.get('Clave temporal', '').strip(),
             }
             for fila in usuarios
         ],
@@ -416,6 +419,13 @@ def validar_filas(payload):
                 f'{prefijo}: "Motivo de baja" solo aplica a cuentas '
                 'suspendidas o desactivadas.'
             )
+
+        clave = fila.get('clave_temporal', '')
+        if clave:
+            try:
+                validar_password_estricta(clave)
+            except Exception as exc:
+                errores.append(f'{prefijo}: clave temporal inválida: {exc.messages[0] if hasattr(exc, "messages") else exc}')
 
         if fila['rol'] == Usuario.Roles.APODERADO:
             if (
@@ -642,7 +652,9 @@ def aplicar_importacion(registro, actor, reutilizar_filas=()):
             })
             continue
 
-        password = password_temporal_para_run(fila['run'])
+        clave_definida = (fila.get('clave_temporal') or '').strip()
+        password = clave_definida or password_temporal_para_run(fila['run'])
+        origen_clave = 'clave definida en Excel' if clave_definida else 'clave generada por RUN'
         activo, tipo_baja, etiqueta = _estado_para_alta(fila)
         usuario = Usuario.objects.create_user(
             username=fila['run'],
@@ -670,7 +682,7 @@ def aplicar_importacion(registro, actor, reutilizar_filas=()):
             'tipo': 'Usuario', 'run': fila['run'],
             'nombre': f'{fila["nombres"]} {fila["apellidos"]}',
             'contraseña': password,
-            'detalle': f'{fila["rol"]} · {etiqueta}',
+            'detalle': f'{fila["rol"]} - {etiqueta} ({origen_clave})',
         })
         if fila['rol'] == Usuario.Roles.APODERADO:
             perfil, _creado = _actualizar_perfil_apoderado(usuario, fila)
