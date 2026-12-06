@@ -60,6 +60,8 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 # Flags de seguridad activos solo cuando la app no está en modo desarrollo.
+# Render (y otros PaaS) terminan TLS en su proxy y reenvían HTTP internamente.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = not DEBUG and os.getenv(
     'SECURE_SSL_REDIRECT', 'True'
 ).lower() in ('1', 'true', 'yes', 'on')
@@ -102,6 +104,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -201,6 +204,17 @@ STATICFILES_DIRS = [BASE_DIR / 'static']
 # Destino de `collectstatic` en producción (ya está en .gitignore).
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# WhiteNoise sirve estáticos en producción (Render/Docker) sin Nginx.
+# CompressedStaticFilesStorage evita fallar por manifests en assets de terceros.
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+    },
+}
+
 
 # Email
 # https://docs.djangoproject.com/en/5.2/topics/email/#topic-email-configuration
@@ -233,8 +247,34 @@ AUTH_USER_MODEL = 'administrador.Usuario'
 
 
 # --- Archivos multimedia (fotos y firmas digitales) ---
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+# Por defecto se guardan en disco local (carpeta media/).
+# Para producción en Render (disco efímero) se recomienda Supabase Storage
+# (S3 compatible). Si se definen las variables SUPABASE_*, se usa S3.
+SUPABASE_S3_ACCESS_KEY_ID = os.getenv('SUPABASE_S3_ACCESS_KEY_ID', '').strip()
+SUPABASE_S3_SECRET_ACCESS_KEY = os.getenv('SUPABASE_S3_SECRET_ACCESS_KEY', '').strip()
+SUPABASE_S3_ENDPOINT = os.getenv('SUPABASE_S3_ENDPOINT', '').strip()
+SUPABASE_S3_REGION = os.getenv('SUPABASE_S3_REGION', '').strip()
+SUPABASE_STORAGE_BUCKET = os.getenv('SUPABASE_STORAGE_BUCKET', 'media').strip()
+
+if SUPABASE_S3_ACCESS_KEY_ID and SUPABASE_S3_SECRET_ACCESS_KEY and SUPABASE_S3_ENDPOINT:
+    STORAGES['default'] = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': SUPABASE_S3_ACCESS_KEY_ID,
+            'secret_key': SUPABASE_S3_SECRET_ACCESS_KEY,
+            'bucket_name': SUPABASE_STORAGE_BUCKET,
+            'endpoint_url': SUPABASE_S3_ENDPOINT,
+            'region_name': SUPABASE_S3_REGION or 'us-east-1',
+            # Bucket privado recomendado (fotos/firmas de menores): URLs firmadas.
+            'default_acl': None,
+            'querystring_auth': True,
+            'file_overwrite': False,
+        },
+    }
+    MEDIA_URL = f'{SUPABASE_S3_ENDPOINT.rstrip("/")}/{SUPABASE_STORAGE_BUCKET}/'
+else:
+    MEDIA_URL = '/media/'
+    MEDIA_ROOT = Path(os.getenv('MEDIA_ROOT', str(BASE_DIR / 'media')))
 
 # --- Retiro QR ---
 # Vigencia del código generado por el apoderado y límites de la firma canvas.

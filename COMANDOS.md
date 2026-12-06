@@ -90,6 +90,30 @@ Notas importantes:
 - **Cuenta suspendida o desactivada:** menu **Personas -> Cuentas en suspension** -> reactivar (conserva historial y contraseña).
 - **Corregir datos de un parvulo/apoderado:** editar su ficha. No borres la cuenta para "limpiar", porque se pierde historial.
 
+## 4) Despliegue (Supabase + Docker + Render)
+
+La guia completa esta en `DESPLIEGUE.md` (credenciales, donde guardarlas, validacion y troubleshooting).
+
+Resumen rapido:
+- **Supabase**: crea el proyecto (dev), copia la connection string **Session pooler (5432)** y ponla en `.env` como `DATABASE_URL=...?...sslmode=require`.
+- **Validar local contra Supabase**:
+  ```powershell
+  .\.venv\Scripts\python.exe manage.py check
+  .\.venv\Scripts\python.exe manage.py migrate
+  .\.venv\Scripts\python.exe manage.py createsuperuser
+  ```
+- **Docker local** (usa tu `.env`):
+  ```powershell
+  docker compose build
+  docker compose up -d
+  ```
+- **Render**: usa `render.yaml` o configura build/start:
+  - Build: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput`
+  - Start: `daphne -b 0.0.0.0 -p $PORT guarderiaV1.asgi:application`
+  - Variables minimas: `DEBUG=False`, `SECRET_KEY`, `DATABASE_URL` (session pooler), `ALLOWED_HOSTS=.onrender.com,...`, `CSRF_TRUSTED_ORIGINS=https://*.onrender.com`
+- **Chat**: funciona en Render sin Redis con 1 instancia (canal en memoria). Redis es opcional para escalar.
+- **Fotos/firmas en Render free**: usa Supabase Storage (variables `SUPABASE_S3_*`); el disco local se pierde al redeploy.
+
 ## 4) Archivos locales que no se suben a git
 
 - `db.sqlite3` y `media/` (datos reales y archivos subidos).

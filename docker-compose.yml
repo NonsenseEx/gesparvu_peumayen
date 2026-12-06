@@ -1,0 +1,27 @@
+services:
+  web:
+    build: .
+    container_name: gesparvu-web
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      # Archivos subidos locales (fotos/firmas) cuando NO se usa Supabase Storage.
+      - media_data:/app/media
+    restart: unless-stopped
+    # Descomenta "depends_on" y el servicio "redis" si quieres Redis local.
+    # depends_on:
+    #   - redis
+
+  # Redis opcional (NO necesario para 1 instancia; el chat funciona en memoria).
+  # Activalo si escalas a varios workers/instancias o para probar Redis local.
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: gesparvu-redis
+  #   ports:
+  #     - "6379:6379"
+  #   restart: unless-stopped
+
+volumes:
+  media_data:
