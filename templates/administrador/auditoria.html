@@ -63,7 +63,6 @@
     }
     .audit-col-fecha { width: 135px; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .audit-col-accion { width: 170px; }
-    .audit-col-ip { width: 125px; }
     .audit-detalle {
         overflow-wrap: anywhere;
         word-break: break-word;
@@ -119,7 +118,7 @@
         <div class="fw-bold mb-1"><i class="bi bi-shield-check me-2"></i>Qué puedes ver aquí</div>
         <p class="text-muted small mb-3">
             Este es el registro de acciones del sistema. Permite revisar quién hizo cada acción y cuándo.
-            La información es de solo lectura: no se puede editar ni borrar desde esta pantalla.
+            La información es de solo lectura: no se puede editar ni borrar desde esta pantalla. Por privacidad, no se muestran datos técnicos sensibles (como IP).
         </p>
         <div class="d-flex flex-wrap align-items-center">
             <span class="audit-leyenda">
@@ -241,14 +240,13 @@
                         <th class="audit-col-accion">Acción</th>
                         <th>Quién</th>
                         <th>Párvulo</th>
-                        <th class="audit-col-ip">Desde</th>
                         <th>Detalle</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for seccion in secciones %}
                         <tr class="audit-seccion">
-                            <td colspan="6">{{ seccion.titulo }}</td>
+                            <td colspan="5">{{ seccion.titulo }}</td>
                         </tr>
                         {% for fila in seccion.filas %}
                             <tr>
@@ -261,7 +259,6 @@
                                     {% if fila.rut %}<div class="text-muted small">{{ fila.rut }}</div>{% endif %}
                                 </td>
                                 <td>{{ fila.parvulo }}</td>
-                                <td class="audit-col-ip"><code>{{ fila.ip }}</code></td>
                                 <td>
                                     <div class="audit-detalle {% if fila.expandible and not todo %}audit-celda-detalle{% endif %}"
                                          {% if fila.expandible and not todo %}id="detalle-{{ fila.evento.pk }}"{% endif %}>
@@ -284,7 +281,7 @@
                         {% endfor %}
                     {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-5">
+                            <td colspan="5" class="text-center text-muted py-5">
                                 No hay acciones registradas en el rango seleccionado.
                             </td>
                         </tr>

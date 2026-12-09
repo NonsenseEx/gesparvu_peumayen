@@ -269,6 +269,20 @@ def mi_sala_view(request):
                     'estado_actual_anterior': parvulo.estado_actual,
                 })
 
+            hay_cambios = any(
+                (not c['existia']) or (c['estado_anterior'] != c['estado_nuevo'])
+                for c in cambios
+            )
+            if not hay_cambios:
+                messages.info(
+                    request,
+                    'No hay cambios de asistencia para guardar en este bloque.',
+                )
+                return redirect(_url_con_filtros(
+                    nivel, sala, periodo, fecha.isoformat(),
+                    bloque=bloque.pk, modal=1,
+                ))
+
             for parvulo, cambio in zip(parvulos, cambios):
                 Asistencia.objects.update_or_create(
                     parvulo=parvulo,
@@ -298,8 +312,9 @@ def mi_sala_view(request):
                 request,
                 EventoAuditoria.Acciones.ASISTENCIA_MASIVA,
                 detalle=(
-                    f'Lote {lote.pk} · sala {sala} · {fecha.isoformat()} · '
-                    f'bloque {bloque.etiqueta} · {len(parvulos)} párvulo(s)'
+                    f"Lote {lote.pk} - sala {sala} - {fecha.isoformat()} - "
+                    f"bloque {bloque.etiqueta} - {len(parvulos)} párvulo(s) - "
+                    f"responsable: {request.user.get_full_name() or request.user.username}"
                 ),
                 periodo=activo,
             )

@@ -1381,7 +1381,11 @@ def usuarios_lista_view(request):
         usuarios = usuarios.filter(rol=rol_seleccionado)
 
     if estado == 'activos':
-        usuarios = usuarios.filter(is_active=True)
+        usuarios = usuarios.filter(
+            is_active=True,
+            password_temporal=False,
+            activacion_solicitada=False,
+        )
     elif estado == 'suspendidos':
         usuarios = usuarios.filter(
             is_active=False, tipo_baja=Usuario.TiposBaja.SUSPENSION
@@ -1634,10 +1638,15 @@ def cuentas_accion_masiva_view(request):
 
 
 def _importacion_para_admin(request, token):
-    """Solo el administrador que preparó la carga puede confirmarla o verla."""
+    """Solo el administrador que preparó la carga puede confirmarla."""
     return get_object_or_404(
         ImportacionUsuarios, token=token, administrador=request.user
     )
+
+
+def _importacion_visible_admin(token):
+    """Cualquier administrador puede consultar una carga ya aplicada."""
+    return get_object_or_404(ImportacionUsuarios, token=token)
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
@@ -1719,8 +1728,10 @@ def importar_usuarios_confirmar_view(request, token):
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def importar_usuarios_resultado_view(request, token):
-    """Muestra el resultado de una carga ya aplicada."""
-    importacion = _importacion_para_admin(request, token)
+    """Muestra el resultado de una carga ya aplicada (visible para todo admin)."""
+    importacion = _importacion_visible_admin(token)
+    if importacion.estado != ImportacionUsuarios.Estados.APLICADO:
+        raise PermissionDenied('La carga todavía no fue aplicada.')
     return render(request, 'administrador/usuario_importar_resultado.html', {
         'importacion': importacion,
         'resultado': importacion.resultado or {},
@@ -1730,7 +1741,7 @@ def importar_usuarios_resultado_view(request, token):
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def importar_usuarios_descargar_view(request, token):
     """Entrega el Excel de resultado con las contraseñas generadas."""
-    importacion = _importacion_para_admin(request, token)
+    importacion = _importacion_visible_admin(token)
     if importacion.estado != ImportacionUsuarios.Estados.APLICADO:
         raise PermissionDenied('La carga todavía no fue aplicada.')
     respuesta = HttpResponse(
@@ -1748,10 +1759,10 @@ def importar_historial_view(request):
     """Lista cargas masivas aplicadas para consultar resultados y claves temporales."""
     importaciones = (
         ImportacionUsuarios.objects.filter(
-            administrador=request.user,
             estado=ImportacionUsuarios.Estados.APLICADO,
         )
-        .order_by('-aplicado', '-creado')
+        .select_related('administrador')
+        .order_by('-creado')
     )
     return render(request, 'administrador/usuario_importar_historial.html', {
         'importaciones': importaciones,
@@ -1761,7 +1772,7 @@ def importar_historial_view(request):
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
 def importar_historial_detalle_view(request, token):
     """Muestra el detalle de una carga aplicada (incluye claves temporales)."""
-    importacion = _importacion_para_admin(request, token)
+    importacion = _importacion_visible_admin(token)
     if importacion.estado != ImportacionUsuarios.Estados.APLICADO:
         raise PermissionDenied('La carga todavía no fue aplicada.')
     return render(request, 'administrador/usuario_importar_historial_detalle.html', {

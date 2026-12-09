@@ -62,14 +62,17 @@ class UsuarioBaseForm(forms.ModelForm):
             cleaned_data['rut'] = formatear_rut(rut)
 
         rol = cleaned_data.get('rol')
+        sala = cleaned_data.get('sala') if 'sala' in self.fields else None
         if 'sala_nivel' in self.fields:
             if rol != Usuario.Roles.DOCENTE:
                 cleaned_data['sala_nivel'] = ''
-            elif not cleaned_data.get('sala_nivel'):
-                self.add_error(
-                    'sala_nivel',
-                    'Asigna un nivel/sala a los docentes para que puedan ver sus párvulos.',
-                )
+            else:
+                # La sala es la fuente principal: el nivel se deriva de la sala.
+                if sala is not None and getattr(sala, 'nivel', None):
+                    cleaned_data['sala_nivel'] = sala.nivel
+                elif sala is None:
+                    # Sin sala asignada: puede elegir entre salas activas; nivel queda vacío.
+                    cleaned_data['sala_nivel'] = ''
         if 'sala' in self.fields:
             if rol != Usuario.Roles.DOCENTE:
                 cleaned_data['sala'] = None

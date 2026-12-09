@@ -69,16 +69,20 @@
 
                 <div class="row g-3 mt-1" id="filaSalaNivel">
                     <div class="col-md-4">
-                        <label for="{{ form.sala_nivel.id_for_label }}" class="form-label fw-bold">{{ form.sala_nivel.label }}</label>
-                        {{ form.sala_nivel }}
-                        {% for error in form.sala_nivel.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                        <div class="form-text">Obligatorio para docentes: define qué párvulos puede ver.</div>
-                    </div>
-                    <div class="col-md-4">
                         <label for="{{ form.sala.id_for_label }}" class="form-label fw-bold">{{ form.sala.label }}</label>
                         {{ form.sala }}
                         {% for error in form.sala.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-                        <div class="form-text">Opcional: si se deja vacía, el docente puede elegir entre las salas activas.</div>
+                        <div class="form-text">Asigna la sala del docente. El nivel se determina automáticamente por la sala (puedes dejarla vacía para permitir elegir entre salas activas).</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold">Nivel (derivado de la sala)</label>
+                        <input type="text" id="nivelDerivado" class="form-control" value="" readonly>
+                        <div class="form-text">Se muestra solo como referencia según la sala seleccionada.</div>
+                        <div class="d-none">
+                            <label for="{{ form.sala_nivel.id_for_label }}">{{ form.sala_nivel.label }}</label>
+                            {{ form.sala_nivel }}
+                        </div>
+                        {% for error in form.sala_nivel.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                     </div>
                 </div>
 
@@ -223,14 +227,45 @@
         if (rolSelect && filaFotoApoderado) {
             filaFotoApoderado.style.display = rolSelect.value === 'APODERADO' ? '' : 'none';
         }
-        if (rolSelect && filaParvulosCargo) {
-            filaParvulosCargo.style.display = rolSelect.value === 'APODERADO' ? '' : 'none';
+        const esApoderado = !!(rolSelect && rolSelect.value === 'APODERADO');
+        if (filaParvulosCargo) {
+            filaParvulosCargo.style.display = esApoderado ? '' : 'none';
+        }
+        if (!esApoderado && selectorParvulos) {
+            Array.from(selectorParvulos.options).forEach(opcion => {
+                opcion.selected = false;
+            });
+        }
+        actualizarAvisoTitulares();
+    }
+
+    function actualizarNivelDerivado() {
+        const salaSelect = document.getElementById('{{ form.sala.id_for_label }}');
+        const nivelInput = document.getElementById('{{ form.sala_nivel.id_for_label }}');
+        const nivelDerivado = document.getElementById('nivelDerivado');
+        if (!salaSelect || !nivelDerivado) return;
+        const texto = salaSelect.options[salaSelect.selectedIndex]?.text || '';
+        let nivel = '';
+        if (texto.includes('Sala Cuna')) nivel = 'Sala Cuna';
+        else if (texto.includes('Nivel Medio')) nivel = 'Nivel Medio';
+        else if (texto.includes('Transición') || texto.includes('Transicion')) nivel = 'Transición';
+        nivelDerivado.value = nivel || (salaSelect.value ? '' : 'Sin sala asignada');
+        if (nivelInput && salaSelect.value) {
+            const map = {'Sala Cuna': 'SALA_CUNA', 'Nivel Medio': 'NIVEL_MEDIO', 'Transición': 'TRANSICION'};
+            nivelInput.value = map[nivel] || nivelInput.value;
+        } else if (nivelInput && !salaSelect.value) {
+            nivelInput.value = '';
         }
     }
 
     if (rolSelect) {
         rolSelect.addEventListener('change', actualizarFilas);
         actualizarFilas();
+    }
+    const salaSelect = document.getElementById('{{ form.sala.id_for_label }}');
+    if (salaSelect) {
+        salaSelect.addEventListener('change', actualizarNivelDerivado);
+        actualizarNivelDerivado();
     }
 
     (function () {

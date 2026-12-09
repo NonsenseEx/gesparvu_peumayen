@@ -2,7 +2,7 @@
 
 {% block title %}Historial de importaciones - GESPARVU{% endblock %}
 {% block admin_title %}Historial de importaciones{% endblock %}
-{% block admin_subtitle %}Cargas aplicadas con su resultado y claves temporales (solo visible para ti).{% endblock %}
+{% block admin_subtitle %}Cargas aplicadas con su resultado y claves temporales (visible para todo el equipo administrador).{% endblock %}
 {% block admin_actions %}
     <a href="{% url 'administrador:importar_usuarios' %}" class="btn btn-outline-primary btn-sm">
         <i class="bi bi-arrow-left me-1"></i>Volver a importar
@@ -13,12 +13,13 @@
 <div class="admin-panel">
     <div class="admin-panel-body">
         {% if importaciones %}
-            <div class="table-responsive">
+            <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
                 <table class="table table-sm align-middle">
                     <thead>
                         <tr>
                             <th>Fecha</th>
                             <th>Archivo</th>
+                            <th>Creada por</th>
                             <th>Usuarios</th>
                             <th>Párvulos</th>
                             <th>Autorizados</th>
@@ -31,8 +32,9 @@
                         {% for imp in importaciones %}
                             {% with r=imp.resultado.resumen %}
                             <tr>
-                                <td>{{ imp.aplicado|default:imp.creado|date:"d/m/Y H:i" }}</td>
+                                <td>{{ imp.creado|date:"d/m/Y H:i" }}</td>
                                 <td>{{ imp.archivo_nombre }}</td>
+                                <td>{{ imp.administrador.get_full_name|default:imp.administrador.username }}</td>
                                 <td>{{ r.usuarios|default:0 }}</td>
                                 <td>{{ r.parvulos|default:0 }}</td>
                                 <td>{{ r.autorizados|default:0 }}</td>

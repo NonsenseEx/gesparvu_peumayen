@@ -58,11 +58,16 @@
                 {% for sala in salas %}
                 <div class="col" data-nivel="{{ sala.nivel }}">
                     <a href="{{ sala.url }}"
-                       class="btn w-100 h-100 py-3 {% if sala_seleccionada == sala.numero %}btn-primary{% elif sala_asignada == sala.numero %}btn-outline-success{% else %}btn-outline-primary{% endif %}">
+                       class="btn w-100 h-100 py-3 {% if sala_seleccionada == sala.numero %}btn-primary{% elif sala_asignada == sala.numero %}btn-outline-success{% else %}btn-outline-primary{% endif %}"
+                       {% if sala_asignada and sala.numero != sala_asignada %}
+                       onclick="return confirmarSalaDistinta(event, '{{ sala.nombre|escapejs }}', '{{ request.user.get_full_name|default:request.user.username|escapejs }}');"
+                       {% endif %}>
                         <span class="d-block fw-bold fs-5">{{ sala.nombre }}</span>
                         <span class="d-block small">{{ sala.etiqueta_nivel }}</span>
                         {% if sala_asignada == sala.numero %}
                             <span class="d-block small mt-1"><i class="bi bi-star-fill me-1"></i>Tu sala</span>
+                        {% elif sala_asignada %}
+                            <span class="d-block small mt-1 text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Otra sala</span>
                         {% endif %}
                     </a>
                 </div>
@@ -75,6 +80,12 @@
     </div>
 
     <script>
+        function confirmarSalaDistinta(event, nombreSala, nombreDocente) {
+            const mensaje = `Vas a ingresar a ${nombreSala}, que no es tu sala asignada.\n\n` +
+                `Si registras o actualizas asistencia aquí, el marcaje quedará registrado a tu nombre: ${nombreDocente}.\n\n` +
+                `¿Deseas continuar?`;
+            return window.confirm(mensaje);
+        }
         function urlDeSala(sala) {
             const enlace = sala.querySelector('a');
             if (!enlace) {
@@ -148,6 +159,11 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
                 <div class="modal-body">
+                    <div class="alert alert-info small py-2 mb-3">
+                        <i class="bi bi-person-check me-1"></i>
+                        Responsable del marcaje: <strong>{{ request.user.get_full_name|default:request.user.username }}</strong>.
+                        El registro de asistencia quedará asociado a tu nombre.
+                    </div>
                     <div class="row g-3 align-items-end mb-3">
                         <div class="col-md-6">
                             <label for="bloque" class="form-label fw-bold mb-1">

@@ -3,7 +3,7 @@
 {% block title %}Docentes - GESPARVU{% endblock %}
 
 {% block admin_title %}Docentes{% endblock %}
-{% block admin_subtitle %}Gestiona las cuentas docentes y su nivel/sala de trabajo.{% endblock %}
+{% block admin_subtitle %}Gestiona las cuentas docentes y su sala asignada. El nivel se determina por la sala.{% endblock %}
 {% block admin_actions %}
     <a href="{% url 'administrador:usuario_crear' %}?origen=docentes" class="btn btn-primary btn-sm">
         <i class="bi bi-person-plus me-1"></i>Nuevo docente
@@ -27,17 +27,8 @@
                         <option value="inactivos" {% if estado_seleccionado == 'inactivos' %}selected{% endif %}>Inactivos</option>
                     </select>
                 </div>
-                <div class="col-lg-2">
-                    <label for="nivel" class="form-label fw-bold">Nivel</label>
-                    <select name="nivel" id="nivel" class="form-select">
-                        <option value="">Todos</option>
-                        {% for valor, etiqueta in niveles %}
-                            <option value="{{ valor }}" {% if nivel_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-lg-2">
-                    <label for="sala" class="form-label fw-bold">Sala</label>
+                <div class="col-lg-3">
+                    <label for="sala" class="form-label fw-bold">Sala (incluye nivel)</label>
                     <select name="sala" id="sala" class="form-select">
                         <option value="">Todas</option>
                         {% for valor, etiqueta in salas %}
@@ -67,7 +58,7 @@
                         <tr>
                             <th>Docente</th>
                             <th>RUN</th>
-                            <th>Nivel / Sala</th>
+                            <th>Sala asignada</th>
                             <th>Contacto</th>
                             <th>Estado</th>
                             <th class="text-end">Acciones</th>
@@ -79,10 +70,12 @@
                             <td class="fw-bold">{{ docente.get_full_name|default:docente.username }}</td>
                             <td>{{ docente.rut }}</td>
                             <td>
-                                {{ docente.get_sala_nivel_display|default:"Sin nivel" }}
-                                <span class="badge bg-primary-subtle text-primary ms-1">
-                                    {{ docente.get_sala_display|default:"Sin sala fija" }}
-                                </span>
+                                {% if docente.sala %}
+                                    <span class="fw-semibold">{{ docente.get_sala_display }}</span>
+                                    <div class="text-muted small">{{ docente.get_sala_nivel_display|default:docente.sala.get_nivel_display }}</div>
+                                {% else %}
+                                    <span class="badge bg-secondary-subtle text-secondary">Sin sala fija (puede elegir)</span>
+                                {% endif %}
                             </td>
                             <td>
                                 <div class="small">{{ docente.email|default:"Sin correo" }}</div>

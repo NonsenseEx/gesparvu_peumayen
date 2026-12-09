@@ -2,7 +2,7 @@
 
 {% block title %}Detalle de importación - GESPARVU{% endblock %}
 {% block admin_title %}Detalle de importación{% endblock %}
-{% block admin_subtitle %}{{ importacion.archivo_nombre }} · {{ importacion.aplicado|default:importacion.creado|date:"d/m/Y H:i" }}{% endblock %}
+{% block admin_subtitle %}{{ importacion.archivo_nombre }} · {{ importacion.creado|date:"d/m/Y H:i" }} · Creada por {{ importacion.administrador.get_full_name|default:importacion.administrador.username }}{% endblock %}
 {% block admin_actions %}
     <a href="{% url 'administrador:importar_descargar' importacion.token %}" class="btn btn-primary btn-sm">
         <i class="bi bi-file-earmark-excel me-1"></i>Descargar Excel de resultado
@@ -21,7 +21,7 @@
 <div class="admin-panel mb-4">
     <div class="admin-panel-body">
         <h5 class="mb-3">Usuarios creados</h5>
-        <div class="table-responsive">
+        <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
             <table class="table table-sm align-middle">
                 <thead><tr><th>RUN</th><th>Nombre</th><th>Detalle</th><th>Contraseña temporal</th></tr></thead>
                 <tbody>
@@ -44,18 +44,23 @@
 {% if resultado.reutilizados %}
 <div class="admin-panel mb-4">
     <div class="admin-panel-body">
-        <h5 class="mb-3">Cuentas reutilizadas</h5>
-        <div class="table-responsive">
+        <h5 class="mb-3">Cuentas reutilizadas / reactivadas</h5>
+        <div class="table-responsive" style="max-height: 40vh; overflow-y: auto;">
             <table class="table table-sm align-middle">
-                <thead><tr><th>RUN</th><th>Nombre</th><th>Detalle</th></tr></thead>
+                <thead><tr><th>Tipo</th><th>RUN</th><th>Nombre</th><th>Detalle</th></tr></thead>
                 <tbody>
                     {% for fila in resultado.reutilizados %}
-                        <tr><td>{{ fila.run }}</td><td>{{ fila.nombre }}</td><td>{{ fila.detalle }}</td></tr>
+                        <tr>
+                            <td>{{ fila.tipo }}</td>
+                            <td>{{ fila.run }}</td>
+                            <td>{{ fila.nombre }}</td>
+                            <td>{{ fila.detalle }}</td>
+                        </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-        <p class="text-muted small mb-0">Las cuentas reutilizadas conservan su contraseña anterior (no se muestra una nueva).</p>
+        <p class="text-muted small mb-0 mt-2">Las cuentas reutilizadas conservan su contraseña anterior (no se genera una nueva).</p>
     </div>
 </div>
 {% endif %}
@@ -64,16 +69,24 @@
 <div class="admin-panel mb-4">
     <div class="admin-panel-body">
         <h5 class="mb-3">Omitidos</h5>
-        <div class="table-responsive">
-            <table class="table table-sm align-middle">
-                <thead><tr><th>Tipo</th><th>RUN</th><th>Motivo</th></tr></thead>
-                <tbody>
-                    {% for fila in resultado.omitidos %}
-                        <tr><td>{{ fila.tipo }}</td><td>{{ fila.run }}</td><td>{{ fila.motivo }}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        <ul class="mb-0">
+            {% for fila in resultado.omitidos %}
+                <li>{{ fila.tipo }} {{ fila.run }}: {{ fila.motivo }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endif %}
+
+{% if resultado.errores %}
+<div class="admin-panel mb-4">
+    <div class="admin-panel-body">
+        <h5 class="mb-3">Errores / advertencias</h5>
+        <ul class="mb-0">
+            {% for e in resultado.errores %}
+                <li>{{ e }}</li>
+            {% endfor %}
+        </ul>
     </div>
 </div>
 {% endif %}
