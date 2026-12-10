@@ -382,13 +382,44 @@ def mi_sala_view(request):
         for item in bloques
     ]
 
-    lotes = (
+    lotes = list(
         LoteAsistencia.objects.filter(periodo=activo).select_related(
             'creado_por', 'bloque'
         )[:5]
         if activo is not None
         else []
     )
+    ids_parvulos = {c['parvulo_id'] for lote in lotes for c in (lote.cambios or [])}
+    nombres_parvulos = {
+        p.pk: f"{p.nombre} {p.apellido}".strip()
+        for p in Parvulo.objects.filter(pk__in=ids_parvulos).only('id', 'nombre', 'apellido')
+    }
+    from administrador.models import Sala
+    niveles_por_sala = {
+        str(s.pk): s.nivel for s in Sala.objects.filter(pk__in={l.sala for l in lotes})
+    }
+    for lote in lotes:
+        cambios = lote.cambios or []
+        presentes = [
+            c for c in cambios
+            if c.get('estado_nuevo') == Asistencia.EstadosAsistencia.PRESENTE
+        ]
+        lote.total_count = len(cambios)
+        lote.presentes_count = len(presentes)
+        lote.presentes_nombres = [
+            nombres_parvulos.get(c.get('parvulo_id'), f"P?rvulo {c.get('parvulo_id')}")
+            for c in presentes
+        ]
+        detalle = []
+        for c in cambios:
+            nombre = nombres_parvulos.get(c.get('parvulo_id'), f"P?rvulo {c.get('parvulo_id')}")
+            detalle.append({
+                'nombre': nombre,
+                'presente': c.get('estado_nuevo') == Asistencia.EstadosAsistencia.PRESENTE,
+            })
+        detalle.sort(key=lambda item: item['nombre'].lower())
+        lote.detalle_asistencia = detalle
+        lote.nivel_sala = niveles_por_sala.get(str(lote.sala), '')
     niveles = dict(_niveles_visibles())
     salas = dict(salas_choices())
     tarjetas = _salas_cards(

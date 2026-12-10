@@ -335,7 +335,10 @@
                             <td>{{ lote.fecha|date:"d/m/Y" }}</td>
                             <td>{{ lote.get_sala_display }}</td>
                             <td>{{ lote.bloque.etiqueta|default:"Sin bloque" }}</td>
-                            <td>{{ lote.cambios|length }}</td>
+                            <td>
+                                <span class="fw-semibold">{{ lote.presentes_count }}/{{ lote.total_count }}</span>
+                                <span class="text-muted small">presentes</span>
+                            </td>
                             <td>{{ lote.creado_por.get_full_name|default:lote.creado_por.username }}</td>
                             <td>
                                 {% if lote.deshecho %}
@@ -345,19 +348,29 @@
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                {% if not lote.deshecho %}
-                                    {% if es_admin or request.user == lote.creado_por %}
-                                    <form method="post" action="{% url 'docente:deshacer_asistencia' lote.pk %}">
+                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            data-bs-toggle="modal" data-bs-target="#presentesLote{{ lote.pk }}">
+                                        <i class="bi bi-people me-1"></i>Ver presentes
+                                    </button>
+                                    {% if not lote.deshecho %}
+                                        {% if es_admin or request.user == lote.creado_por %}
+                                    <a class="btn btn-sm btn-outline-secondary"
+                                       href="{% url 'docente:mi_sala' %}?periodo={{ lote.periodo_id }}&nivel={{ lote.nivel_sala }}&sala={{ lote.sala }}&fecha={{ lote.fecha|date:'Y-m-d' }}{% if lote.bloque_id %}&bloque={{ lote.bloque_id }}{% endif %}&modal=1">
+                                        <i class="bi bi-pencil-square me-1"></i>Editar
+                                    </a>
+                                    <form method="post" action="{% url 'docente:deshacer_asistencia' lote.pk %}" class="d-inline">
                                         {% csrf_token %}
                                         <input type="hidden" name="nivel" value="{{ nivel_seleccionado }}">
                                         <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger"
-                                                onclick="return confirm('¿Deshacer este marcaje masivo?');">
+                                                onclick="return confirm('?Deshacer este marcaje masivo?');">
                                             <i class="bi bi-arrow-counterclockwise me-1"></i>Deshacer
                                         </button>
                                     </form>
+                                        {% endif %}
                                     {% endif %}
-                                {% endif %}
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}
@@ -367,5 +380,57 @@
         </div>
     </div>
     {% endif %}
+
+    {% for lote in lotes_recientes %}
+    <div class="modal fade" id="presentesLote{{ lote.pk }}" tabindex="-1" aria-labelledby="presentesLoteLabel{{ lote.pk }}" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="presentesLoteLabel{{ lote.pk }}">
+                        <i class="bi bi-people-fill text-primary me-2"></i>Presentes del marcaje
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small mb-2">
+                        {{ lote.get_sala_display }} ? {{ lote.bloque.etiqueta|default:"Sin bloque" }} ? {{ lote.fecha|date:"d/m/Y" }}
+                    </p>
+                    <p class="mb-3"><span class="fw-semibold">{{ lote.presentes_count }}/{{ lote.total_count }}</span> p?rvulos presentes</p>
+                    {% if lote.detalle_asistencia %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>P?rvulo</th>
+                                    <th class="text-end">Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in lote.detalle_asistencia %}
+                                <tr>
+                                    <td class="small">{{ item.nombre }}</td>
+                                    <td class="text-end">
+                                        {% if item.presente %}
+                                        <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle">Presente</span>
+                                        {% else %}
+                                        <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle">Ausente</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-muted">No hay detalle disponible para este marcaje.</div>
+                    {% endif %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
 </div>
 {% endblock %}
