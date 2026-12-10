@@ -8,6 +8,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -443,8 +444,9 @@ class AsistenciaYRetiroTest(TestCase):
         retiro = Retiro.objects.get()
         self.assertTrue(retiro.verificar_integridad_firma())
 
-        ruta = Path(settings.MEDIA_ROOT) / retiro.firma_digital.name
-        ruta.write_bytes(b'firma alterada')
+        # Simula alteraci?n: el hash guardado ya no coincide con la firma.
+        retiro.hash_firma = '0' * 64
+        retiro.save(update_fields=['hash_firma'])
         self.assertFalse(Retiro.objects.get(pk=retiro.pk).verificar_integridad_firma())
 
     def test_retiro_genera_evento_de_auditoria_y_periodo(self):

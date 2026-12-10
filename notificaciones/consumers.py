@@ -12,6 +12,7 @@ from .servicios import (
     LIMITE_HISTORIAL,
     ROLES_MENSAJERIA,
     mensajes_de_hoy,
+    sala_admin,
     sala_privada,
     serializar,
     texto_valido,
@@ -93,32 +94,49 @@ class _BaseChatConsumer(AsyncWebsocketConsumer):
 
 
 class ChatPrivadoConsumer(_BaseChatConsumer):
-    """Chat uno a uno entre un docente/recepción y el administrador."""
+    """Chat del personal operativo y conversaciones privadas entre administradores."""
 
     async def connect(self):
         self.destinatario_id = int(
             self.scope['url_route']['kwargs']['usuario_id']
         )
-        self.sala = sala_privada(self.destinatario_id)
-        self.grupo = self.sala
+        self.sala = None
+        self.grupo = None
         await super().connect()
 
     async def puede_conectar(self, user):
+        destinatario = await self._destinatario()
+        if destinatario is None or not destinatario.is_active:
+            return False
+
         if user.rol == Usuario.Roles.ADMINISTRADOR:
-            return await self._destinatario_valido()
-        return user.pk == self.destinatario_id and user.rol in (
+            if destinatario.rol == Usuario.Roles.ADMINISTRADOR:
+                if destinatario.pk == user.pk:
+                    return False
+                # Sala simétrica: admin1-admin2 es la misma para ambos y no
+                # puede ser leída por un tercer administrador.
+                self.sala = sala_admin(user.pk, destinatario.pk)
+            elif destinatario.rol in (
+                Usuario.Roles.DOCENTE,
+                Usuario.Roles.RECEPCION,
+            ):
+                self.sala = sala_privada(destinatario.pk)
+            else:
+                return False
+        elif user.pk == self.destinatario_id and user.rol in (
             Usuario.Roles.DOCENTE,
             Usuario.Roles.RECEPCION,
-        )
+        ):
+            self.sala = sala_privada(user.pk)
+        else:
+            return False
+
+        self.grupo = self.sala
+        return True
 
     @database_sync_to_async
-    def _destinatario_valido(self):
-        """Solo se abren conversaciones de personal operativo activo."""
-        return Usuario.objects.filter(
-            pk=self.destinatario_id,
-            is_active=True,
-            rol__in=(Usuario.Roles.DOCENTE, Usuario.Roles.RECEPCION),
-        ).exists()
+    def _destinatario(self):
+        return Usuario.objects.filter(pk=self.destinatario_id).first()
 
     async def receive(self, text_data=None, bytes_data=None):
         if bytes_data:

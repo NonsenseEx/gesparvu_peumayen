@@ -21,6 +21,24 @@ def sala_privada(usuario_id):
     return f'privado_{usuario_id}'
 
 
+def sala_admin(usuario_a, usuario_b):
+    """Sala privada y simétrica para la conversación entre dos administradores."""
+    menor, mayor = sorted((int(usuario_a), int(usuario_b)))
+    return f'admin_{menor}_{mayor}'
+
+
+def sala_de_conversacion(usuario_actual, destinatario):
+    """Sala que corresponde según el rol del destinatario.
+
+    Las conversaciones con docentes y recepción siguen siendo compartidas por
+    todo el equipo administrativo. Entre administradores se usa una sala de par
+    para que solo esos dos usuarios puedan leerla.
+    """
+    if destinatario.rol == Usuario.Roles.ADMINISTRADOR:
+        return sala_admin(usuario_actual.pk, destinatario.pk)
+    return sala_privada(destinatario.pk)
+
+
 def sala_es_global(sala):
     """Indica si la sala corresponde al aviso global."""
     return sala == 'global'

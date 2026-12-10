@@ -189,3 +189,41 @@ def notificar_revocacion_autorizado(parvulo, titular, autorizado, actor=None):
             actor=actor,
             parvulo=parvulo,
         )
+
+
+def notificar_emergencia(emergencia, accion, destinatarios, actor=None):
+    """Notifica in-app a los titulares con cuenta sobre una emergencia.
+
+    ``accion`` es ``'inicio'`` o ``'fin'``. La notificación es genérica para
+    evitar exponer detalles sensibles de otros párvulos.
+    """
+    hora = timezone.localtime(emergencia.fecha_hora_inicio).strftime('%H:%M')
+    tipo = emergencia.get_tipo_emergencia_display()
+    if accion == 'fin':
+        titulo = 'Emergencia finalizada'
+        mensaje = (
+            f'La emergencia de tipo {tipo} fue finalizada. '
+            'El establecimiento retoma sus actividades con normalidad.'
+        )
+    else:
+        titulo = 'Emergencia declarada'
+        mensaje = (
+            f'Se declaró una emergencia de tipo {tipo} a las {hora}. '
+            'El establecimiento está aplicando su protocolo de seguridad. '
+            'Mantente atento a nuevas instrucciones.'
+        )
+
+    creadas = 0
+    for destinatario in destinatarios:
+        crear_notificacion(
+            destinatario,
+            NotificacionApoderado.Tipos.EMERGENCIA,
+            titulo,
+            mensaje,
+            actor=actor,
+            url=reverse('apoderado:notificaciones'),
+            clave=f'emergencia:{emergencia.pk}:{accion}:{destinatario.pk}',
+            periodo=emergencia.periodo,
+        )
+        creadas += 1
+    return creadas

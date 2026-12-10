@@ -27,6 +27,7 @@ from administrador.models import (
     salas_choices,
 )
 from administrador.periodos import resolver_periodo, url_con_periodo
+from administrador.services.emergencias import estado_bloqueo
 from administrador.validators import formatear_rut
 from apoderado.models import Apoderado, AutorizacionRetiro, AvisoRetiro
 from apoderado.notificaciones_service import notificar_retiro
@@ -147,6 +148,16 @@ def registro_asistencia_view(request):
     """Marcaje de ingreso por RUT y listado de la jornada actual."""
     periodo = resolver_periodo(request)
     if request.method == 'POST':
+        estado_asistencia = estado_bloqueo()
+        if estado_asistencia['bloqueado']:
+            messages.error(
+                request,
+                'El marcaje de asistencia está bloqueado en este momento. '
+                'Contacta a administración si necesitas registrar un ingreso.',
+            )
+            return redirect(url_con_periodo(
+                reverse('recepcion:registro_asistencia'), periodo
+            ))
         rut = formatear_rut(request.POST.get('rut'))
         parvulo = Parvulo.objects.filter(rut=rut, activo=True).first()
         if parvulo is None:
@@ -203,6 +214,7 @@ def registro_asistencia_view(request):
     context = {
         'asistencias_hoy': asistencias_hoy,
         'periodo_seleccionado': periodo,
+        'estado_bloqueo': estado_bloqueo(),
     }
     return render(request, 'recepcion/registro_asistencia.html', context)
 

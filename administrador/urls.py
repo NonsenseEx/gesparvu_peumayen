@@ -3,7 +3,7 @@ from django.urls import path, reverse_lazy
 
 from notificaciones import views as chat_views
 
-from . import views
+from . import emergencia_views, views
 from .forms import PasswordResetRequestForm, PasswordResetSetForm
 
 app_name = 'administrador'
@@ -65,6 +65,54 @@ urlpatterns = [
     path('chat/', chat_views.inbox_view, name='chat'),
     path('chat/estado/', chat_views.chat_estado_view, name='chat_estado'),
     path('chat/aviso-global/', chat_views.aviso_global_view, name='aviso_global'),
+
+    # Emergencias y bloqueo de asistencia
+    path('emergencia/', emergencia_views.emergencia_panel_view, name='emergencia'),
+    path(
+        'emergencia/declarar/',
+        emergencia_views.declarar_emergencia_view,
+        name='emergencia_declarar',
+    ),
+    path(
+        'emergencia/<int:emergencia_id>/finalizar/',
+        emergencia_views.finalizar_emergencia_view,
+        name='emergencia_finalizar',
+    ),
+    path(
+        'emergencia/bloquear/',
+        emergencia_views.bloquear_asistencia_view,
+        name='emergencia_bloquear',
+    ),
+    path(
+        'emergencia/desbloquear/',
+        emergencia_views.desbloquear_asistencia_view,
+        name='emergencia_desbloquear',
+    ),
+    path(
+        'emergencia/contacto/guardar/',
+        emergencia_views.contacto_directorio_guardar_view,
+        name='emergencia_contacto_guardar',
+    ),
+    path(
+        'emergencia/contacto/<int:contacto_id>/estado/',
+        emergencia_views.contacto_directorio_estado_view,
+        name='emergencia_contacto_estado',
+    ),
+    path(
+        'emergencia/parvulos/<int:parvulo_id>/contacto/',
+        emergencia_views.contacto_parvulo_editar_view,
+        name='emergencia_contacto_parvulo',
+    ),
+    path(
+        'emergencia/comunicado/',
+        emergencia_views.preparar_comunicado_view,
+        name='emergencia_comunicado',
+    ),
+    path(
+        'emergencia/comunicacion/<int:comunicacion_id>/estado/',
+        emergencia_views.comunicacion_estado_view,
+        name='emergencia_comunicacion_estado',
+    ),
     path('docentes/', views.docentes_lista_view, name='docentes'),
     path('apoderados/', views.apoderados_lista_view, name='apoderados'),
     path('usuarios/', views.usuarios_lista_view, name='usuarios'),

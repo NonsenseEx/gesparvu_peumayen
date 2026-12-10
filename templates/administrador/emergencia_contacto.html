@@ -1,0 +1,82 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Contactos de emergencia - {{ parvulo.nombre }}{% endblock %}
+{% block admin_title %}Contactos de emergencia{% endblock %}
+{% block admin_subtitle %}{{ parvulo.nombre }} {{ parvulo.apellido }} · {{ parvulo.sala|default:"Sin sala" }} · {{ parvulo.rut }}{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:emergencia' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver al panel
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="admin-panel">
+            <div class="admin-panel-head">
+                <h2 class="admin-panel-title"><i class="bi bi-pencil-square me-2 text-primary"></i>Editar contactos</h2>
+            </div>
+            <div class="admin-panel-body">
+                <form method="post" class="vstack gap-3">
+                    {% csrf_token %}
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+                    {% endif %}
+                    <div>
+                        <label class="form-label" for="{{ form.contacto_emergencia_nombre.id_for_label }}">{{ form.contacto_emergencia_nombre.label }}</label>
+                        {{ form.contacto_emergencia_nombre }}
+                        {{ form.contacto_emergencia_nombre.errors }}
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.contacto_emergencia_telefono.id_for_label }}">{{ form.contacto_emergencia_telefono.label }}</label>
+                            {{ form.contacto_emergencia_telefono }}
+                            {{ form.contacto_emergencia_telefono.errors }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="{{ form.contacto_emergencia_parentesco.id_for_label }}">{{ form.contacto_emergencia_parentesco.label }}</label>
+                            {{ form.contacto_emergencia_parentesco }}
+                            {{ form.contacto_emergencia_parentesco.errors }}
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="{{ form.titular_telefono.id_for_label }}">{{ form.titular_telefono.label }}</label>
+                        {{ form.titular_telefono }}
+                        {{ form.titular_telefono.errors }}
+                        <div class="form-text">Este teléfono se guarda en la ficha del apoderado titular.</div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-save me-1"></i>Guardar contactos
+                        </button>
+                        <a href="{% url 'administrador:emergencia' %}" class="btn btn-outline-secondary">Cancelar</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="admin-panel">
+            <div class="admin-panel-head">
+                <h2 class="admin-panel-title"><i class="bi bi-info-circle me-2 text-primary"></i>Referencia</h2>
+            </div>
+            <div class="admin-panel-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-5">Titular</dt>
+                    <dd class="col-7">
+                        {% if titular %}{{ titular.nombres }} {{ titular.apellidos }}{% else %}Sin titular{% endif %}
+                    </dd>
+                    <dt class="col-5">Teléfono titular</dt>
+                    <dd class="col-7">{{ titular.telefono_contacto|default:"Sin teléfono" }}</dd>
+                    <dt class="col-5">Contacto actual</dt>
+                    <dd class="col-7">{{ parvulo.contacto_emergencia_nombre|default:"Sin nombre" }}</dd>
+                    <dt class="col-5">Teléfono contacto</dt>
+                    <dd class="col-7">{{ parvulo.contacto_emergencia_telefono|default:"Sin teléfono" }}</dd>
+                    <dt class="col-5">Parentesco</dt>
+                    <dd class="col-7">{{ parvulo.contacto_emergencia_parentesco|default:"—" }}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

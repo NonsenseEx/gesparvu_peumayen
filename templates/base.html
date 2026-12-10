@@ -114,6 +114,9 @@
                             <a href="{% url 'administrador:chat' %}" class="nav-link link-body-emphasis"><i class="bi bi-chat-dots me-2"></i>Mensajería</a>
                         </li>
                         <li class="nav-item mb-1">
+                            <a href="{% url 'administrador:emergencia' %}" class="nav-link link-body-emphasis"><i class="bi bi-exclamation-triangle me-2"></i>Emergencia</a>
+                        </li>
+                        <li class="nav-item mb-1">
                             <a href="{% url 'reportes:reportes' %}" class="nav-link link-body-emphasis"><i class="bi bi-file-earmark-bar-graph me-2"></i>Reportes</a>
                         </li>
                         <li class="nav-item mb-1">
@@ -200,6 +203,41 @@
                         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                     </div>
                 {% endfor %}
+            {% endif %}
+
+            {% if emergencia_activa %}
+                <div class="alert alert-danger d-flex flex-wrap align-items-center gap-2 shadow-sm" role="alert">
+                    <i class="bi bi-exclamation-octagon-fill fs-4"></i>
+                    <div class="flex-grow-1">
+                        <strong>Emergencia activa:</strong>
+                        {{ emergencia_activa.get_tipo_emergencia_display }}
+                        desde las {{ emergencia_activa.fecha_hora_inicio|time:"H:i" }}.
+                        {% if asistencia_bloqueada_hoy %}
+                            <span class="badge bg-dark ms-1">Asistencia bloqueada</span>
+                        {% endif %}
+                        {% if emergencia_activa.observaciones %}
+                            <span class="d-block small">{{ emergencia_activa.observaciones }}</span>
+                        {% endif %}
+                    </div>
+                    {% if user.rol == 'ADMIN' %}
+                        <a href="{% url 'administrador:emergencia' %}" class="btn btn-sm btn-dark">
+                            Ir al panel de emergencia
+                        </a>
+                    {% endif %}
+                </div>
+            {% elif asistencia_bloqueada_hoy %}
+                <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 shadow-sm" role="alert">
+                    <i class="bi bi-lock-fill fs-4"></i>
+                    <div class="flex-grow-1">
+                        <strong>Marcaje de asistencia bloqueado hoy.</strong>
+                        {% if bloqueo_hoy.detalle %}{{ bloqueo_hoy.detalle }}{% endif %}
+                    </div>
+                    {% if user.rol == 'ADMIN' %}
+                        <a href="{% url 'administrador:emergencia' %}" class="btn btn-sm btn-dark">
+                            Administrar bloqueo
+                        </a>
+                    {% endif %}
+                </div>
             {% endif %}
 
             {% if user.is_authenticated and periodo_actual and periodo_activo and periodo_actual.pk != periodo_activo.pk %}

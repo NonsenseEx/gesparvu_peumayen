@@ -293,6 +293,12 @@ class EventoAuditoria(models.Model):
         SUSPENSION_CUENTA = 'SUSPENSION_CUENTA', 'Suspensión de cuenta'
         DESACTIVACION_CUENTA = 'DESACTIVACION_CUENTA', 'Desactivación de cuenta'
         REACTIVACION_CUENTA = 'REACTIVACION_CUENTA', 'Reactivación de cuenta'
+        EMERGENCIA_INICIO = 'EMERGENCIA_INICIO', 'Emergencia declarada'
+        EMERGENCIA_FIN = 'EMERGENCIA_FIN', 'Emergencia finalizada'
+        ASISTENCIA_BLOQUEO = 'ASISTENCIA_BLOQUEO', 'Asistencia bloqueada'
+        ASISTENCIA_LIBERADA = 'ASISTENCIA_LIBERADA', 'Asistencia habilitada'
+        CONTACTO_EMERGENCIA = 'CONTACTO_EMERGENCIA', 'Contacto de emergencia editado'
+        COMUNICADO_PREP = 'COMUNICADO_PREP', 'Comunicado de emergencia preparado'
 
     usuario = models.ForeignKey(
         Usuario, on_delete=models.PROTECT, related_name='eventos_auditoria'
@@ -364,18 +370,264 @@ class EmergenciaPISE(models.Model):
         SISMO = 'SISMO', 'Sismo / Terremoto'
         INCENDIO = 'INCENDIO', 'Incendio'
         FUGA_GAS = 'FUGA_GAS', 'Fuga de Gas'
+        INUNDACION = 'INUNDACION', 'Inundación'
+        VIOLENCIA = 'VIOLENCIA', 'Violencia / Alerta de seguridad'
         SIMULACRO = 'SIMULACRO', 'Simulacro Programado'
+        OTRO = 'OTRO', 'Otra emergencia'
 
-    activado_por = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name='emergencias_activadas')
-    tipo_emergencia = models.CharField(max_length=20, choices=TiposEmergencia.choices)
+    class Alcances(models.TextChoices):
+        ESTABLECIMIENTO = 'ESTABLECIMIENTO', 'Todo el establecimiento'
+        SALA = 'SALA', 'Una sala'
+
+    activado_por = models.ForeignKey(
+        Usuario, on_delete=models.PROTECT, related_name='emergencias_activadas'
+    )
+    tipo_emergencia = models.CharField(
+        max_length=20, choices=TiposEmergencia.choices
+    )
     fecha_hora_inicio = models.DateTimeField(auto_now_add=True)
-    aforo_al_evacuar = models.PositiveSmallIntegerField(help_text="Párvulos presentes en sala")
+    aforo_al_evacuar = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Párvulos presentes al momento de declarar la emergencia",
+    )
     finalizada = models.BooleanField(default=False)
+    finalizada_en = models.DateTimeField(null=True, blank=True)
+    finalizada_por = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='emergencias_finalizadas',
+    )
+    alcance = models.CharField(
+        max_length=15,
+        choices=Alcances.choices,
+        default=Alcances.ESTABLECIMIENTO,
+    )
+    sala = models.ForeignKey(
+        Sala,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='emergencias',
+        help_text="Solo si el alcance es una sala.",
+    )
+    bloquea_asistencia = models.BooleanField(
+        default=True,
+        verbose_name="Bloquear asistencia mientras esté activa",
+    )
     observaciones = models.TextField(blank=True, null=True)
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='emergencias',
+    )
 
     class Meta:
         verbose_name = "Emergencia PISE"
         verbose_name_plural = "Emergencias PISE"
+        ordering = ['-fecha_hora_inicio']
 
     def __str__(self):
-        return f"Alerta {self.tipo_emergencia} - {self.fecha_hora_inicio.strftime('%d/%m/%Y %H:%M')}"
+        return (
+            f"Alerta {self.get_tipo_emergencia_display()} - "
+            f"{self.fecha_hora_inicio.strftime('%d/%m/%Y %H:%M')}"
+        )
+
+    @property
+    def activa(self):
+        return not self.finalizada
+
+    @property
+    def es_violenta(self):
+        return self.tipo_emergencia == self.TiposEmergencia.VIOLENCIA
+
+
+class BloqueoAsistencia(models.Model):
+    """Bloqueo del marcaje de asistencia para una fecha completa."""
+
+    class Motivos(models.TextChoices):
+        EMERGENCIA = 'EMERGENCIA', 'Emergencia'
+        CIERRE = 'CIERRE', 'Cierre del establecimiento'
+        MANTENIMIENTO = 'MANTENIMIENTO', 'Mantenimiento'
+        OTRO = 'OTRO', 'Otro motivo'
+
+    fecha = models.DateField(
+        unique=True,
+        default=timezone.localdate,
+        verbose_name="Fecha bloqueada",
+    )
+    motivo = models.CharField(
+        max_length=15, choices=Motivos.choices, default=Motivos.EMERGENCIA
+    )
+    detalle = models.TextField(blank=True)
+    emergencia = models.ForeignKey(
+        EmergenciaPISE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='bloqueos',
+    )
+    activo = models.BooleanField(default=True)
+    levantado_por = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='bloqueos_asistencia_levantados',
+    )
+    levantado_en = models.DateTimeField(null=True, blank=True)
+    creado_por = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        related_name='bloqueos_asistencia_creados',
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='bloqueos_asistencia',
+    )
+
+    class Meta:
+        verbose_name = "Bloqueo de asistencia"
+        verbose_name_plural = "Bloqueos de asistencia"
+        ordering = ['-fecha']
+
+    def __str__(self):
+        estado = 'activo' if self.activo else 'levantado'
+        return f"Bloqueo {self.fecha} · {self.get_motivo_display()} · {estado}"
+
+
+class ContactoEmergenciaDirectorio(models.Model):
+    """Directorio editable de contactos internos e institucionales."""
+
+    class Tipos(models.TextChoices):
+        INSTITUCIONAL = 'INSTITUCIONAL', 'Institucional'
+        INTERNO = 'INTERNO', 'Contacto interno'
+        OTRO = 'OTRO', 'Otro'
+
+    tipo = models.CharField(
+        max_length=15, choices=Tipos.choices, default=Tipos.INSTITUCIONAL
+    )
+    nombre = models.CharField(max_length=150)
+    institucion = models.CharField(max_length=120, blank=True)
+    cargo = models.CharField(max_length=100, blank=True)
+    telefono = models.CharField(max_length=30)
+    telefono_alternativo = models.CharField(max_length=30, blank=True)
+    email = models.EmailField(blank=True)
+    direccion = models.CharField(max_length=200, blank=True)
+    notas = models.TextField(blank=True)
+    activo = models.BooleanField(default=True)
+    orden = models.PositiveSmallIntegerField(default=0)
+    creado_por = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        related_name='contactos_emergencia_creados',
+    )
+    actualizado_por = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='contactos_emergencia_actualizados',
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Contacto del directorio de emergencia"
+        verbose_name_plural = "Directorio de emergencia"
+        ordering = ['orden', 'nombre']
+
+    def __str__(self):
+        institucion = f' · {self.institucion}' if self.institucion else ''
+        return f'{self.nombre}{institucion} ({self.telefono})'
+
+
+class ComunicacionEmergencia(models.Model):
+    """Cola de comunicaciones de emergencia, preparada para un proveedor externo.
+
+    Hoy funciona en modo manual: el administrador puede copiar el mensaje o
+    abrir WhatsApp/llamada. Cuando se configure un proveedor, esta misma cola
+    podrá procesarse sin cambiar la interfaz ni los datos.
+    """
+
+    class Canales(models.TextChoices):
+        SMS = 'SMS', 'SMS'
+        WHATSAPP = 'WHATSAPP', 'WhatsApp'
+        LLAMADA = 'LLAMADA', 'Llamada'
+        EMAIL = 'EMAIL', 'Correo electrónico'
+
+    class Estados(models.TextChoices):
+        BORRADOR = 'BORRADOR', 'Borrador'
+        PENDIENTE = 'PENDIENTE', 'Pendiente'
+        MANUAL = 'MANUAL', 'Gestión manual'
+        ENVIADO = 'ENVIADO', 'Enviado'
+        FALLIDO = 'FALLIDO', 'Fallido'
+        CANCELADO = 'CANCELADO', 'Cancelado'
+
+    emergencia = models.ForeignKey(
+        EmergenciaPISE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comunicaciones',
+    )
+    parvulo = models.ForeignKey(
+        'docente.Parvulo',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comunicaciones_emergencia',
+    )
+    contacto = models.ForeignKey(
+        ContactoEmergenciaDirectorio,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comunicaciones',
+    )
+    destinatario_nombre = models.CharField(max_length=150)
+    destinatario_telefono = models.CharField(max_length=30, blank=True)
+    destinatario_email = models.EmailField(blank=True)
+    canal = models.CharField(
+        max_length=10, choices=Canales.choices, default=Canales.WHATSAPP
+    )
+    mensaje = models.TextField()
+    estado = models.CharField(
+        max_length=10, choices=Estados.choices, default=Estados.PENDIENTE
+    )
+    proveedor = models.CharField(max_length=40, blank=True)
+    referencia_externa = models.CharField(max_length=120, blank=True)
+    error = models.TextField(blank=True)
+    creado_por = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        related_name='comunicaciones_emergencia_creadas',
+    )
+    creado = models.DateTimeField(auto_now_add=True)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+    periodo = models.ForeignKey(
+        PeriodoEscolar,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        default=get_default_periodo_id,
+        related_name='comunicaciones_emergencia',
+    )
+
+    class Meta:
+        verbose_name = "Comunicación de emergencia"
+        verbose_name_plural = "Comunicaciones de emergencia"
+        ordering = ['-creado']
+
+    def __str__(self):
+        return f'{self.get_canal_display()} a {self.destinatario_nombre} ({self.get_estado_display()})'

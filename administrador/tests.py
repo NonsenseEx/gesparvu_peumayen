@@ -1791,7 +1791,7 @@ class ImportacionUsuariosTest(TestCase):
         )
         self.assertContains(respuesta, 'no puede superar los 2 MB')
 
-    def test_un_token_no_puede_usarlo_otro_administrador(self):
+    def test_otro_administrador_puede_ver_resultado_pero_no_confirmar(self):
         self._preparar()
         importacion = ImportacionUsuarios.objects.get()
         otro = Usuario.objects.create_user(
@@ -1801,13 +1801,8 @@ class ImportacionUsuariosTest(TestCase):
             password='ClaveSegura123!',
         )
         self.client.force_login(otro)
-        for nombre in ('importar_resultado', 'importar_descargar'):
-            self.assertEqual(
-                self.client.get(
-                    reverse(f'administrador:{nombre}', args=[importacion.token])
-                ).status_code,
-                404,
-            )
+
+        # Confirmar sigue siendo solo para quien prepar? la carga.
         self.assertEqual(
             self.client.post(
                 reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
@@ -1816,6 +1811,29 @@ class ImportacionUsuariosTest(TestCase):
         )
         importacion.refresh_from_db()
         self.assertEqual(importacion.estado, ImportacionUsuarios.Estados.PENDIENTE)
+
+        # Resultado/descarga de una carga pendiente no se exponen a otro admin.
+        for nombre in ('importar_resultado', 'importar_descargar'):
+            self.assertEqual(
+                self.client.get(
+                    reverse(f'administrador:{nombre}', args=[importacion.token])
+                ).status_code,
+                403,
+            )
+
+        # Una vez aplicada, cualquier admin puede consultar resultado y descargar.
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse('administrador:importar_usuarios_confirmar', args=[importacion.token])
+        )
+        self.client.force_login(otro)
+        for nombre in ('importar_resultado', 'importar_descargar'):
+            self.assertEqual(
+                self.client.get(
+                    reverse(f'administrador:{nombre}', args=[importacion.token])
+                ).status_code,
+                200,
+            )
 
     def test_repetir_la_carga_no_resetea_contraseñas_ni_duplica(self):
         self._preparar()

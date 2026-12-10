@@ -269,7 +269,7 @@
                             <span class="text-muted small">
                                 Marca quienes asistieron en este bloque; los demás quedarán como ausentes.
                             </span>
-                            <button type="submit" class="btn btn-success">
+                            <button type="submit" class="btn btn-success" {% if bloqueo_asistencia.bloqueado %}disabled{% endif %}>
                                 <i class="bi bi-check2-square me-1"></i>
                                 {% if asistencia_registrada %}Actualizar asistencia{% else %}Guardar asistencia{% endif %}
                             </button>

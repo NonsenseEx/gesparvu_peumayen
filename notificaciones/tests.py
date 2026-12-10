@@ -13,7 +13,7 @@ from administrador.models import PeriodoEscolar, Usuario, periodo_activo
 
 from .models import Mensaje
 from .routing import websocket_urlpatterns
-from .servicios import sala_privada
+from .servicios import sala_admin, sala_privada
 
 
 def _crear_usuario(username, rol, rut, **extra):
@@ -135,6 +135,139 @@ class ChatPrivadoViewTest(TestCase):
         respuesta = self.client.get(reverse('administrador:chat_estado'))
 
         self.assertEqual(respuesta.status_code, 403)
+
+
+class ChatAdminAdminTest(TestCase):
+    """Búsqueda, filtros y salas privadas 1:1 entre administradores."""
+
+    def setUp(self):
+        self.admin = _crear_usuario(
+            'admin-aa-1', Usuario.Roles.ADMINISTRADOR, '91111111-1'
+        )
+        self.admin2 = _crear_usuario(
+            'admin-aa-2', Usuario.Roles.ADMINISTRADOR, '92222222-2',
+            first_name='Beatriz', last_name='Admin',
+        )
+        self.admin3 = _crear_usuario(
+            'admin-aa-3', Usuario.Roles.ADMINISTRADOR, '93333333-3'
+        )
+        self.docente = _crear_usuario(
+            'docente-aa', Usuario.Roles.DOCENTE, '94444444-4',
+            first_name='Carla', last_name='Docente',
+        )
+        self.recepcion = _crear_usuario(
+            'recepcion-aa', Usuario.Roles.RECEPCION, '95555555-5'
+        )
+
+    def test_el_inbox_incluye_a_los_demas_administradores(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(reverse('administrador:chat'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        visibles = {
+            item['usuario'].pk for item in respuesta.context['conversaciones']
+        }
+        self.assertEqual(
+            visibles, {self.admin2.pk, self.admin3.pk, self.docente.pk, self.recepcion.pk}
+        )
+        self.assertNotIn(self.admin.pk, visibles)
+
+    def test_la_busqueda_filtra_por_nombre(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('administrador:chat'), {'q': 'Beatriz'}
+        )
+
+        visibles = [
+            item['usuario'].pk for item in respuesta.context['conversaciones']
+        ]
+        self.assertEqual(visibles, [self.admin2.pk])
+
+    def test_la_busqueda_filtra_por_run(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('administrador:chat'), {'q': '94444444'}
+        )
+
+        visibles = [
+            item['usuario'].pk for item in respuesta.context['conversaciones']
+        ]
+        self.assertEqual(visibles, [self.docente.pk])
+
+    def test_el_filtro_por_rol_muestra_solo_administradores(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('administrador:chat'), {'rol': Usuario.Roles.ADMINISTRADOR}
+        )
+
+        visibles = {
+            item['usuario'].pk for item in respuesta.context['conversaciones']
+        }
+        self.assertEqual(visibles, {self.admin2.pk, self.admin3.pk})
+
+    def test_la_conversacion_abierta_se_conserva_al_filtrar(self):
+        Mensaje.objects.create(
+            autor=self.docente,
+            destinatario=self.docente,
+            sala=sala_privada(self.docente.pk),
+            contenido='Mensaje del docente',
+        )
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('administrador:chat'),
+            {'con': self.docente.pk, 'rol': Usuario.Roles.ADMINISTRADOR},
+        )
+
+        self.assertEqual(respuesta.context['seleccionado']['usuario'], self.docente)
+        self.assertEqual(
+            [m.contenido for m in respuesta.context['mensajes']],
+            ['Mensaje del docente'],
+        )
+
+    def test_el_chat_entre_admins_usa_la_sala_de_par(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('administrador:chat'), {'con': self.admin2.pk}
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            respuesta.context['seleccionado']['sala'],
+            sala_admin(self.admin.pk, self.admin2.pk),
+        )
+
+    def test_el_inbox_no_permite_seleccionar_al_propio_admin(self):
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('administrador:chat'), {'con': self.admin.pk}
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotEqual(
+            respuesta.context['seleccionado']['usuario'].pk, self.admin.pk
+        )
+
+    def test_el_estado_del_inbox_incluye_la_sala_de_par(self):
+        Mensaje.objects.create(
+            autor=self.admin,
+            destinatario=self.admin2,
+            sala=sala_admin(self.admin.pk, self.admin2.pk),
+            contenido='Solo para admin 2',
+        )
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(reverse('administrador:chat_estado'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        estado = respuesta.json()['conversaciones'][str(self.admin2.pk)]
+        self.assertEqual(estado['contenido'], 'Solo para admin 2')
 
 
 class AvisoGlobalViewTest(TestCase):
@@ -394,6 +527,62 @@ class ChatPrivadoWebSocketTest(TransactionTestCase):
 
         async_to_sync(conversar)()
         self.assertEqual(Mensaje.objects.get().periodo, self.activo)
+
+
+class ChatAdminAdminWebSocketTest(TransactionTestCase):
+    """La sala de par aísla la conversación entre dos administradores."""
+
+    def setUp(self):
+        self.admin = _crear_usuario(
+            'ws-aa-1', Usuario.Roles.ADMINISTRADOR, '96666666-6'
+        )
+        self.admin2 = _crear_usuario(
+            'ws-aa-2', Usuario.Roles.ADMINISTRADOR, '97777777-7'
+        )
+        self.admin3 = _crear_usuario(
+            'ws-aa-3', Usuario.Roles.ADMINISTRADOR, '98888888-8'
+        )
+        self.activo, self.historico = _asegurar_periodos()
+
+    def test_dos_admins_comparten_la_misma_sala_privada(self):
+        async def conversar():
+            comunicador = _communicator(
+                f'/ws/chat/privado/{self.admin2.pk}/', self.admin
+            )
+            conectado, _ = await comunicador.connect()
+            self.assertTrue(conectado)
+            await comunicador.send_json_to({'mensaje': 'Hola par'})
+            recibido = await comunicador.receive_json_from()
+            await comunicador.disconnect()
+            return recibido
+
+        recibido = async_to_sync(conversar)()
+        self.assertEqual(recibido['contenido'], 'Hola par')
+
+        mensaje = Mensaje.objects.get()
+        self.assertEqual(
+            mensaje.sala, sala_admin(self.admin.pk, self.admin2.pk)
+        )
+        self.assertEqual(mensaje.destinatario, self.admin2)
+
+    def test_un_tercer_admin_no_ve_la_conversacion_de_otro_par(self):
+        Mensaje.objects.create(
+            autor=self.admin,
+            destinatario=self.admin2,
+            sala=sala_admin(self.admin.pk, self.admin2.pk),
+            contenido='Conversación privada',
+        )
+
+        async def intentar():
+            comunicador = _communicator(
+                f'/ws/chat/privado/{self.admin2.pk}/', self.admin3
+            )
+            conectado, _ = await comunicador.connect()
+            self.assertTrue(conectado)
+            await comunicador.receive_nothing()
+            await comunicador.disconnect()
+
+        async_to_sync(intentar)()
 
 
 class ChatGlobalWebSocketTest(TransactionTestCase):

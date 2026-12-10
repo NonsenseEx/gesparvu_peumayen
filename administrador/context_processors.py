@@ -22,3 +22,26 @@ def periodo_context(request):
         # La interfaz de 2FA solo se muestra si el interruptor está encendido.
         'dos_factores_habilitado': settings.HABILITAR_2FA,
     }
+
+
+def estado_emergencia(request):
+    """Banner global de emergencia para el personal del establecimiento."""
+    usuario = getattr(request, 'user', None)
+    if usuario is None or not usuario.is_authenticated:
+        return {}
+    if getattr(usuario, 'rol', None) not in (
+        'ADMIN',
+        'DOCENTE',
+        'RECEPCION',
+    ):
+        return {}
+
+    # Import local: evita cargar el módulo de servicios en cada arranque.
+    from .services.emergencias import emergencia_activa, estado_bloqueo
+
+    estado = estado_bloqueo()
+    return {
+        'emergencia_activa': emergencia_activa(),
+        'asistencia_bloqueada_hoy': estado['bloqueado'],
+        'bloqueo_hoy': estado['bloqueo'],
+    }

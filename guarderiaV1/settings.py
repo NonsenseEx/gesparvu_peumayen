@@ -127,6 +127,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'administrador.context_processors.periodo_context',
+                'administrador.context_processors.estado_emergencia',
             ],
         },
     },
@@ -242,6 +243,12 @@ OTP_TOTP_ISSUER = 'GESPARVU Peumayén'
 HABILITAR_2FA = os.getenv('HABILITAR_2FA', 'False').lower() in (
     '1', 'true', 'yes', 'on',
 )
+
+# --- Comunicaciones de emergencia ---
+# 'manual' (por defecto): la cola se gestiona desde el panel con enlaces de
+# llamada/WhatsApp y copia del mensaje. Un proveedor externo se integra más
+# adelante sin cambiar el modelo de datos ni la interfaz.
+EMERGENCIA_PROVEEDOR = os.getenv('EMERGENCIA_PROVEEDOR', 'manual').strip() or 'manual'
 
 AUTH_USER_MODEL = 'administrador.Usuario'
 

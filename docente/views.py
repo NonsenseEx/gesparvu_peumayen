@@ -19,6 +19,7 @@ from administrador.models import (
     salas_choices,
 )
 from administrador.periodos import resolver_periodo, url_con_periodo
+from administrador.services.emergencias import estado_bloqueo
 
 from .bloques import (
     bloque_para_hora,
@@ -231,6 +232,17 @@ def mi_sala_view(request):
         )
 
     if request.method == 'POST' and sala and parvulos and bloque:
+        estado_dia = estado_bloqueo(fecha)
+        if estado_dia['bloqueado']:
+            messages.error(
+                request,
+                'El marcaje de asistencia está bloqueado para esta fecha. '
+                'Contacta a administración si necesitas una corrección.',
+            )
+            return redirect(_url_con_filtros(
+                nivel, sala, periodo, fecha.isoformat(),
+                bloque=bloque.pk, modal=1,
+            ))
         presentes = set(request.POST.getlist('presentes'))
         ids_validos = {str(parvulo.pk) for parvulo in parvulos}
         presentes &= ids_validos
@@ -402,6 +414,7 @@ def mi_sala_view(request):
         'lotes_recientes': lotes,
         'es_admin': _es_admin(request.user),
         'periodo_seleccionado': periodo,
+        'bloqueo_asistencia': estado_bloqueo(fecha),
     }
     return render(request, 'docente/mi_sala.html', context)
 

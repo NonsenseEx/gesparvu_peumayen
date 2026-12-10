@@ -50,6 +50,24 @@
         </div>
     </div>
 
+
+    {% if emergencia_activa or asistencia_bloqueada_hoy %}
+    <div class="alert {% if emergencia_activa %}alert-danger{% else %}alert-warning{% endif %} d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <i class="bi {% if emergencia_activa %}bi-exclamation-octagon-fill{% else %}bi-lock-fill{% endif %} me-1"></i>
+            {% if emergencia_activa %}
+                <strong>Emergencia activa:</strong> {{ emergencia_activa.get_tipo_emergencia_display }}.
+            {% else %}
+                <strong>Asistencia bloqueada hoy.</strong>
+            {% endif %}
+            {% if asistencia_bloqueada_hoy %}El marcaje de asistencia est? bloqueado.{% endif %}
+        </div>
+        <a href="{% url 'administrador:emergencia' %}" class="btn btn-sm {% if emergencia_activa %}btn-dark{% else %}btn-outline-dark{% endif %}">
+            Ver consola de emergencia
+        </a>
+    </div>
+    {% endif %}
+
     <!-- KPIs del período consultado (la tarjeta de hoy, más arriba, usa fecha real). -->
     <div class="row g-3 mb-4">
         <div class="col-lg-4">

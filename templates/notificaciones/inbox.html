@@ -15,23 +15,63 @@
             <section class="admin-panel">
                 <div class="admin-panel-head">
                     <h2 class="admin-panel-title"><i class="bi bi-people me-2 text-primary"></i>Conversaciones activas</h2>
-                    <span class="admin-chip">{{ conversaciones|length }}</span>
+                    <span class="admin-chip">{{ conversaciones|length }} resultado{{ conversaciones|length|pluralize:"s" }}</span>
+                </div>
+                <div class="admin-panel-body border-bottom">
+                    <form method="get" action="{% url 'administrador:chat' %}" class="vstack gap-2">
+                        {% if periodo_seleccionado %}
+                            <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk }}">
+                        {% endif %}
+                        {% if seleccionado %}
+                            <input type="hidden" name="con" value="{{ seleccionado.usuario.pk }}">
+                        {% endif %}
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                            <input type="search" name="q" value="{{ q }}" class="form-control"
+                                   placeholder="Buscar por nombre, usuario o RUN"
+                                   aria-label="Buscar conversación">
+                            <button type="submit" class="btn btn-primary">Buscar</button>
+                        </div>
+                        <select name="rol" class="form-select form-select-sm"
+                                aria-label="Filtrar por rol" onchange="this.form.submit()">
+                            <option value="">Todos los roles</option>
+                            {% for valor, etiqueta in roles_filtro %}
+                                <option value="{{ valor }}" {% if rol_filtro == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if q or rol_filtro %}
+                            <a href="{% url 'administrador:chat' %}{% if periodo_seleccionado %}?periodo={{ periodo_seleccionado.pk }}{% endif %}"
+                               class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-x-circle me-1"></i>Limpiar filtros
+                            </a>
+                        {% endif %}
+                    </form>
                 </div>
                 <div class="admin-panel-body admin-panel-body--flush">
-                    <div class="list-group list-group-flush" id="listaConversaciones">
+                    <div class="list-group list-group-flush" id="listaConversaciones"
+                         style="max-height: 60vh; overflow-y: auto;">
                         {% for item in conversaciones %}
-                            <a href="{% url 'administrador:chat' %}?con={{ item.usuario.pk }}{% if periodo_seleccionado %}&amp;periodo={{ periodo_seleccionado.pk }}{% endif %}"
+                            <a href="{% url 'administrador:chat' %}?con={{ item.usuario.pk }}{% if periodo_seleccionado %}&amp;periodo={{ periodo_seleccionado.pk }}{% endif %}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if rol_filtro %}&amp;rol={{ rol_filtro }}{% endif %}"
                                class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2
                                       {% if seleccionado and seleccionado.usuario.pk == item.usuario.pk %}active{% endif %}"
                                data-conversacion="{{ item.usuario.pk }}">
                                 <span>
                                     <span class="d-block fw-semibold">{{ item.usuario.get_full_name|default:item.usuario.username }}</span>
-                                    <span class="small text-muted d-block texto-ultimo">{{ item.ultimo.contenido|default:"Sin mensajes hoy"|truncatechars:38 }}</span>
+                                    <span class="badge mt-1 {% if item.usuario.rol == 'ADMIN' %}bg-primary-subtle text-primary-emphasis{% elif item.usuario.rol == 'DOCENTE' %}bg-info-subtle text-info-emphasis{% else %}bg-secondary-subtle text-secondary-emphasis{% endif %}">
+                                        {{ item.usuario.get_rol_display }}
+                                    </span>
+                                    <span class="small text-muted d-block texto-ultimo mt-1">{{ item.ultimo.contenido|default:"Sin mensajes hoy"|truncatechars:38 }}</span>
                                 </span>
                                 <span class="small text-muted hora-ultimo">{{ item.ultimo.fecha_hora|time:"H:i"|default:"" }}</span>
                             </a>
                         {% empty %}
-                            <div class="p-4 text-center text-muted">No hay docentes ni recepcionistas activos.</div>
+                            <div class="p-4 text-center text-muted">
+                                {% if q or rol_filtro %}
+                                    No hay conversaciones que coincidan con el filtro.
+                                {% else %}
+                                    No hay docentes, recepcionistas ni administradores activos.
+                                {% endif %}
+                            </div>
                         {% endfor %}
                     </div>
                 </div>

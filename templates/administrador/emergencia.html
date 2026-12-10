@@ -1,0 +1,542 @@
+{% extends "administrador/_base_admin.html" %}
+
+{% block title %}Emergencia - GESPARVU{% endblock %}
+{% block admin_title %}Consola de emergencia{% endblock %}
+{% block admin_subtitle %}Declara una emergencia, bloquea la asistencia y mantén a mano los contactos del establecimiento.{% endblock %}
+{% block admin_actions %}
+    <a href="{% url 'administrador:dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Volver al dashboard
+    </a>
+{% endblock %}
+
+{% block admin_content %}
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="admin-panel h-100">
+            <div class="admin-panel-head">
+                <h2 class="admin-panel-title">
+                    <i class="bi bi-broadcast me-2 text-danger"></i>Estado actual
+                </h2>
+                {% if emergencia %}
+                    <span class="badge bg-danger">Emergencia activa</span>
+                {% else %}
+                    <span class="badge bg-success">Sin emergencia</span>
+                {% endif %}
+            </div>
+            <div class="admin-panel-body">
+                {% if emergencia %}
+                    <h3 class="h5 mb-1">{{ emergencia.get_tipo_emergencia_display }}</h3>
+                    <p class="text-muted mb-2">
+                        Declarada el {{ emergencia.fecha_hora_inicio|date:"d/m/Y" }}
+                        a las {{ emergencia.fecha_hora_inicio|time:"H:i" }}
+                        por {{ emergencia.activado_por.get_full_name|default:emergencia.activado_por.username }}.
+                    </p>
+                    {% if emergencia.observaciones %}
+                        <div class="alert alert-light border mb-3">{{ emergencia.observaciones }}</div>
+                    {% endif %}
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        <span class="admin-chip"><i class="bi bi-people"></i>Aforo: {{ emergencia.aforo_al_evacuar|default:0 }}</span>
+                        <span class="admin-chip"><i class="bi bi-lock"></i>Asistencia: {{ emergencia.bloquea_asistencia|yesno:"bloqueada,libre" }}</span>
+                        {% if emergencia.sala %}
+                            <span class="admin-chip"><i class="bi bi-door-open"></i>{{ emergencia.sala }}</span>
+                        {% endif %}
+                    </div>
+                    <form method="post" action="{% url 'administrador:emergencia_finalizar' emergencia.pk %}"
+                          class="row g-2 align-items-center border-top pt-3">
+                        {% csrf_token %}
+                        <div class="col-md-7">
+                            <div class="form-check">
+                                {{ finalizar_form.desbloquear }}
+                                <label class="form-check-label" for="{{ finalizar_form.desbloquear.id_for_label }}">
+                                    {{ finalizar_form.desbloquear.label }}
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-md-5 text-md-end">
+                            <button type="submit" class="btn btn-success">
+                                <i class="bi bi-check2-circle me-1"></i>Finalizar emergencia
+                            </button>
+                        </div>
+                    </form>
+                {% else %}
+                    <p class="text-muted">
+                        No hay una emergencia activa. Usa el formulario de la derecha para
+                        declarar una y, si corresponde, bloquear el marcaje de asistencia de hoy.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="admin-chip"><i class="bi bi-people"></i>Presentes hoy: {{ aforo_presente }}</span>
+                        <span class="admin-chip">
+                            <i class="bi bi-lock"></i>
+                            Asistencia: {% if estado_bloqueo.bloqueado %}bloqueada{% else %}habilitada{% endif %}
+                        </span>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="admin-panel h-100">
+            <div class="admin-panel-head">
+                <h2 class="admin-panel-title">
+                    {% if emergencia %}
+                        <i class="bi bi-shield-exclamation me-2 text-warning"></i>Acciones rápidas
+                    {% else %}
+                        <i class="bi bi-exclamation-triangle me-2 text-danger"></i>Declarar emergencia
+                    {% endif %}
+                </h2>
+            </div>
+            <div class="admin-panel-body">
+                {% if emergencia %}
+                    <p class="small text-muted">
+                        La emergencia está activa. Finalízala cuando la situación esté controlada.
+                    </p>
+                    {% if estado_bloqueo.bloqueado %}
+                        <form method="post" action="{% url 'administrador:emergencia_desbloquear' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-success w-100">
+                                <i class="bi bi-unlock me-1"></i>Habilitar asistencia de hoy
+                            </button>
+                        </form>
+                    {% endif %}
+                {% else %}
+                    <form method="post" action="{% url 'administrador:emergencia_declarar' %}" class="vstack gap-2">
+                        {% csrf_token %}
+                        <div>
+                            <label class="form-label" for="{{ declarar_form.tipo_emergencia.id_for_label }}">{{ declarar_form.tipo_emergencia.label }}</label>
+                            {{ declarar_form.tipo_emergencia }}
+                        </div>
+                        <div>
+                            <label class="form-label" for="{{ declarar_form.descripcion.id_for_label }}">{{ declarar_form.descripcion.label }}</label>
+                            {{ declarar_form.descripcion }}
+                        </div>
+                        <div class="form-check">
+                            {{ declarar_form.bloquear_asistencia }}
+                            <label class="form-check-label" for="{{ declarar_form.bloquear_asistencia.id_for_label }}">
+                                {{ declarar_form.bloquear_asistencia.label }}
+                            </label>
+                        </div>
+                        <button type="submit" class="btn btn-danger w-100">
+                            <i class="bi bi-broadcast me-1"></i>Declarar emergencia
+                        </button>
+                    </form>
+                {% endif %}
+
+                <hr>
+                <h3 class="h6 text-uppercase text-muted">Bloqueo manual de asistencia</h3>
+                {% if estado_bloqueo.bloqueado %}
+                    <p class="small mb-2">
+                        Bloqueada{% if estado_bloqueo.bloqueo %} por {{ estado_bloqueo.bloqueo.get_motivo_display }}{% endif %}.
+                    </p>
+                    <form method="post" action="{% url 'administrador:emergencia_desbloquear' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-success w-100">
+                            <i class="bi bi-unlock me-1"></i>Habilitar hoy
+                        </button>
+                    </form>
+                {% else %}
+                    <form method="post" action="{% url 'administrador:emergencia_bloquear' %}" class="vstack gap-2">
+                        {% csrf_token %}
+                        {{ bloqueo_form.motivo }}
+                        {{ bloqueo_form.detalle }}
+                        <button type="submit" class="btn btn-outline-danger w-100">
+                            <i class="bi bi-lock me-1"></i>Bloquear asistencia de hoy
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<ul class="nav nav-pills mb-3" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-contactos" type="button" role="tab">
+            <i class="bi bi-telephone me-1"></i>Contactos
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-comunicaciones" type="button" role="tab">
+            <i class="bi bi-send me-1"></i>Comunicaciones
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-historial" type="button" role="tab">
+            <i class="bi bi-clock-history me-1"></i>Historial
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content">
+    <div class="tab-pane fade show active" id="tab-contactos" role="tabpanel">
+        <div class="row g-3">
+            <div class="col-xl-8">
+                <div class="admin-panel mb-3">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-people me-2 text-primary"></i>Contactos por párvulo</h2>
+                        <span class="admin-chip">{{ parvulos|length }} párvulo(s)</span>
+                    </div>
+                    <div class="admin-panel-body border-bottom">
+                        <form method="get" action="{% url 'administrador:emergencia' %}" class="row g-2 align-items-end">
+                            {% if periodo_seleccionado %}
+                                <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk }}">
+                            {% endif %}
+                            <div class="col-md-4">
+                                <label class="form-label" for="q">Buscar</label>
+                                <input type="text" class="form-control" id="q" name="q" value="{{ q }}" placeholder="Nombre o RUN">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="sala">Sala</label>
+                                <select class="form-select" id="sala" name="sala">
+                                    <option value="">Todas las salas</option>
+                                    {% for valor, etiqueta in salas %}
+                                        <option value="{{ valor }}" {% if sala_filtro == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-check mt-4">
+                                    <input class="form-check-input" type="checkbox" name="solo_presentes" value="1"
+                                           id="solo_presentes" {% if solo_presentes %}checked{% endif %}>
+                                    <label class="form-check-label" for="solo_presentes">Solo presentes hoy</label>
+                                </div>
+                            </div>
+                            <div class="col-md-2 d-flex gap-2">
+                                <button type="submit" class="btn btn-outline-primary flex-grow-1">Filtrar</button>
+                                <a href="{% url 'administrador:emergencia' %}" class="btn btn-outline-secondary" title="Limpiar">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </a>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="admin-panel-body admin-panel-body--flush">
+                        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Párvulo</th>
+                                        <th>Titular</th>
+                                        <th>Contacto de emergencia</th>
+                                        <th class="text-end">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for parvulo in parvulos %}
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">{{ parvulo.nombre }} {{ parvulo.apellido }}</div>
+                                                <div class="small text-muted">{{ parvulo.sala|default:"Sin sala" }} · {{ parvulo.rut }}</div>
+                                            </td>
+                                            <td>
+                                                {% with titular=parvulo.apoderado_titular %}
+                                                    <div class="small">{{ titular.nombres }} {{ titular.apellidos }}</div>
+                                                    <div class="small text-muted">{{ titular.telefono_contacto|default:"Sin teléfono" }}</div>
+                                                {% endwith %}
+                                            </td>
+                                            <td>
+                                                {% if parvulo.contacto_emergencia_telefono %}
+                                                    <div class="small">{{ parvulo.contacto_emergencia_nombre|default:"Contacto" }}
+                                                        {% if parvulo.contacto_emergencia_parentesco %}({{ parvulo.contacto_emergencia_parentesco }}){% endif %}
+                                                    </div>
+                                                    <div class="small text-muted">{{ parvulo.contacto_emergencia_telefono }}</div>
+                                                {% else %}
+                                                    <span class="text-muted small">Sin contacto registrado</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="text-end">
+                                                <div class="btn-group btn-group-sm">
+                                                    {% with tel=parvulo.contacto_emergencia_telefono|default:parvulo.apoderado_titular.telefono_contacto %}
+                                                        {% if tel %}
+                                                            <a href="tel:{{ tel }}" class="btn btn-outline-secondary" title="Llamar">
+                                                                <i class="bi bi-telephone"></i>
+                                                            </a>
+                                                            <a href="https://wa.me/{{ tel|cut:' '|cut:'+' }}?text={{ 'Hola, le contactamos desde el establecimiento por una emergencia. Por favor responda a este mensaje.'|urlencode }}"
+                                                               target="_blank" rel="noopener" class="btn btn-outline-success" title="WhatsApp">
+                                                                <i class="bi bi-whatsapp"></i>
+                                                            </a>
+                                                            <button type="button" class="btn btn-outline-primary btn-copiar"
+                                                                    data-mensaje="Emergencia en el establecimiento: comunicarse con {{ parvulo.nombre }} {{ parvulo.apellido }} al {{ tel }}."
+                                                                    title="Copiar mensaje">
+                                                                <i class="bi bi-clipboard"></i>
+                                                            </button>
+                                                        {% endif %}
+                                                    {% endwith %}
+                                                    <a href="{% url 'administrador:emergencia_contacto_parvulo' parvulo.pk %}"
+                                                       class="btn btn-outline-dark" title="Editar contactos">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% empty %}
+                                        <tr><td colspan="4" class="text-center text-muted py-4">No hay párvulos con esos filtros.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-4">
+                <div class="admin-panel mb-3">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-building me-2 text-primary"></i>Directorio institucional</h2>
+                        <span class="admin-chip">{{ contactos_directorio|length }}</span>
+                    </div>
+                    <div class="admin-panel-body">
+                        <form method="post" action="{% url 'administrador:emergencia_contacto_guardar' %}" class="vstack gap-2">
+                            {% csrf_token %}
+                            {% if contacto_editando %}
+                                <input type="hidden" name="contacto_id" value="{{ contacto_editando.pk }}">
+                                <div class="alert alert-info py-1 px-2 small mb-1">
+                                    Editando: <strong>{{ contacto_editando.nombre }}</strong>
+                                    <a href="{% url 'administrador:emergencia' %}" class="ms-1">Cancelar</a>
+                                </div>
+                            {% endif %}
+                            {{ contacto_form.as_p }}
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-save me-1"></i>{% if contacto_editando %}Guardar cambios{% else %}Agregar contacto{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                    <div class="admin-panel-body admin-panel-body--flush">
+                        <div class="table-responsive" style="max-height: 40vh; overflow-y: auto;">
+                            <table class="table table-sm mb-0 align-middle">
+                                <tbody>
+                                    {% for contacto in contactos_directorio %}
+                                        <tr class="{% if not contacto.activo %}table-secondary text-muted{% endif %}">
+                                            <td>
+                                                <div class="fw-semibold">{{ contacto.nombre }}</div>
+                                                <div class="small text-muted">
+                                                    {{ contacto.institucion }}{% if contacto.cargo %} · {{ contacto.cargo }}{% endif %}
+                                                </div>
+                                                <div class="small">{{ contacto.telefono }}</div>
+                                            </td>
+                                            <td class="text-end">
+                                                <div class="btn-group btn-group-sm">
+                                                    <a href="tel:{{ contacto.telefono }}" class="btn btn-outline-secondary" title="Llamar"><i class="bi bi-telephone"></i></a>
+                                                    <a href="{% url 'administrador:emergencia' %}?editar_contacto={{ contacto.pk }}" class="btn btn-outline-dark" title="Editar"><i class="bi bi-pencil"></i></a>
+                                                    <form method="post" action="{% url 'administrador:emergencia_contacto_estado' contacto.pk %}">
+                                                        {% csrf_token %}
+                                                        <button type="submit" class="btn btn-outline-warning" title="{% if contacto.activo %}Desactivar{% else %}Activar{% endif %}">
+                                                            <i class="bi bi-{% if contacto.activo %}pause{% else %}play{% endif %}"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% empty %}
+                                        <tr><td class="text-muted text-center py-3">Sin contactos en el directorio.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-comunicaciones" role="tabpanel">
+        <div class="row g-3">
+            <div class="col-lg-5">
+                <div class="admin-panel">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-send me-2 text-primary"></i>Preparar comunicado</h2>
+                    </div>
+                    <div class="admin-panel-body">
+                        <p class="small text-muted">
+                            Sin proveedor configurado, los comunicados quedan en modo manual:
+                            puedes copiar el texto o abrir WhatsApp/teléfono desde la lista.
+                        </p>
+                        <form method="post" action="{% url 'administrador:emergencia_comunicado' %}" class="vstack gap-2">
+                            {% csrf_token %}
+                            <div>
+                                <label class="form-label" for="{{ comunicado_form.alcance.id_for_label }}">{{ comunicado_form.alcance.label }}</label>
+                                {{ comunicado_form.alcance }}
+                            </div>
+                            <div>
+                                <label class="form-label" for="{{ comunicado_form.sala.id_for_label }}">{{ comunicado_form.sala.label }}</label>
+                                {{ comunicado_form.sala }}
+                            </div>
+                            <div>
+                                <label class="form-label" for="{{ comunicado_form.parvulo.id_for_label }}">{{ comunicado_form.parvulo.label }}</label>
+                                {{ comunicado_form.parvulo }}
+                            </div>
+                            <div>
+                                <label class="form-label" for="{{ comunicado_form.canal.id_for_label }}">{{ comunicado_form.canal.label }}</label>
+                                {{ comunicado_form.canal }}
+                            </div>
+                            <div>
+                                <label class="form-label" for="{{ comunicado_form.mensaje.id_for_label }}">{{ comunicado_form.mensaje.label }}</label>
+                                {{ comunicado_form.mensaje }}
+                                <div class="form-text">{{ comunicado_form.mensaje.help_text }}</div>
+                            </div>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-list-check me-1"></i>Preparar comunicado
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7">
+                <div class="admin-panel">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-inbox me-2 text-primary"></i>Cola de comunicaciones</h2>
+                        <span class="admin-chip">{{ comunicaciones|length }} reciente(s)</span>
+                    </div>
+                    <div class="admin-panel-body admin-panel-body--flush">
+                        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Destinatario</th>
+                                        <th>Canal</th>
+                                        <th>Estado</th>
+                                        <th class="text-end">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for comunicacion in comunicaciones %}
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">{{ comunicacion.destinatario_nombre }}</div>
+                                                <div class="small text-muted">
+                                                    {{ comunicacion.destinatario_telefono }}
+                                                    {% if comunicacion.parvulo %} · {{ comunicacion.parvulo.nombre }} {{ comunicacion.parvulo.apellido }}{% endif %}
+                                                </div>
+                                            </td>
+                                            <td>{{ comunicacion.get_canal_display }}</td>
+                                            <td>
+                                                <span class="badge {% if comunicacion.estado == 'ENVIADO' %}bg-success{% elif comunicacion.estado == 'CANCELADO' %}bg-secondary{% elif comunicacion.estado == 'FALLIDO' %}bg-danger{% else %}bg-info text-dark{% endif %}">
+                                                    {{ comunicacion.get_estado_display }}
+                                                </span>
+                                            </td>
+                                            <td class="text-end">
+                                                <div class="btn-group btn-group-sm">
+                                                    <button type="button" class="btn btn-outline-primary btn-copiar"
+                                                            data-mensaje="{{ comunicacion.mensaje }}" title="Copiar mensaje">
+                                                        <i class="bi bi-clipboard"></i>
+                                                    </button>
+                                                    {% if comunicacion.destinatario_telefono %}
+                                                        <a href="https://wa.me/{{ comunicacion.destinatario_telefono|cut:' '|cut:'+' }}?text={{ comunicacion.mensaje|urlencode }}"
+                                                           target="_blank" rel="noopener" class="btn btn-outline-success" title="WhatsApp">
+                                                            <i class="bi bi-whatsapp"></i>
+                                                        </a>
+                                                    {% endif %}
+                                                    <form method="post" action="{% url 'administrador:emergencia_comunicacion_estado' comunicacion.pk %}">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="estado" value="ENVIADO">
+                                                        <button type="submit" class="btn btn-outline-success" title="Marcar como enviado">
+                                                            <i class="bi bi-check2"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    {% empty %}
+                                        <tr><td colspan="4" class="text-center text-muted py-4">Aún no hay comunicaciones preparadas.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="tab-historial" role="tabpanel">
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <div class="admin-panel h-100">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-exclamation-triangle me-2 text-danger"></i>Últimas emergencias</h2>
+                    </div>
+                    <div class="admin-panel-body admin-panel-body--flush">
+                        <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
+                            <table class="table table-sm mb-0 align-middle">
+                                <thead class="table-light sticky-top">
+                                    <tr><th>Tipo</th><th>Inicio</th><th>Estado</th><th>Aforo</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in historial_emergencias %}
+                                        <tr>
+                                            <td>{{ item.get_tipo_emergencia_display }}</td>
+                                            <td class="small">
+                                                {{ item.fecha_hora_inicio|date:"d/m/Y H:i" }}<br>
+                                                <span class="text-muted">{{ item.activado_por.get_full_name|default:item.activado_por.username }}</span>
+                                            </td>
+                                            <td>
+                                                {% if item.finalizada %}
+                                                    <span class="badge bg-success">Finalizada</span>
+                                                {% else %}
+                                                    <span class="badge bg-danger">Activa</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>{{ item.aforo_al_evacuar|default:"—" }}</td>
+                                        </tr>
+                                    {% empty %}
+                                        <tr><td colspan="4" class="text-center text-muted py-3">Sin emergencias registradas.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="admin-panel h-100">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-lock me-2 text-warning"></i>Bloqueos de asistencia</h2>
+                    </div>
+                    <div class="admin-panel-body admin-panel-body--flush">
+                        <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
+                            <table class="table table-sm mb-0 align-middle">
+                                <thead class="table-light sticky-top">
+                                    <tr><th>Fecha</th><th>Motivo</th><th>Estado</th><th>Creado por</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for bloqueo in historial_bloqueos %}
+                                        <tr>
+                                            <td>{{ bloqueo.fecha|date:"d/m/Y" }}</td>
+                                            <td class="small">{{ bloqueo.get_motivo_display }}<br><span class="text-muted">{{ bloqueo.detalle }}</span></td>
+                                            <td>
+                                                {% if bloqueo.activo %}
+                                                    <span class="badge bg-danger">Activo</span>
+                                                {% else %}
+                                                    <span class="badge bg-secondary">Levantado</span>
+                                                {% endif %}
+                                            </td>
+                                            <td class="small">{{ bloqueo.creado_por.get_full_name|default:bloqueo.creado_por.username }}</td>
+                                        </tr>
+                                    {% empty %}
+                                        <tr><td colspan="4" class="text-center text-muted py-3">Sin bloqueos registrados.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('.btn-copiar').forEach(function (boton) {
+        boton.addEventListener('click', function () {
+            const texto = boton.dataset.mensaje || '';
+            if (!texto) return;
+            navigator.clipboard.writeText(texto).then(function () {
+                const original = boton.innerHTML;
+                boton.innerHTML = '<i class="bi bi-check2"></i>';
+                setTimeout(function () { boton.innerHTML = original; }, 1500);
+            });
+        });
+    });
+</script>
+{% endblock %}

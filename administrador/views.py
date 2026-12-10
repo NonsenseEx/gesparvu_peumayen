@@ -123,15 +123,22 @@ AUDITORIA_ETIQUETAS = {
     'SUSPENSION_CUENTA': 'Cuenta suspendida',
     'DESACTIVACION_CUENTA': 'Cuenta desactivada',
     'REACTIVACION_CUENTA': 'Cuenta reactivada',
+    'EMERGENCIA_INICIO': 'Emergencia declarada',
+    'EMERGENCIA_FIN': 'Emergencia finalizada',
+    'ASISTENCIA_BLOQUEO': 'Asistencia bloqueada',
+    'ASISTENCIA_LIBERADA': 'Asistencia habilitada',
+    'CONTACTO_EMERGENCIA': 'Contacto de emergencia editado',
+    'COMUNICADO_PREP': 'Comunicado de emergencia preparado',
 }
 AUDITORIA_REQUIERE_ATENCION = {
-    'QR_RECHAZADO', '2FA_FALLIDO', 'BAJA_AUTORIZADO',
+    'QR_RECHAZADO', '2FA_FALLIDO', 'BAJA_AUTORIZADO', 'EMERGENCIA_INICIO',
 }
 AUDITORIA_CAMBIO_IMPORTANTE = {
     'PASSWORD_RESET', 'PROMOCION_PARVULOS', '2FA_ACTIVAR', '2FA_DESACTIVAR',
     'CUENTA_CONFIRMADA', 'DESHACER_ASISTENCIA', 'RETIRAR_ANOTACION',
     'RESTAURAR_ANOTACION', 'SUSPENSION_CUENTA', 'DESACTIVACION_CUENTA',
-    'REACTIVACION_CUENTA',
+    'REACTIVACION_CUENTA', 'EMERGENCIA_FIN', 'ASISTENCIA_BLOQUEO',
+    'ASISTENCIA_LIBERADA', 'CONTACTO_EMERGENCIA', 'COMUNICADO_PREP',
 }
 AUDITORIA_DETALLE_MAX = 180
 AUDITORIA_POR_PAGINA = 50
@@ -1646,7 +1653,10 @@ def _importacion_para_admin(request, token):
 
 def _importacion_visible_admin(token):
     """Cualquier administrador puede consultar una carga ya aplicada."""
-    return get_object_or_404(ImportacionUsuarios, token=token)
+    importacion = get_object_or_404(ImportacionUsuarios, token=token)
+    if importacion.estado != ImportacionUsuarios.Estados.APLICADO:
+        raise PermissionDenied('La carga todavía no fue aplicada.')
+    return importacion
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)

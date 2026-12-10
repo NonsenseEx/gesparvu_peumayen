@@ -183,6 +183,7 @@ class NotificacionApoderado(models.Model):
         RETIRO_REGISTRADO = 'RETIRO_REGISTRADO', 'Retiro registrado'
         CUENTA_CREADA = 'CUENTA_CREADA', 'Cuenta creada'
         FOTO_PENDIENTE = 'FOTO_PENDIENTE', 'Foto de perfil pendiente'
+        EMERGENCIA = 'EMERGENCIA', 'Emergencia del establecimiento'
 
     destinatario = models.ForeignKey(
         Apoderado, on_delete=models.CASCADE, related_name='notificaciones'
