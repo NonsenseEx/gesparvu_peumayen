@@ -3,105 +3,109 @@
 {% block title %}Registro de Asistencia - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container" style="max-width: 800px;">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2><i class="bi bi-calendar-check text-primary me-2"></i>Marcaje de Asistencia</h2>
-        <a href="{% url 'recepcion:dashboard' %}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Volver al Dashboard
-        </a>
-    </div>
+<div class="container-fluid px-4">
+    <div class="row justify-content-center">
+        <div class="col-xl-10">
+            <div class="ap-page-header">
+                <div>
+                    <h1 class="ap-page-title"><i class="bi bi-calendar-check"></i>Marcaje de asistencia</h1>
+                    <p class="ap-page-sub">Busca por RUT o usa el lector para registrar el ingreso del párvulo.</p>
+                </div>
+                <a href="{% url 'recepcion:dashboard' %}" class="btn btn-outline-secondary ap-btn">
+                    <i class="bi bi-arrow-left me-1"></i>Volver al panel
+                </a>
+            </div>
 
-    <!-- Formulario de Búsqueda y Marcaje por RUT -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-header bg-primary text-white">
-            <h5 class="mb-0"><i class="bi bi-search me-2"></i>Escaneo / Ingreso de RUT</h5>
-        </div>
-        <div class="card-body p-4">
-            {% if estado_bloqueo.bloqueado %}
-                <div class="alert alert-warning mb-0">
-                    <i class="bi bi-lock-fill me-1"></i>
-                    El marcaje de asistencia está bloqueado por ahora.
-                    {% if estado_bloqueo.bloqueo and estado_bloqueo.bloqueo.detalle %}
-                        {{ estado_bloqueo.bloqueo.detalle }}
+            <div class="ap-card mb-4">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title"><i class="bi bi-search"></i>Ingreso de RUT</h2>
+                </div>
+                <div class="ap-card-body">
+                    {% if estado_bloqueo.bloqueado %}
+                        <div class="alert alert-warning mb-0 rounded-4">
+                            <i class="bi bi-lock-fill me-1"></i>
+                            El marcaje de asistencia está bloqueado por ahora.
+                            {% if estado_bloqueo.bloqueo and estado_bloqueo.bloqueo.detalle %}
+                                {{ estado_bloqueo.bloqueo.detalle }}
+                            {% endif %}
+                        </div>
+                    {% else %}
+                    <form method="post" action="">
+                        {% csrf_token %}
+                        <label for="rutInput" class="form-label fw-semibold">RUT del párvulo</label>
+                        <div class="input-group input-group-lg">
+                            <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
+                            <input type="text" class="form-control" id="rutInput" name="rut" placeholder="Ej: 25.432.109-8" autofocus required>
+                            <button class="btn btn-primary px-4" type="submit">
+                                <i class="bi bi-check-circle me-1"></i> Marcar
+                            </button>
+                        </div>
+                        <div class="form-text mt-2">El cursor está listo para el lector o la digitación manual.</div>
+                    </form>
                     {% endif %}
                 </div>
-            {% else %}
-            <form method="post" action="">
-                {% csrf_token %}
-                <div class="mb-3">
-                    <label for="rutInput" class="form-label fw-bold">RUT del Párvulo</label>
-                    <div class="input-group input-group-lg">
-                        <span class="input-group-text"><i class="bi bi-person-vcard"></i></span>
-                        <input type="text" class="form-control" id="rutInput" name="rut" placeholder="Ej: 25.432.109-8" autofocus required>
-                        <button class="btn btn-success px-4" type="submit">
-                            <i class="bi bi-check-circle me-1"></i> Marcar
-                        </button>
-                    </div>
-                    <div class="form-text mt-2">El cursor está listo para recibir la lectura del lector o la digitación manual.</div>
-                </div>
-            </form>
-            {% endif %}
-        </div>
-    </div>
+            </div>
 
-    <!-- Tabla de Control de la Jornada Actual (Dinámica) -->
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3">
-            <h5 class="fw-bold mb-0">Listado General de Hoy</h5>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive" style="max-height: 55vh; overflow-y: auto;">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Párvulo</th>
-                            <th>Nivel</th>
-                            <th>Hora Ingreso</th>
-                            <th>Bloque</th>
-                            <th>Confirmada por</th>
-                            <th>Estado Actual</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for reg in asistencias_hoy %}
-                        <tr>
-                            <td>{{ reg.parvulo.nombre }} {{ reg.parvulo.apellido }}</td>
-                            <td>{{ reg.parvulo.get_sala_nivel_display }}</td>
-                            <td>{{ reg.hora_ingreso|time:"H:i"|default:"--:--" }}</td>
-                            <td>
-                                {% if reg.bloque %}
-                                    {{ reg.bloque.etiqueta }}
-                                    <span class="d-block small text-muted">{{ reg.bloque.get_tipo_display }}</span>
-                                {% else %}
-                                    Sin bloque
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if reg.docente_responsable %}
-                                    {{ reg.docente_responsable.get_full_name|default:reg.docente_responsable.username }}
-                                {% else %}
-                                    No asignado
-                                {% endif %}
-                            </td>
-                            <td>
-                                <span class="badge
-                                    {% if reg.estado == 'PRESENTE' %}bg-success
-                                    {% elif reg.estado == 'JUSTIFICADO' %}bg-info text-dark
-                                    {% else %}bg-secondary{% endif %}">
-                                    {{ reg.get_estado_display }}
-                                </span>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="6" class="text-center text-muted py-4">
-                                <i class="bi bi-info-circle fs-4 d-block mb-2"></i>
-                                No hay registros de asistencia realizados para el día de hoy.
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <div class="ap-card">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title"><i class="bi bi-list-check"></i>Listado general de hoy</h2>
+                    <span class="badge text-bg-light border">{{ asistencias_hoy|length }} registro{{ asistencias_hoy|length|pluralize:"s" }}</span>
+                </div>
+                <div class="ap-card-body p-0">
+                    <div class="table-responsive" style="max-height: 55vh; overflow-y: auto;">
+                        <table class="table ap-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Párvulo</th>
+                                    <th>Nivel</th>
+                                    <th>Hora ingreso</th>
+                                    <th>Bloque</th>
+                                    <th>Confirmada por</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for reg in asistencias_hoy %}
+                                <tr>
+                                    <td class="fw-semibold">{{ reg.parvulo.nombre }} {{ reg.parvulo.apellido }}</td>
+                                    <td class="text-muted">{{ reg.parvulo.get_sala_nivel_display }}</td>
+                                    <td>{{ reg.hora_ingreso|time:"H:i"|default:"--:--" }}</td>
+                                    <td>
+                                        {% if reg.bloque %}
+                                            {{ reg.bloque.etiqueta }}
+                                            <span class="d-block small text-muted">{{ reg.bloque.get_tipo_display }}</span>
+                                        {% else %}
+                                            <span class="text-muted">Sin bloque</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-muted">
+                                        {% if reg.docente_responsable %}
+                                            {{ reg.docente_responsable.get_full_name|default:reg.docente_responsable.username }}
+                                        {% else %}
+                                            No asignado
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge {% if reg.estado == 'PRESENTE' %}text-bg-success{% elif reg.estado == 'JUSTIFICADO' %}text-bg-info{% else %}text-bg-secondary{% endif %}">
+                                            {{ reg.get_estado_display }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="6">
+                                        <div class="ap-empty py-4">
+                                            <div class="ap-empty-icon" style="width:56px;height:56px;font-size:1.3rem;"><i class="bi bi-calendar-x"></i></div>
+                                            <div class="ap-empty-title" style="font-size:1rem;">Sin registros hoy</div>
+                                            <div class="ap-empty-text">Cuando se marque una asistencia, aparecerá aquí.</div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

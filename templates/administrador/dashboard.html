@@ -111,15 +111,15 @@
         </div>
     </div>
 
-    <div class="row g-4">
-        <div class="col-xl-8">
-            <section class="admin-panel">
+    <div class="row g-4 align-items-stretch">
+        <div class="col-xl-7 d-flex">
+            <section class="admin-panel w-100 d-flex flex-column">
                 <div class="admin-panel-head">
-                    <h2 class="admin-panel-title"><i class="bi bi-grid-1x2 me-2 text-primary"></i>Operación por sala</h2>
-                    <span class="admin-chip">Matrícula y presentes del período</span>
+                    <h2 class="admin-panel-title"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Operación por sala</h2>
+                    <span class="admin-chip">{{ periodo_seleccionado.etiqueta|default:"Periodo actual" }}</span>
                 </div>
-                <div class="admin-panel-body admin-panel-body--flush">
-                    <div class="table-responsive">
+                <div class="admin-panel-body admin-panel-body--flush flex-grow-1 d-flex flex-column">
+                    <div class="table-responsive flex-grow-1" style="max-height: 520px; min-height: 320px; overflow-y: auto;">
                         <table class="table admin-table align-middle mb-0">
                             <thead>
                                 <tr>
@@ -169,13 +169,13 @@
             </section>
         </div>
 
-        <div class="col-xl-4">
-            <div class="d-grid gap-4">
-                <section class="admin-panel">
+        <div class="col-xl-5 d-flex">
+            <div class="d-flex flex-column gap-4 w-100">
+                <section class="admin-panel flex-fill d-flex flex-column">
                     <div class="admin-panel-head">
                         <h2 class="admin-panel-title"><i class="bi bi-pie-chart me-2 text-primary"></i>Distribución por nivel</h2>
                     </div>
-                    <div class="admin-panel-body">
+                    <div class="admin-panel-body flex-grow-1" style="max-height: 260px; overflow-y: auto;">
                         {% for nivel in niveles_resumen %}
                             <div class="mb-3">
                                 <div class="d-flex justify-content-between small">

@@ -3,35 +3,47 @@
 {% block title %}{{ titulo }} - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container">
-    <div class="mb-4">
-        <h2 class="fw-bold mb-1"><i class="bi bi-file-person text-primary me-2"></i>{{ titulo }}</h2>
-        <p class="text-muted mb-0">{{ descripcion }}</p>
+<div class="container" style="max-width: 900px;">
+    <div class="ap-page-header">
+        <div>
+            <h1 class="ap-page-title"><i class="bi bi-people-fill text-primary me-2"></i>{{ titulo }}</h1>
+            <p class="ap-page-sub">{{ descripcion }}</p>
+        </div>
+        <a href="{% url 'apoderado:dashboard' %}" class="btn btn-outline-secondary ap-btn">
+            <i class="bi bi-arrow-left me-1"></i>Volver al inicio
+        </a>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
-            <ul class="list-group list-group-flush">
-                {% for parvulo in parvulos %}
-                <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3 py-3">
-                    <div>
-                        <strong>{{ parvulo.nombre }} {{ parvulo.apellido }}</strong><br>
-                        <span class="text-muted small">
-                            {{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }} · RUN {{ parvulo.rut }}
-                        </span>
+    <div class="ap-card">
+        {% for parvulo in parvulos %}
+        <div class="ap-list-item d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                {% if parvulo.foto %}
+                    <img src="{{ parvulo.foto.url }}" alt="Foto de {{ parvulo.nombre }}" class="rounded-circle border" style="width:62px;height:62px;object-fit:cover;">
+                {% else %}
+                    <div class="rounded-circle bg-secondary-subtle text-secondary d-flex align-items-center justify-content-center" style="width:62px;height:62px;font-size:1.9rem;">
+                        <i class="bi bi-person-fill"></i>
                     </div>
-                    <a href="{% url url_destino parvulo.id %}" class="btn btn-sm btn-primary">
-                        Continuar <i class="bi bi-arrow-right ms-1"></i>
-                    </a>
-                </li>
-                {% empty %}
-                <li class="list-group-item text-center text-muted py-5">
-                    <i class="bi bi-info-circle fs-3 d-block mb-2"></i>
-                    No tienes párvulos a cargo para esta gestión.
-                </li>
-                {% endfor %}
-            </ul>
+                {% endif %}
+                <div>
+                    <div class="fw-bold" style="font-size:1.1rem;">{{ parvulo.nombre }} {{ parvulo.apellido }}</div>
+                    <div class="text-secondary">
+                        <i class="bi bi-mortarboard me-1"></i>{{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }}
+                    </div>
+                    <div class="text-secondary small">RUN {{ parvulo.rut }}</div>
+                </div>
+            </div>
+            <a href="{% url url_destino parvulo.id %}" class="btn btn-primary ap-btn">
+                Continuar <i class="bi bi-arrow-right ms-1"></i>
+            </a>
         </div>
+        {% empty %}
+        <div class="ap-empty">
+            <i class="bi bi-emoji-smile"></i>
+            <div class="fw-semibold" style="font-size:1.05rem;">No hay párvulos para mostrar</div>
+            <div>Si cree que esto es un error, contacte a la administración.</div>
+        </div>
+        {% endfor %}
     </div>
 </div>
 {% endblock %}

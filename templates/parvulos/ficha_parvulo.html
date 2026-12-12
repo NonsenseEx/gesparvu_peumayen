@@ -3,41 +3,35 @@
 {% block title %}Ficha de {{ parvulo.nombre }} {{ parvulo.apellido }} - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid px-4">
+    <div class="ap-page-header">
         <div class="d-flex align-items-center gap-3">
             {% if parvulo.foto %}
-                <img src="{{ parvulo.foto.url }}" alt="Foto del párvulo"
-                     class="rounded-circle border shadow-sm"
-                     style="width: 72px; height: 72px; object-fit: cover;">
+                <img src="{{ parvulo.foto.url }}" alt="Foto del párvulo" class="rounded-circle border shadow-sm" style="width: 72px; height: 72px; object-fit: cover;">
             {% else %}
-                <i class="bi bi-person-circle text-secondary" style="font-size: 4rem;"></i>
+                <div class="ap-empty-icon" style="width:72px;height:72px;font-size:2rem;margin:0;"><i class="bi bi-person-fill"></i></div>
             {% endif %}
             <div>
-                <h2 class="mb-1">
-                    <i class="bi bi-file-person text-primary me-2"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}
-                </h2>
-                <p class="text-muted mb-0">
-                    {{ parvulo.get_sala_nivel_display }} &middot; RUN {{ parvulo.rut }}
-                </p>
+                <h1 class="ap-page-title mb-1"><i class="bi bi-file-person"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}</h1>
+                <p class="ap-page-sub mb-0">{{ parvulo.get_sala_nivel_display }} &middot; RUN {{ parvulo.rut }}</p>
             </div>
         </div>
-        <div class="d-flex gap-2">
+        <div class="ap-page-actions">
             {% if puede_editar %}
-                <a href="{% url 'administrador:parvulo_editar' parvulo.id %}" class="btn btn-primary">
-                    <i class="bi bi-pencil-square me-2"></i>Editar ficha
+                <a href="{% url 'administrador:parvulo_editar' parvulo.id %}" class="btn btn-primary ap-btn">
+                    <i class="bi bi-pencil-square me-1"></i>Editar ficha
                 </a>
-                <a href="{% url 'administrador:parvulos' %}" class="btn btn-outline-secondary">
-                    <i class="bi bi-arrow-left me-2"></i>Volver
+                <a href="{% url 'administrador:parvulos' %}" class="btn btn-outline-secondary ap-btn">
+                    <i class="bi bi-arrow-left me-1"></i>Volver
                 </a>
             {% else %}
-                <a href="{% url 'docente:mi_sala' %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-outline-secondary">
-                    <i class="bi bi-arrow-left me-2"></i>Volver a mi sala
+                <a href="{% url 'docente:mi_sala' %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-outline-secondary ap-btn">
+                    <i class="bi bi-arrow-left me-1"></i>Volver a mi sala
                 </a>
             {% endif %}
             {% if puede_registrar_observacion %}
-                <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-warning">
-                    <i class="bi bi-journal-plus me-2"></i>Ficha de observación
+                <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-outline-primary ap-btn">
+                    <i class="bi bi-journal-plus me-1"></i>Ficha de observación
                 </a>
             {% endif %}
         </div>
@@ -45,11 +39,11 @@
 
     <div class="row g-4">
         <div class="col-lg-6">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-person-vcard text-primary me-2"></i>Datos personales</h5>
+            <div class="ap-card h-100">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0"><i class="bi bi-person-vcard text-primary me-2"></i>Datos personales</h2>
                 </div>
-                <div class="card-body">
+                <div class="ap-card-body">
                     <dl class="row mb-0">
                         <dt class="col-sm-5">Nombre completo</dt>
                         <dd class="col-sm-7">{{ parvulo.nombre }} {{ parvulo.apellido }}</dd>
@@ -84,11 +78,11 @@
         </div>
 
         <div class="col-lg-6">
-            <div class="card shadow-sm h-100 border-danger-subtle">
-                <div class="card-header bg-danger-subtle border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-heart-pulse text-danger me-2"></i>Salud / Alergias</h5>
+            <div class="ap-card h-100">
+                <div class="ap-card-header" style="background:rgba(220,53,69,.06);">
+                    <h2 class="ap-card-title mb-0"><i class="bi bi-heart-pulse text-danger me-2"></i>Salud / Alergias</h2>
                 </div>
-                <div class="card-body">
+                <div class="ap-card-body">
                     {% if parvulo.detalles_medicos %}
                         <p class="mb-0">{{ parvulo.detalles_medicos|linebreaksbr }}</p>
                     {% else %}
@@ -101,11 +95,11 @@
         </div>
 
         <div class="col-lg-6">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-telephone-fill text-success me-2"></i>Contacto de emergencia</h5>
+            <div class="ap-card h-100">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0"><i class="bi bi-telephone-fill text-success me-2"></i>Contacto de emergencia</h2>
                 </div>
-                <div class="card-body">
+                <div class="ap-card-body">
                     <dl class="row mb-0">
                         <dt class="col-sm-4">Nombre</dt>
                         <dd class="col-sm-8">
@@ -135,11 +129,11 @@
         </div>
 
         <div class="col-lg-6">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-person-badge text-primary me-2"></i>Titular principal</h5>
+            <div class="ap-card h-100">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0"><i class="bi bi-person-badge text-primary me-2"></i>Titular principal</h2>
                 </div>
-                <div class="card-body">
+                <div class="ap-card-body">
                     <div class="d-flex justify-content-between align-items-start mb-3">
                         <div>
                             <h6 class="fw-bold mb-1">{{ titular.nombres }} {{ titular.apellidos }}</h6>
@@ -159,11 +153,11 @@
         </div>
 
         <div class="col-12">
-            <div class="card shadow-sm">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-people text-secondary me-2"></i>Terceros autorizados para retiro</h5>
+            <div class="ap-card">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0"><i class="bi bi-people text-secondary me-2"></i>Terceros autorizados para retiro</h2>
                 </div>
-                <div class="card-body p-0">
+                <div class="ap-card-body p-0">
                     <ul class="list-group list-group-flush">
                         {% for autorizado in terceros %}
                             <li class="list-group-item d-flex justify-content-between align-items-center py-3">
@@ -188,11 +182,11 @@
 
         <!-- Novedades recientes registradas por el equipo docente -->
         <div class="col-12">
-            <div class="card shadow-sm">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>Últimas novedades</h5>
+            <div class="ap-card">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0"><i class="bi bi-journal-text me-2 text-primary"></i>Últimas novedades</h2>
                 </div>
-                <div class="card-body p-0">
+                <div class="ap-card-body p-0">
                     <ul class="list-group list-group-flush">
                         {% for novedad in novedades %}
                         <li class="list-group-item py-3">
@@ -219,18 +213,18 @@
 
         <!-- Anotaciones: fecha, texto, gravedad, estado de acuse y baja lógica auditable -->
         <div class="col-12">
-            <div class="card shadow-sm">
-                <div class="card-header bg-body border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <h5 class="fw-bold mb-0">
+            <div class="ap-card">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0">
                         <i class="bi bi-journal-medical me-2 text-warning"></i>Anotaciones de la ficha
-                    </h5>
+                    </h2>
                     {% if puede_registrar_observacion %}
-                        <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-sm btn-outline-warning">
+                        <a href="{% url 'docente:registrar_observacion' parvulo.id %}{% if request.GET.sala %}?nivel={{ request.GET.nivel }}&sala={{ request.GET.sala }}{% endif %}" class="btn btn-sm btn-outline-primary ap-btn">
                             <i class="bi bi-plus-lg me-1"></i>Nueva anotación
                         </a>
                     {% endif %}
                 </div>
-                <div class="card-body p-0">
+                <div class="ap-card-body p-0">
                     <ul class="list-group list-group-flush">
                         {% for observacion in observaciones_personales %}
                         <li class="list-group-item py-3">
@@ -276,7 +270,7 @@
                                         <input type="hidden" name="sala" value="{{ request.GET.sala }}">
                                         <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
                                         <input type="text" name="motivo" class="form-control form-control-sm" placeholder="Motivo del retiro" required>
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger ap-btn">
                                             <i class="bi bi-eye-slash me-1"></i>Retirar de la ficha
                                         </button>
                                     </form>
@@ -296,13 +290,13 @@
         <!-- Auditoría: anotaciones retiradas de la ficha, visibles solo para docente/admin. -->
         {% if puede_registrar_observacion and observaciones_retiradas %}
         <div class="col-12">
-            <div class="card shadow-sm border-secondary-subtle">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0">
+            <div class="ap-card">
+                <div class="ap-card-header">
+                    <h2 class="ap-card-title mb-0">
                         <i class="bi bi-archive me-2 text-secondary"></i>Anotaciones retiradas (auditoría)
-                    </h5>
+                    </h2>
                 </div>
-                <div class="card-body p-0">
+                <div class="ap-card-body p-0">
                     <ul class="list-group list-group-flush">
                         {% for observacion in observaciones_retiradas %}
                         <li class="list-group-item py-3">
@@ -324,7 +318,7 @@
                                     <input type="hidden" name="nivel" value="{{ request.GET.nivel }}">
                                     <input type="hidden" name="sala" value="{{ request.GET.sala }}">
                                     <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-success">
+                                    <button type="submit" class="btn btn-sm btn-outline-success ap-btn">
                                         <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar
                                     </button>
                                 </form>
@@ -339,13 +333,13 @@
 
         <!-- Información enviada por el apoderado titular: se integra al historial. -->
         <div class="col-12">
-            <div class="card shadow-sm border-primary-subtle">
-                <div class="card-header bg-primary-subtle border-0 pt-3">
-                    <h5 class="fw-bold mb-0">
+            <div class="ap-card">
+                <div class="ap-card-header" style="background:rgba(var(--bs-primary-rgb),.06);">
+                    <h2 class="ap-card-title mb-0">
                         <i class="bi bi-megaphone me-2 text-primary"></i>Información importante del apoderado
-                    </h5>
+                    </h2>
                 </div>
-                <div class="card-body p-0">
+                <div class="ap-card-body p-0">
                     <ul class="list-group list-group-flush">
                         {% for informacion in informaciones_importantes %}
                         <li class="list-group-item py-3">

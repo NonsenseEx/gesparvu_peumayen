@@ -110,19 +110,19 @@
                             </td>
                             <td class="text-end">
                                 {% if fila.usuario %}
-                                    <div class="btn-group btn-group-sm">
+                                    <div class="ap-table-actions">
                                         <a href="{% url 'administrador:usuario_editar' fila.usuario.id %}?origen=apoderados"
-                                           class="btn btn-outline-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
+                                           class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
                                         {% if fila.usuario.is_active %}
                                             <form method="post" action="{% url 'administrador:usuario_desactivar' fila.usuario.id %}">
                                                 {% csrf_token %}<input type="hidden" name="origen" value="apoderados">
-                                                <button type="submit" class="btn btn-outline-danger"
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"
                                                         onclick="return confirm('¿Desactivar esta cuenta?');"><i class="bi bi-person-x"></i></button>
                                             </form>
                                         {% else %}
                                             <form method="post" action="{% url 'administrador:usuario_activar' fila.usuario.id %}">
                                                 {% csrf_token %}<input type="hidden" name="origen" value="apoderados">
-                                                <button type="submit" class="btn btn-outline-success"><i class="bi bi-person-check"></i></button>
+                                                <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-person-check"></i></button>
                                             </form>
                                         {% endif %}
                                     </div>
@@ -205,19 +205,19 @@
                             </td>
                             <td class="text-end">
                                 {% if fila.usuario %}
-                                    <div class="btn-group btn-group-sm">
+                                    <div class="ap-table-actions">
                                         <a href="{% url 'administrador:usuario_editar' fila.usuario.id %}?origen=apoderados"
-                                           class="btn btn-outline-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
+                                           class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil me-1"></i>Editar</a>
                                         {% if fila.usuario.is_active %}
                                             <form method="post" action="{% url 'administrador:usuario_desactivar' fila.usuario.id %}">
                                                 {% csrf_token %}<input type="hidden" name="origen" value="apoderados">
-                                                <button type="submit" class="btn btn-outline-danger"
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"
                                                         onclick="return confirm('¿Desactivar esta cuenta?');"><i class="bi bi-person-x"></i></button>
                                             </form>
                                         {% else %}
                                             <form method="post" action="{% url 'administrador:usuario_activar' fila.usuario.id %}">
                                                 {% csrf_token %}<input type="hidden" name="origen" value="apoderados">
-                                                <button type="submit" class="btn btn-outline-success"><i class="bi bi-person-check"></i></button>
+                                                <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-person-check"></i></button>
                                             </form>
                                         {% endif %}
                                     </div>
