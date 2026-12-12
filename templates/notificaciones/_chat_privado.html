@@ -1,21 +1,21 @@
-<div class="admin-panel h-100" id="chatPrivado"
+<div class="ap-card" id="chatPrivado"
      data-usuario-id="{{ destinatario.pk }}"
      data-periodo="{{ periodo_seleccionado.pk|default:'' }}">
-    <div class="admin-panel-head">
-        <h2 class="admin-panel-title mb-0">
+    <div class="ap-card-header">
+        <h2 class="ap-card-title mb-0">
             <i class="bi bi-chat-dots me-2 text-primary"></i>
             {% if es_admin %}Conversación con {{ destinatario.get_full_name|default:destinatario.username }}{% else %}Chat con administración{% endif %}
         </h2>
         <span id="chatEstadoPrivado" class="small text-muted">Conectando...</span>
     </div>
-    <div class="admin-panel-body p-0">
-        <div class="p-3 border-bottom">
+    <div class="ap-card-body p-0">
+        <div class="px-4 py-3 border-bottom bg-body-tertiary">
             <span class="small text-muted mb-0">
-                <i class="bi bi-chat-square-text me-1"></i>
+                <i class="bi bi-shield-check me-1 text-primary"></i>
                 {% if es_admin %}Conversación con {{ destinatario.get_full_name|default:destinatario.username }}{% else %}Solo texto · se conserva hasta el cierre de la jornada{% endif %}
             </span>
         </div>
-        <div id="chatMensajesPrivado" class="p-3" style="height: 340px; overflow-y: auto; background: var(--bs-tertiary-bg);">
+        <div id="chatMensajesPrivado" class="p-3" style="height: clamp(260px, 42vh, 420px); overflow-y: auto; background: linear-gradient(180deg, rgba(var(--bs-primary-rgb),.03), transparent 40%);">
             {% for mensaje in mensajes %}
                 <div class="d-flex mb-2 mensaje-fila {% if mensaje.autor_id == request.user.pk %}justify-content-end{% else %}justify-content-start{% endif %}"
                      data-origen="{{ mensaje.autor.rol }}">
@@ -36,11 +36,11 @@
             {% endfor %}
         </div>
     </div>
-    <div class="admin-panel-body border-top">
+    <div class="ap-card-body border-top bg-body-tertiary">
         <form id="chatFormPrivado" class="d-flex gap-2" autocomplete="off">
             <input type="text" id="chatInputPrivado" class="form-control"
-                   placeholder="Escribe un mensaje (solo texto)..." maxlength="1000">
-            <button type="submit" class="btn btn-primary px-3">
+                   placeholder="Escribe un mensaje (solo texto)..." maxlength="1000" style="border-radius:.85rem;">
+            <button type="submit" class="btn btn-primary ap-btn px-3">
                 <i class="bi bi-send-fill"></i>
             </button>
         </form>

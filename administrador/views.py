@@ -710,9 +710,6 @@ def activar_cuenta_view(request):
                         if pendiente.get('remember_me') else 0
                     )
                     request.session.pop(SESION_ACTIVACION_KEY, None)
-                    messages.success(
-                        request, 'Cuenta activada. Ya puedes usar el sistema.'
-                    )
                     return redirect(redireccion_por_rol(usuario))
 
     return render(request, 'administrador/activar_cuenta.html', {

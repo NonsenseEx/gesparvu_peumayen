@@ -1,110 +1,132 @@
 {% extends "base.html" %}
 
-{% block title %}Seguridad - GESPARVU{% endblock %}
+{% block title %}Seguridad de la cuenta - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="row justify-content-center">
-        <div class="col-lg-8">
-            <h2 class="fw-bold mb-4">
-                <i class="bi bi-shield-lock text-primary me-2"></i>Seguridad de la cuenta
-            </h2>
+<div class="container" style="max-width: 980px;">
+    <div class="ap-page-header">
+        <div>
+            <h1 class="ap-page-title"><i class="bi bi-shield-lock-fill text-primary me-2"></i>Seguridad de la cuenta</h1>
+            <p class="ap-page-sub">Active una verificación extra para proteger su cuenta. Es opcional, pero recomendado.</p>
+        </div>
+    </div>
 
-            {% if codigos %}
-            <div class="alert alert-warning border-warning">
-                <h5 class="alert-heading fw-bold">
-                    <i class="bi bi-exclamation-triangle me-2"></i>Guarda tus códigos de respaldo
-                </h5>
-                <p class="mb-2">Se muestran una sola vez. Úsalos si pierdes tu teléfono.</p>
-                <div class="d-flex flex-wrap gap-2">
-                    {% for codigo in codigos %}
-                    <span class="badge bg-dark fs-6 p-2">{{ codigo }}</span>
-                    {% endfor %}
-                </div>
+    {% if codigos %}
+    <div class="alert alert-warning d-flex gap-3 align-items-start" style="border-radius:1rem;">
+        <i class="bi bi-exclamation-triangle-fill fs-4 mt-1"></i>
+        <div class="w-100">
+            <div class="fw-bold mb-1">Guarde estos códigos de respaldo</div>
+            <p class="mb-2">Se muestran solo una vez. Úselos si pierde su teléfono.</p>
+            <div class="d-flex flex-wrap gap-2">
+                {% for codigo in codigos %}
+                <span class="badge text-bg-dark fs-6 px-3 py-2" style="letter-spacing:.04em;">{{ codigo }}</span>
+                {% endfor %}
             </div>
-            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 
-            {% if dispositivo %}
-            <div class="card shadow-sm mb-4">
-                <div class="card-header bg-success-subtle border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-check-circle text-success me-2"></i>Segundo factor activo</h5>
+    {% if dispositivo %}
+    <div class="ap-card">
+        <div class="ap-card-pad border-bottom d-flex align-items-center gap-3" style="border-color:var(--bs-border-color)!important;">
+            <div class="ap-icon-bubble bg-success-subtle text-success"><i class="bi bi-check-circle-fill"></i></div>
+            <div>
+                <h2 class="fw-bold mb-0" style="font-size:1.25rem;">La verificación en dos pasos está activada</h2>
+                <p class="text-secondary mb-0 small">Su cuenta pedirá un código al iniciar sesión. Tiene {{ respaldos_disponibles }} códigos de respaldo disponibles.</p>
+            </div>
+        </div>
+        <div class="ap-card-pad">
+            <p class="text-secondary mb-4">Si desea desactivarla, confirme con su contraseña y un código.</p>
+            <form method="post" class="row g-3 align-items-end ap-form-wrap">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="desactivar">
+                <div class="col-md-5">
+                    <label class="form-label">Contraseña actual</label>
+                    <input type="password" name="password" class="form-control" required>
                 </div>
-                <div class="card-body">
-                    <p class="text-muted">
-                        Tu cuenta solicita un código TOTP al iniciar sesión.
-                        Tienes {{ respaldos_disponibles }} códigos de respaldo disponibles.
-                    </p>
-                    <form method="post" class="row g-3 align-items-end">
-                        {% csrf_token %}
-                        <input type="hidden" name="accion" value="desactivar">
-                        <div class="col-md-5">
-                            <label class="form-label fw-bold">Contraseña actual</label>
-                            <input type="password" name="password" class="form-control" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-bold">Código TOTP o respaldo</label>
-                            <input type="text" name="codigo" class="form-control" maxlength="10" required>
-                        </div>
-                        <div class="col-md-3">
-                            <button type="submit" class="btn btn-outline-danger w-100">
-                                <i class="bi bi-x-circle me-1"></i>Desactivar
+                <div class="col-md-4">
+                    <label class="form-label">Código de la app o de respaldo</label>
+                    <input type="text" name="codigo" class="form-control" maxlength="10" required placeholder="Ej: 123456">
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-outline-danger ap-btn">
+                        <i class="bi bi-x-circle me-1"></i>Desactivar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <div class="ap-card">
+        <div class="ap-card-pad border-bottom d-flex align-items-center gap-3" style="border-color:var(--bs-border-color)!important;">
+            <div class="ap-icon-bubble bg-primary-subtle text-primary"><i class="bi bi-phone-fill"></i></div>
+            <div>
+                <h2 class="fw-bold mb-0" style="font-size:1.25rem;">Activar verificación en dos pasos</h2>
+                <p class="text-secondary mb-0 small">Use una aplicación como Google Authenticator, Authy, Aegis o Microsoft Authenticator.</p>
+            </div>
+        </div>
+        <div class="ap-card-pad">
+            {% if not borrador %}
+            <div class="row g-4 align-items-center">
+                <div class="col-md-7">
+                    <h3 class="fw-bold" style="font-size:1.05rem;">¿Qué necesita?</h3>
+                    <ul class="text-secondary mb-0" style="line-height:1.8;">
+                        <li>Su teléfono con una aplicación de autenticación.</li>
+                        <li>Un momento para escanear un código QR.</li>
+                        <li>Guardar los códigos de respaldo que se mostrarán al final.</li>
+                    </ul>
+                </div>
+                <div class="col-md-5">
+                    <div class="ap-card ap-card-pad text-center h-100" style="background:var(--bs-tertiary-bg); box-shadow:none;">
+                        <i class="bi bi-qr-code fs-1 text-primary d-block mb-2"></i>
+                        <p class="text-secondary small mb-3">Al presionar el botón se generará su código QR.</p>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="generar">
+                            <button type="submit" class="btn btn-primary ap-btn w-100">
+                                <i class="bi bi-qr-code me-2"></i>Generar código QR
                             </button>
-                        </div>
-                    </form>
+                        </form>
+                    </div>
                 </div>
             </div>
             {% else %}
-            <div class="card shadow-sm mb-4">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-qr-code me-2 text-primary"></i>Activar segundo factor</h5>
+            <div class="row g-4 align-items-center">
+                <div class="col-md-5 text-center">
+                    <div class="d-inline-block bg-white p-3 rounded-4 border shadow-sm">
+                        <img src="data:image/png;base64,{{ qr_base64 }}" alt="Código QR para configurar la verificación"
+                             class="img-fluid" style="max-width: 220px;">
+                    </div>
+                    <p class="text-secondary small mt-3 mb-0">Escanee este código con su aplicación.</p>
                 </div>
-                <div class="card-body">
-                    <p class="text-muted">
-                        Es opcional, pero recomendado. Usa una app de autenticación
-                        (Google Authenticator, Authy, Aegis, Microsoft Authenticator).
-                    </p>
-                    {% if not borrador %}
-                    <form method="post">
+                <div class="col-md-7">
+                    <div class="d-flex flex-column gap-3 mb-4">
+                        <div class="d-flex gap-3"><span class="badge text-bg-primary rounded-pill align-self-start">1</span><span>Abra su app de autenticación y escanee el QR.</span></div>
+                        <div class="d-flex gap-3"><span class="badge text-bg-primary rounded-pill align-self-start">2</span><span>Escriba el código de 6 dígitos que aparece en la app.</span></div>
+                        <div class="d-flex gap-3"><span class="badge text-bg-primary rounded-pill align-self-start">3</span><span>Guarde los códigos de respaldo que aparecerán después.</span></div>
+                    </div>
+                    <form method="post" class="ap-form-wrap">
                         {% csrf_token %}
-                        <input type="hidden" name="accion" value="generar">
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-qr-code me-2"></i>Generar código QR
+                        <input type="hidden" name="accion" value="confirmar">
+                        <div class="mb-3">
+                            <label class="form-label">Código de la aplicación</label>
+                            <input type="text" name="codigo" class="form-control form-control-lg"
+                                   inputmode="numeric" maxlength="6" required autofocus placeholder="Ej: 123456"
+                                   style="letter-spacing:.2em;">
+                        </div>
+                        <button type="submit" class="btn btn-success ap-btn btn-lg">
+                            <i class="bi bi-check-circle me-2"></i>Confirmar y activar
                         </button>
                     </form>
-                    {% else %}
-                    <div class="row g-4 align-items-center">
-                        <div class="col-md-5 text-center">
-                            <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR de aprovisionamiento"
-                                 class="img-fluid border rounded p-2 bg-white" style="max-width: 220px;">
-                            <div class="mt-2">
-                                <small class="text-muted text-break">{{ uri_config }}</small>
-                            </div>
-                        </div>
-                        <div class="col-md-7">
-                            <ol class="text-muted">
-                                <li>Escanea el QR con tu app de autenticación.</li>
-                                <li>Ingresa el código de 6 dígitos que muestra la app.</li>
-                                <li>Guarda los códigos de respaldo que aparecerán después.</li>
-                            </ol>
-                            <form method="post">
-                                {% csrf_token %}
-                                <input type="hidden" name="accion" value="confirmar">
-                                <div class="mb-3">
-                                    <label class="form-label fw-bold">Código de la app</label>
-                                    <input type="text" name="codigo" class="form-control"
-                                           inputmode="numeric" maxlength="6" required autofocus>
-                                </div>
-                                <button type="submit" class="btn btn-success">
-                                    <i class="bi bi-check-circle me-2"></i>Confirmar activación
-                                </button>
-                            </form>
-                        </div>
-                    </div>
-                    {% endif %}
+                    <details class="mt-3">
+                        <summary class="text-secondary small" style="cursor:pointer;">Ver clave manual</summary>
+                        <div class="small text-break mt-2 p-2 rounded bg-body-tertiary">{{ uri_config }}</div>
+                    </details>
                 </div>
             </div>
             {% endif %}
         </div>
     </div>
+    {% endif %}
 </div>
 {% endblock %}
