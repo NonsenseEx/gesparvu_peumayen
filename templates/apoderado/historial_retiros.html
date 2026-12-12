@@ -1,20 +1,19 @@
 {% extends "base.html" %}
 
-{% block title %}Historial de Retiros - GESPARVU{% endblock %}
+{% block title %}Historial de retiros - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid" style="max-width: 1200px;">
+    <div class="ap-page-header">
         <div>
-            <h2 class="fw-bold mb-1">
+            <h1 class="ap-page-title">
                 <i class="bi bi-clock-history text-primary me-2"></i>Historial de retiros
-            </h2>
-            <p class="text-muted mb-0">
-                Retiros de tus párvulos, ya sea que los hayas realizado tú o un autorizado.
-                {% if sin_leer %}<span class="badge bg-danger ms-1">{{ sin_leer }} sin leer</span>{% endif %}
-            </p>
+                {% if sin_leer %}<span class="badge bg-danger ms-2" style="font-size:.85rem; vertical-align:middle;">{{ sin_leer }} nuevo{{ sin_leer|pluralize:"s" }}</span>{% endif %}
+            </h1>
+            <p class="ap-page-sub">Aquí puede ver cuándo y quién retiró a sus párvulos.</p>
         </div>
-        {% if sin_leer %}
+        <div class="d-flex gap-2 flex-wrap">
+            {% if sin_leer %}
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="periodo" value="{{ periodo_actual.pk|default:'' }}">
@@ -23,143 +22,151 @@
                 <input type="hidden" name="hasta" value="{{ hasta|default:'' }}">
                 <input type="hidden" name="sala" value="{{ sala_seleccionada|default:'' }}">
                 <input type="hidden" name="parvulo" value="{{ parvulo_seleccionado|default:'' }}">
-                <button type="submit" name="marcar_leidos" value="1" class="btn btn-outline-primary">
-                    <i class="bi bi-check2-all me-2"></i>Marcar todo como leído
+                <button type="submit" name="marcar_leidos" value="1" class="btn btn-primary ap-btn">
+                    <i class="bi bi-check2-all me-1"></i>Marcar todo como leído
                 </button>
             </form>
-        {% endif %}
-    </div>
-
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <form method="get" class="row g-3 align-items-end">
-                {% if periodo_actual %}
-                    <input type="hidden" name="periodo" value="{{ periodo_actual.pk }}">
-                {% endif %}
-                <div class="col-md-2">
-                    <label for="tipo" class="form-label fw-bold">Origen</label>
-                    <select name="tipo" id="tipo" class="form-select">
-                        <option value="todos" {% if tipo_seleccionado == 'todos' %}selected{% endif %}>Todos</option>
-                        <option value="titular" {% if tipo_seleccionado == 'titular' %}selected{% endif %}>Titular</option>
-                        <option value="autorizado" {% if tipo_seleccionado == 'autorizado' %}selected{% endif %}>Autorizado</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label for="sala" class="form-label fw-bold">Sala</label>
-                    <select name="sala" id="sala" class="form-select">
-                        <option value="">Todas</option>
-                        {% for valor, etiqueta in salas_disponibles %}
-                            <option value="{{ valor }}" {% if sala_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label for="parvulo" class="form-label fw-bold">Párvulo</label>
-                    <select name="parvulo" id="parvulo" class="form-select">
-                        <option value="">Todos</option>
-                        {% for parvulo_opcion in parvulos %}
-                            <option value="{{ parvulo_opcion.pk }}" {% if parvulo_seleccionado == parvulo_opcion.pk|stringformat:"s" %}selected{% endif %}>
-                                {{ parvulo_opcion.nombre }} {{ parvulo_opcion.apellido }}
-                            </option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label for="desde" class="form-label fw-bold">Desde</label>
-                    <input type="date" name="desde" id="desde" class="form-control" value="{{ desde|default:'' }}">
-                </div>
-                <div class="col-md-2">
-                    <label for="hasta" class="form-label fw-bold">Hasta</label>
-                    <input type="date" name="hasta" id="hasta" class="form-control" value="{{ hasta|default:'' }}">
-                </div>
-                <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary flex-grow-1">
-                        <i class="bi bi-funnel me-1"></i>Filtrar
-                    </button>
-                    <a href="{% url 'apoderado:historial_retiros' %}?periodo={{ periodo_actual.pk|default:'' }}" class="btn btn-outline-secondary" title="Limpiar filtros">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </a>
-                </div>
-            </form>
+            {% endif %}
+            <a href="{% url 'apoderado:dashboard' %}" class="btn btn-outline-secondary ap-btn">
+                <i class="bi bi-arrow-left me-1"></i>Volver al inicio
+            </a>
         </div>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3 d-flex justify-content-between align-items-center">
-            <h5 class="card-title fw-bold mb-0">Movimientos registrados</h5>
-            <span class="badge bg-secondary">{{ retiros|length }} resultado{{ retiros|pluralize:"s" }}</span>
+    <div class="ap-card ap-card-pad mb-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <i class="bi bi-funnel-fill text-primary"></i>
+            <h2 class="fw-bold mb-0" style="font-size:1.1rem;">Filtrar retiros</h2>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Párvulo</th>
-                            <th>Fecha</th>
-                            <th>Hora</th>
-                            <th>Retirado por</th>
-                            <th>Tipo</th>
-                            <th>Recepcionista</th>
-                            <th>Validación</th>
-                            <th>Firma</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for retiro in retiros %}
-                        <tr>
-                            <td>
-                                <div class="fw-bold">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</div>
-                                <span class="text-muted small">RUN {{ retiro.parvulo.rut }}</span>
-                            </td>
-                            <td>{{ retiro.fecha_hora|date:"d/m/Y" }}</td>
-                            <td>{{ retiro.fecha_hora|date:"H:i" }}</td>
-                            <td>
-                                <div>{{ retiro.retirado_por.nombres }} {{ retiro.retirado_por.apellidos }}</div>
-                                <span class="text-muted small">RUN {{ retiro.retirado_por.rut }}</span>
-                            </td>
-                            <td>
-                                <span class="badge {% if retiro.retiro_del_titular %}bg-primary{% else %}bg-info text-dark{% endif %}">
-                                    {% if retiro.retiro_del_titular %}Titular{% else %}Autorizado{% endif %}
-                                </span>
-                                {% if retiro.aviso and not retiro.aviso.leido %}
-                                    <span class="badge bg-danger">Nuevo</span>
-                                    <form method="post" action="{% url 'apoderado:aviso_marcar_leido' retiro.aviso.pk %}" class="d-inline">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger mt-1">
-                                            <i class="bi bi-check2 me-1"></i>Marcar leído
-                                        </button>
-                                    </form>
-                                {% endif %}
-                            </td>
-                            <td>{{ retiro.recepcionista.get_full_name|default:retiro.recepcionista.username }}</td>
-                            <td>{{ retiro.get_metodo_validacion_display }}</td>
-                            <td>
+        <form method="get" class="row g-3 align-items-end ap-form-wrap">
+            {% if periodo_actual %}
+                <input type="hidden" name="periodo" value="{{ periodo_actual.pk }}">
+            {% endif %}
+            <div class="col-md-6 col-lg-2">
+                <label for="tipo" class="form-label">Quién retiró</label>
+                <select name="tipo" id="tipo" class="form-select">
+                    <option value="todos" {% if tipo_seleccionado == 'todos' %}selected{% endif %}>Todos</option>
+                    <option value="titular" {% if tipo_seleccionado == 'titular' %}selected{% endif %}>Apoderado titular</option>
+                    <option value="autorizado" {% if tipo_seleccionado == 'autorizado' %}selected{% endif %}>Persona autorizada</option>
+                </select>
+            </div>
+            <div class="col-md-6 col-lg-2">
+                <label for="sala" class="form-label">Sala</label>
+                <select name="sala" id="sala" class="form-select">
+                    <option value="">Todas las salas</option>
+                    {% for valor, etiqueta in salas_disponibles %}
+                        <option value="{{ valor }}" {% if sala_seleccionada == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6 col-lg-3">
+                <label for="parvulo" class="form-label">Párvulo</label>
+                <select name="parvulo" id="parvulo" class="form-select">
+                    <option value="">Todos los párvulos</option>
+                    {% for parvulo_opcion in parvulos %}
+                        <option value="{{ parvulo_opcion.pk }}" {% if parvulo_seleccionado == parvulo_opcion.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ parvulo_opcion.nombre }} {{ parvulo_opcion.apellido }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6 col-lg-2">
+                <label for="desde" class="form-label">Desde</label>
+                <input type="date" name="desde" id="desde" class="form-control" value="{{ desde|default:'' }}">
+            </div>
+            <div class="col-md-6 col-lg-2">
+                <label for="hasta" class="form-label">Hasta</label>
+                <input type="date" name="hasta" id="hasta" class="form-control" value="{{ hasta|default:'' }}">
+            </div>
+            <div class="col-md-6 col-lg-1 d-flex gap-2">
+                <button type="submit" class="btn btn-primary ap-btn w-100" aria-label="Buscar">
+                    <i class="bi bi-search"></i><span class="d-lg-none ms-1">Buscar</span>
+                </button>
+            </div>
+        </form>
+        <div class="mt-2">
+            <a href="{% url 'apoderado:historial_retiros' %}?periodo={{ periodo_actual.pk|default:'' }}" class="btn btn-link px-0 text-decoration-none">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Limpiar filtros
+            </a>
+        </div>
+    </div>
+
+    <div class="ap-card">
+        <div class="ap-card-pad border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-color:var(--bs-border-color)!important;">
+            <h2 class="fw-bold mb-0" style="font-size:1.15rem;">Retiros registrados</h2>
+            <span class="badge bg-secondary-subtle text-secondary border px-3 py-2">{{ retiros|length }} resultado{{ retiros|pluralize:"s" }}</span>
+        </div>
+
+        {% for retiro in retiros %}
+        <div class="ap-list-item">
+            <div class="d-flex flex-column flex-lg-row justify-content-between gap-3">
+                <div class="d-flex gap-3">
+                    <div class="ap-icon-bubble bg-primary-subtle text-primary" style="width:46px;height:46px;">
+                        <i class="bi bi-box-arrow-right"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <span class="fw-bold" style="font-size:1.08rem;">{{ retiro.parvulo.nombre }} {{ retiro.parvulo.apellido }}</span>
+                            <span class="badge {% if retiro.retiro_del_titular %}bg-primary{% else %}bg-info text-dark{% endif %}">
+                                {% if retiro.retiro_del_titular %}Retirado por titular{% else %}Retirado por autorizado{% endif %}
+                            </span>
+                            {% if retiro.aviso and not retiro.aviso.leido %}
+                                <span class="badge bg-danger">Nuevo</span>
+                            {% endif %}
+                        </div>
+                        <div class="text-secondary mb-2">
+                            <i class="bi bi-calendar3 me-1"></i>{{ retiro.fecha_hora|date:"d/m/Y" }}
+                            <span class="mx-1">·</span>
+                            <i class="bi bi-clock me-1"></i>{{ retiro.fecha_hora|date:"H:i" }} hrs
+                        </div>
+                        <div class="row g-2 small">
+                            <div class="col-12 col-md-6">
+                                <span class="text-secondary">Retiró:</span>
+                                <span class="fw-semibold">{{ retiro.retirado_por.nombres }} {{ retiro.retirado_por.apellidos }}</span>
+                                <span class="text-secondary">(RUN {{ retiro.retirado_por.rut }})</span>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <span class="text-secondary">Recepción:</span>
+                                <span class="fw-semibold">{{ retiro.recepcionista.get_full_name|default:retiro.recepcionista.username }}</span>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <span class="text-secondary">Validación:</span>
+                                <span class="fw-semibold">{{ retiro.get_metodo_validacion_display }}</span>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <span class="text-secondary">Firma:</span>
                                 {% if retiro.firma_digital %}
-                                    <a href="{{ retiro.firma_digital.url }}" target="_blank" rel="noopener"
-                                       class="btn btn-sm btn-outline-secondary" title="Ver firma">
-                                        <i class="bi bi-pen"></i>
+                                    <a href="{{ retiro.firma_digital.url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1">
+                                        <i class="bi bi-pen me-1"></i>Ver firma
                                     </a>
-                                    <span class="text-muted small" title="{{ retiro.hash_firma }}">
-                                        {{ retiro.hash_firma|slice:":10" }}…
-                                    </span>
+                                    <span class="text-secondary ms-1">{{ retiro.hash_firma|slice:":10" }}…</span>
                                 {% else %}
-                                    <span class="text-muted">Sin firma</span>
+                                    <span class="text-secondary">Sin firma</span>
                                 {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="8" class="text-center text-muted py-5">
-                                <i class="bi bi-inbox fs-3 d-block mb-2"></i>
-                                No hay retiros que coincidan con el filtro.
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-start gap-2 flex-shrink-0">
+                    {% if retiro.aviso and not retiro.aviso.leido %}
+                    <form method="post" action="{% url 'apoderado:aviso_marcar_leido' retiro.aviso.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn btn-outline-success ap-btn btn-sm">
+                            <i class="bi bi-check2 me-1"></i>Marcar como leído
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
             </div>
         </div>
+        {% empty %}
+        <div class="ap-empty">
+            <i class="bi bi-inbox"></i>
+            <div class="fw-semibold" style="font-size:1.05rem;">No se encontraron retiros</div>
+            <div>Pruebe cambiando los filtros o el período.</div>
+        </div>
+        {% endfor %}
     </div>
 </div>
 {% endblock %}

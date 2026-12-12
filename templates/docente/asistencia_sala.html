@@ -3,24 +3,23 @@
 {% block title %}Asistencia por Sala - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container-fluid px-4">
+    <div class="ap-page-header">
         <div>
-            <h2 class="mb-1"><i class="bi bi-calendar2-check text-primary me-2"></i>Asistencia por Sala</h2>
-            <p class="text-muted mb-0">
-                Fecha: {{ fecha|date:"d/m/Y" }} · Párvulos visibles: {{ total_parvulos }}
-            </p>
+            <h1 class="ap-page-title"><i class="bi bi-calendar2-check"></i>Asistencia por sala</h1>
+            <p class="ap-page-sub">Fecha: {{ fecha|date:"d/m/Y" }} · Párvulos visibles: {{ total_parvulos }}</p>
         </div>
-        <a href="{% url 'docente:dashboard' %}" class="btn btn-outline-secondary">
+        <a href="{% url 'docente:dashboard' %}" class="btn btn-outline-secondary ap-btn">
             <i class="bi bi-arrow-left me-1"></i>Volver al panel
         </a>
     </div>
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
+    <div class="ap-card mb-4">
+        <div class="ap-card-header"><h2 class="ap-card-title"><i class="bi bi-funnel"></i>Seleccionar sala</h2></div>
+        <div class="ap-card-body">
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-md-4">
-                    <label for="nivel" class="form-label fw-bold">Nivel / Categoría</label>
+                    <label for="nivel" class="form-label fw-semibold">Nivel / categoría</label>
                     <select name="nivel" id="nivel" class="form-select">
                         <option value="">Selecciona un nivel</option>
                         {% for valor, etiqueta in niveles %}
@@ -29,7 +28,7 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <label for="sala" class="form-label fw-semibold">Sala</label>
                     <select name="sala" id="sala" class="form-select">
                         <option value="">Todas las salas</option>
                         {% for valor, etiqueta in salas %}
@@ -38,10 +37,10 @@
                     </select>
                 </div>
                 <div class="col-md-5 d-flex gap-2">
-                    <button type="submit" class="btn btn-outline-primary flex-grow-1">
-                        <i class="bi bi-funnel me-1"></i>Ver sala
+                    <button type="submit" class="btn btn-primary ap-btn flex-grow-1">
+                        <i class="bi bi-search me-1"></i>Ver sala
                     </button>
-                    <a href="{% url 'docente:asistencia_sala' %}" class="btn btn-outline-secondary" title="Limpiar filtros">
+                    <a href="{% url 'docente:asistencia_sala' %}" class="btn btn-outline-secondary ap-btn" title="Limpiar filtros">
                         <i class="bi bi-arrow-counterclockwise"></i>
                     </a>
                 </div>
@@ -49,20 +48,20 @@
         </div>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h5 class="fw-bold mb-0">Marcaje de asistencia</h5>
+    <div class="ap-card">
+        <div class="ap-card-header">
+            <h2 class="ap-card-title"><i class="bi bi-clipboard2-check"></i>Marcaje de asistencia</h2>
             <span class="text-muted small">Marca quienes asistieron; los demás quedarán como ausentes.</span>
         </div>
-        <div class="card-body p-0">
+        <div class="ap-card-body p-0">
             {% if filas %}
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="nivel" value="{{ nivel_seleccionado }}">
                 <input type="hidden" name="sala" value="{{ sala_seleccionada }}">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
+                    <table class="table ap-table ap-attendance-table align-middle mb-0">
+                        <thead>
                             <tr>
                                 <th>Presente</th>
                                 <th>Párvulo</th>
@@ -88,34 +87,26 @@
                                     </label>
                                 </td>
                                 <td>
-                                    <div class="fw-bold">
-                                        <i class="bi bi-person-fill text-secondary me-2"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}
-                                    </div>
+                                    <div class="fw-semibold"><i class="bi bi-person-fill text-primary me-2"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}</div>
                                     {% if parvulo.detalles_medicos %}
-                                        <span class="badge bg-danger-subtle text-danger">
-                                            <i class="bi bi-exclamation-triangle me-1"></i>Cuidados especiales
-                                        </span>
+                                        <span class="badge text-bg-danger mt-1"><i class="bi bi-exclamation-triangle me-1"></i>Cuidados especiales</span>
                                     {% endif %}
                                 </td>
-                                <td>{{ parvulo.rut }}</td>
+                                <td class="text-muted">{{ parvulo.rut }}</td>
                                 <td>{{ parvulo.get_sala_nivel_display }}</td>
-                                <td>
-                                    <span class="badge bg-primary-subtle text-primary">
-                                        {{ parvulo.get_sala_display|default:"Sin sala" }}
-                                    </span>
-                                </td>
-                                <td>{{ parvulo.apoderado_titular.nombres|default:"Sin titular" }}</td>
+                                <td><span class="badge text-bg-light border">{{ parvulo.get_sala_display|default:"Sin sala" }}</span></td>
+                                <td class="text-muted">{{ parvulo.apoderado_titular.nombres|default:"Sin titular" }}</td>
                                 <td>
                                     {% if fila.estado == 'PRESENTE' %}
-                                        <span class="badge bg-success">Presente</span>
+                                        <span class="badge text-bg-success">Presente</span>
                                     {% elif fila.estado == 'AUSENTE' %}
-                                        <span class="badge bg-secondary">Ausente</span>
+                                        <span class="badge text-bg-secondary">Ausente</span>
                                     {% else %}
-                                        <span class="badge bg-light text-dark">Sin registro</span>
+                                        <span class="badge text-bg-light border">Sin registro</span>
                                     {% endif %}
                                 </td>
                                 <td class="text-end">
-                                    <a href="{% url 'docente:ficha_parvulo' parvulo.id %}" class="btn btn-sm btn-outline-primary">
+                                    <a href="{% url 'docente:ficha_parvulo' parvulo.id %}" class="btn btn-sm btn-outline-primary ap-btn">
                                         <i class="bi bi-eye"></i> Ver ficha
                                     </a>
                                 </td>
@@ -125,19 +116,48 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="card-footer bg-body d-flex justify-content-end">
-                    <button type="submit" class="btn btn-success">
+                <div class="p-3 border-top d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary ap-btn px-4">
                         <i class="bi bi-check2-square me-1"></i>Guardar asistencia
                     </button>
                 </div>
             </form>
             {% else %}
-            <div class="text-center text-muted py-5">
-                <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-                Selecciona un nivel y una sala para ver sus párvulos.
+            <div class="ap-empty">
+                <div class="ap-empty-icon"><i class="bi bi-calendar2-week"></i></div>
+                <div class="ap-empty-title">Selecciona una sala</div>
+                <div class="ap-empty-text">Elige un nivel y una sala para ver sus párvulos y marcar asistencia.</div>
             </div>
             {% endif %}
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const tabla = document.querySelector('.ap-attendance-table');
+    if (!tabla) {
+        return;
+    }
+
+    function esInteractivo(elemento) {
+        return elemento.closest('a, button, input, label, select, textarea');
+    }
+
+    tabla.querySelectorAll('tbody tr').forEach(function (fila) {
+        fila.addEventListener('click', function (evento) {
+            if (esInteractivo(evento.target)) {
+                return;
+            }
+            const casilla = fila.querySelector('input[type="checkbox"][name="presentes"]');
+            if (!casilla || casilla.disabled) {
+                return;
+            }
+            casilla.checked = !casilla.checked;
+        });
+    });
+})();
+</script>
 {% endblock %}

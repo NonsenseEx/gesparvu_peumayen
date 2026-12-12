@@ -170,13 +170,13 @@
 <div class="tab-content">
     <div class="tab-pane fade show active" id="tab-contactos" role="tabpanel">
         <div class="row g-3">
-            <div class="col-xl-8">
-                <div class="admin-panel mb-3">
+            <div class="col-xl-8 d-flex">
+                <div class="admin-panel mb-3 w-100 d-flex flex-column contactos-panel">
                     <div class="admin-panel-head">
                         <h2 class="admin-panel-title"><i class="bi bi-people me-2 text-primary"></i>Contactos por párvulo</h2>
                         <span class="admin-chip">{{ parvulos|length }} párvulo(s)</span>
                     </div>
-                    <div class="admin-panel-body border-bottom">
+                    <div class="admin-panel-body border-bottom flex-shrink-0">
                         <form method="get" action="{% url 'administrador:emergencia' %}" class="row g-2 align-items-end">
                             {% if periodo_seleccionado %}
                                 <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk }}">
@@ -209,8 +209,8 @@
                             </div>
                         </form>
                     </div>
-                    <div class="admin-panel-body admin-panel-body--flush">
-                        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+                    <div class="admin-panel-body admin-panel-body--flush flex-grow-1 d-flex flex-column contactos-list-body">
+                        <div class="table-responsive contactos-list flex-grow-1">
                             <table class="table table-sm align-middle mb-0">
                                 <thead class="table-light sticky-top">
                                     <tr>
@@ -523,6 +523,21 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block admin_extra_css %}
+<style>
+    /* La tarjeta de contactos llena su alto disponible y la lista llega hasta el borde. */
+    .contactos-panel { min-height: 0; }
+    .contactos-list-body { min-height: 0; }
+    .contactos-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    @media (min-width: 1200px) {
+        .contactos-panel { max-height: calc(100vh - 13rem); }
+    }
+    @media (max-width: 1199.98px) {
+        .contactos-list { max-height: 65vh; }
+    }
+</style>
 {% endblock %}
 
 {% block extra_js %}

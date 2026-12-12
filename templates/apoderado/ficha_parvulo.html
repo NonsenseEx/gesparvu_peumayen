@@ -3,37 +3,48 @@
 {% block title %}Ficha de {{ parvulo.nombre }} {{ parvulo.apellido }} - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <div class="d-flex align-items-center gap-3">
+<div class="container-fluid" style="max-width: 1200px;">
+    <div class="ap-page-header">
+        <div class="d-flex align-items-start gap-3">
             {% if parvulo.foto %}
-                <img src="{{ parvulo.foto.url }}" alt="Foto del párvulo"
-                     class="rounded-circle border shadow-sm" style="width: 72px; height: 72px; object-fit: cover;">
+                <img src="{{ parvulo.foto.url }}" alt="Foto de {{ parvulo.nombre }}"
+                     class="rounded-circle border shadow-sm flex-shrink-0" style="width: 84px; height: 84px; object-fit: cover;">
             {% else %}
-                <i class="bi bi-person-circle text-secondary" style="font-size: 4rem;"></i>
+                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width:84px;height:84px;font-size:2.5rem;">
+                    <i class="bi bi-person-fill"></i>
+                </div>
             {% endif %}
             <div>
-                <h2 class="fw-bold mb-1">
-                    <i class="bi bi-file-person text-primary me-2"></i>{{ parvulo.nombre }} {{ parvulo.apellido }}
-                </h2>
-                <p class="text-muted mb-0">
+                <p class="ap-soft-label mb-1">Ficha del párvulo</p>
+                <h1 class="ap-page-title">{{ parvulo.nombre }} {{ parvulo.apellido }}</h1>
+                <p class="ap-page-sub">
                     {{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }} · RUN {{ parvulo.rut }}
                 </p>
+                <div class="mt-2">
+                    <span class="ap-status-pill
+                        {% if parvulo.estado_actual == 'PRESENTE' %}bg-success-subtle text-success
+                        {% elif parvulo.estado_actual == 'RETIRADO' %}bg-secondary-subtle text-secondary
+                        {% elif parvulo.estado_actual == 'EN_VERIFICACION' %}bg-warning-subtle text-warning-emphasis
+                        {% else %}bg-danger-subtle text-danger{% endif %}">
+                        <i class="bi {% if parvulo.estado_actual == 'PRESENTE' %}bi-check-circle-fill{% elif parvulo.estado_actual == 'RETIRADO' %}bi-house-door-fill{% elif parvulo.estado_actual == 'EN_VERIFICACION' %}bi-hourglass-split{% else %}bi-x-circle-fill{% endif %}"></i>
+                        {% if parvulo.estado_actual == 'PRESENTE' %}Está en el jardín
+                        {% elif parvulo.estado_actual == 'RETIRADO' %}Ya fue retirado/a
+                        {% elif parvulo.estado_actual == 'EN_VERIFICACION' %}Retiro en verificación
+                        {% else %}Ausente{% endif %}
+                    </span>
+                </div>
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'apoderado:dashboard' %}#mis-parvulos" class="btn btn-outline-secondary">
+            <a href="{% url 'apoderado:dashboard' %}#mis-parvulos" class="btn btn-outline-secondary ap-btn">
                 <i class="bi bi-arrow-left me-1"></i>Volver
             </a>
-            <a href="{% url 'apoderado:editar_parvulo' parvulo.id %}" class="btn btn-outline-primary">
+            <a href="{% url 'apoderado:editar_parvulo' parvulo.id %}" class="btn btn-primary ap-btn">
                 <i class="bi bi-pencil-square me-1"></i>Editar ficha
             </a>
             {% if es_titular %}
-                <a href="{% url 'apoderado:informacion_importante_parvulo' parvulo.id %}" class="btn btn-primary">
-                    <i class="bi bi-megaphone me-1"></i>Información importante
-                </a>
-                <a href="{% url 'apoderado:autorizados_parvulo' parvulo.id %}" class="btn btn-outline-info">
-                    <i class="bi bi-person-check me-1"></i>Autorizados
+                <a href="{% url 'apoderado:informacion_importante_parvulo' parvulo.id %}" class="btn btn-outline-primary ap-btn">
+                    <i class="bi bi-megaphone me-1"></i>Enviar información importante
                 </a>
             {% endif %}
         </div>
@@ -41,186 +52,199 @@
 
     <div class="row g-4">
         <div class="col-lg-6">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-body border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-person-vcard text-primary me-2"></i>Datos personales</h5>
+            <div class="ap-card h-100">
+                <div class="ap-card-pad border-bottom d-flex align-items-center gap-3" style="border-color:var(--bs-border-color)!important;">
+                    <div class="ap-icon-bubble bg-primary-subtle text-primary"><i class="bi bi-person-vcard-fill"></i></div>
+                    <div>
+                        <h2 class="fw-bold mb-0" style="font-size:1.2rem;">Datos del párvulo</h2>
+                        <p class="text-secondary mb-0 small">Información personal y de sala.</p>
+                    </div>
                 </div>
-                <div class="card-body">
-                    <dl class="row mb-0">
-                        <dt class="col-sm-5">Nombre completo</dt>
-                        <dd class="col-sm-7">{{ parvulo.nombre }} {{ parvulo.apellido }}</dd>
-                        <dt class="col-sm-5">RUN</dt>
-                        <dd class="col-sm-7">{{ parvulo.rut }}</dd>
-                        <dt class="col-sm-5">Fecha de nacimiento</dt>
-                        <dd class="col-sm-7">{{ parvulo.fecha_nacimiento|date:"d/m/Y" }} ({{ parvulo.edad }} años)</dd>
-                        <dt class="col-sm-5">Nivel / Sala</dt>
-                        <dd class="col-sm-7">{{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }}</dd>
-                        <dt class="col-sm-5">Estado</dt>
-                        <dd class="col-sm-7">
-                            <span class="badge
-                                {% if parvulo.estado_actual == 'PRESENTE' %}bg-success
-                                {% elif parvulo.estado_actual == 'RETIRADO' %}bg-secondary
-                                {% elif parvulo.estado_actual == 'EN_VERIFICACION' %}bg-warning text-dark
-                                {% else %}bg-danger{% endif %}">
-                                {{ parvulo.get_estado_actual_display }}
-                            </span>
-                        </dd>
+                <div class="ap-card-pad">
+                    <dl class="row mb-0" style="row-gap:.6rem;">
+                        <dt class="col-sm-5 text-secondary">Nombre completo</dt>
+                        <dd class="col-sm-7 fw-semibold mb-0">{{ parvulo.nombre }} {{ parvulo.apellido }}</dd>
+                        <dt class="col-sm-5 text-secondary">RUN</dt>
+                        <dd class="col-sm-7 mb-0">{{ parvulo.rut }}</dd>
+                        <dt class="col-sm-5 text-secondary">Fecha de nacimiento</dt>
+                        <dd class="col-sm-7 mb-0">{{ parvulo.fecha_nacimiento|date:"d/m/Y" }} ({{ parvulo.edad }} años)</dd>
+                        <dt class="col-sm-5 text-secondary">Nivel / Sala</dt>
+                        <dd class="col-sm-7 mb-0">{{ parvulo.get_sala_nivel_display }} · {{ parvulo.get_sala_display|default:"Sin sala" }}</dd>
                     </dl>
                 </div>
             </div>
         </div>
 
         <div class="col-lg-6">
-            <div class="card shadow-sm h-100 border-danger-subtle">
-                <div class="card-header bg-danger-subtle border-0 pt-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-heart-pulse text-danger me-2"></i>Salud y contacto de emergencia</h5>
+            <div class="ap-card h-100" style="border-color: rgba(220,53,69,.25);">
+                <div class="ap-card-pad border-bottom d-flex align-items-center gap-3" style="border-color:rgba(220,53,69,.2)!important; background: rgba(220,53,69,.04);">
+                    <div class="ap-icon-bubble bg-danger-subtle text-danger"><i class="bi bi-heart-pulse-fill"></i></div>
+                    <div>
+                        <h2 class="fw-bold mb-0" style="font-size:1.2rem;">Salud y contacto de emergencia</h2>
+                        <p class="text-secondary mb-0 small">Información importante para el cuidado del párvulo.</p>
+                    </div>
                 </div>
-                <div class="card-body">
-                    <h6 class="fw-bold small text-uppercase text-muted">Alergias o condiciones</h6>
-                    <p class="mb-3">
+                <div class="ap-card-pad">
+                    <p class="ap-soft-label mb-2">Alergias o condiciones importantes</p>
+                    <div class="p-3 rounded-3 mb-3" style="background:var(--bs-tertiary-bg);">
                         {% if parvulo.detalles_medicos %}
                             {{ parvulo.detalles_medicos|linebreaksbr }}
                         {% else %}
-                            <span class="text-muted">Sin antecedentes registrados.</span>
+                            <span class="text-secondary"><i class="bi bi-check2-circle me-1"></i>No hay antecedentes registrados.</span>
                         {% endif %}
-                    </p>
-                    <dl class="row mb-0">
-                        <dt class="col-sm-5">Contacto</dt>
-                        <dd class="col-sm-7">{{ parvulo.contacto_emergencia_nombre|default:parvulo.apoderado_titular.nombres|default:"No registrado" }}</dd>
-                        <dt class="col-sm-5">Teléfono</dt>
-                        <dd class="col-sm-7">{{ parvulo.contacto_emergencia_telefono|default:parvulo.apoderado_titular.telefono_contacto|default:"No registrado" }}</dd>
-                        <dt class="col-sm-5">Parentesco</dt>
-                        <dd class="col-sm-7">{{ parvulo.contacto_emergencia_parentesco|default:"No registrado" }}</dd>
+                    </div>
+                    <dl class="row mb-0" style="row-gap:.6rem;">
+                        <dt class="col-sm-5 text-secondary">Contacto de emergencia</dt>
+                        <dd class="col-sm-7 fw-semibold mb-0">{{ parvulo.contacto_emergencia_nombre|default:parvulo.apoderado_titular.nombres|default:"No registrado" }}</dd>
+                        <dt class="col-sm-5 text-secondary">Teléfono</dt>
+                        <dd class="col-sm-7 mb-0">{{ parvulo.contacto_emergencia_telefono|default:parvulo.apoderado_titular.telefono_contacto|default:"No registrado" }}</dd>
+                        <dt class="col-sm-5 text-secondary">Parentesco</dt>
+                        <dd class="col-sm-7 mb-0">{{ parvulo.contacto_emergencia_parentesco|default:"No registrado" }}</dd>
                     </dl>
                 </div>
             </div>
         </div>
 
-        <!-- Información enviada por el titular: el docente la ve en su ficha. -->
         <div class="col-12">
-            <div class="card shadow-sm border-primary-subtle">
-                <div class="card-header bg-primary-subtle border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <h5 class="fw-bold mb-0">
-                        <i class="bi bi-megaphone me-2 text-primary"></i>Información importante enviada al docente
-                    </h5>
+            <div class="ap-card">
+                <div class="ap-card-pad border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3" style="border-color:var(--bs-border-color)!important;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="ap-icon-bubble bg-primary-subtle text-primary"><i class="bi bi-megaphone-fill"></i></div>
+                        <div>
+                            <h2 class="fw-bold mb-0" style="font-size:1.2rem;">Mensajes enviados a la educadora</h2>
+                            <p class="text-secondary mb-0 small">Información importante que usted ha enviado sobre el párvulo.</p>
+                        </div>
+                    </div>
                     {% if es_titular %}
-                        <a href="{% url 'apoderado:informacion_importante_parvulo' parvulo.id %}" class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-plus-lg me-1"></i>Agregar información
+                        <a href="{% url 'apoderado:informacion_importante_parvulo' parvulo.id %}" class="btn btn-outline-primary ap-btn">
+                            <i class="bi bi-plus-lg me-1"></i>Nuevo mensaje
                         </a>
                     {% endif %}
                 </div>
-                <div class="card-body p-0">
-                    <ul class="list-group list-group-flush">
-                        {% for informacion in informaciones %}
-                        <li class="list-group-item py-3">
-                            <div class="d-flex flex-wrap justify-content-between gap-3">
-                                <div>
-                                    <div class="d-flex align-items-center gap-2 mb-1">
-                                        <span class="badge bg-primary">Apoderado</span>
-                                        <strong>{{ informacion.asunto }}</strong>
-                                        <span class="text-muted small">
-                                            {{ informacion.fecha|date:"d/m/Y" }} · {{ informacion.hora|time:"H:i" }}
-                                        </span>
-                                    </div>
-                                    <p class="mb-0">{{ informacion.descripcion|linebreaksbr }}</p>
-                                </div>
-                            </div>
-                        </li>
-                        {% empty %}
-                        <li class="list-group-item text-center text-muted py-4">
-                            No has enviado información importante para este párvulo.
-                        </li>
-                        {% endfor %}
-                    </ul>
+                <div>
+                    {% for informacion in informaciones %}
+                    <div class="ap-list-item">
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <span class="fw-bold">{{ informacion.asunto }}</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Enviado</span>
+                        </div>
+                        <p class="mb-2" style="line-height:1.55;">{{ informacion.descripcion|linebreaksbr }}</p>
+                        <div class="text-secondary small">
+                            <i class="bi bi-calendar3 me-1"></i>{{ informacion.fecha|date:"d/m/Y" }} a las {{ informacion.hora|time:"H:i" }} hrs
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="ap-empty">
+                        <i class="bi bi-chat-square-text"></i>
+                        <div class="fw-semibold">No ha enviado mensajes para este párvulo</div>
+                        <div>Si necesita avisar algo importante, use el botón “Nuevo mensaje”.</div>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
         </div>
 
-        <!-- Anotaciones del docente: solo el titular puede leerlas y acusar recibo. -->
         {% if es_titular %}
         <div class="col-12">
-            <div class="card shadow-sm border-warning-subtle">
-                <div class="card-header bg-warning-subtle border-0 pt-3">
-                    <h5 class="fw-bold mb-0">
-                        <i class="bi bi-journal-medical me-2 text-warning"></i>Anotaciones del docente
-                    </h5>
+            <div class="ap-card" style="border-color: rgba(255,193,7,.35);">
+                <div class="ap-card-pad border-bottom d-flex align-items-center gap-3" style="border-color:rgba(255,193,7,.3)!important; background: rgba(255,193,7,.06);">
+                    <div class="ap-icon-bubble bg-warning-subtle text-warning-emphasis"><i class="bi bi-journal-text"></i></div>
+                    <div>
+                        <h2 class="fw-bold mb-0" style="font-size:1.2rem;">Anotaciones de la educadora</h2>
+                        <p class="text-secondary mb-0 small">Mensajes de la educadora sobre el día a día del párvulo. Puede confirmar que los leyó.</p>
+                    </div>
                 </div>
-                <div class="card-body p-0">
-                    <ul class="list-group list-group-flush">
-                        {% for anotacion in anotaciones %}
-                        <li class="list-group-item py-3">
-                            <div class="d-flex flex-wrap justify-content-between gap-3">
-                                <div class="flex-grow-1">
-                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                        <span class="badge
-                                            {% if anotacion.gravedad == 'CRITICA' %}bg-danger
-                                            {% elif anotacion.gravedad == 'ALTA' %}bg-warning text-dark
-                                            {% elif anotacion.gravedad == 'MEDIA' %}bg-info text-dark
-                                            {% else %}bg-secondary{% endif %}">
-                                            {{ anotacion.get_gravedad_display }}
+                <div>
+                    {% for anotacion in anotaciones %}
+                    <div class="ap-list-item">
+                        <div class="d-flex flex-column flex-md-row justify-content-between gap-3">
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                                    <span class="badge
+                                        {% if anotacion.gravedad == 'CRITICA' %}bg-danger
+                                        {% elif anotacion.gravedad == 'ALTA' %}bg-warning text-dark
+                                        {% elif anotacion.gravedad == 'MEDIA' %}bg-info text-dark
+                                        {% else %}bg-secondary{% endif %}">
+                                        {{ anotacion.get_gravedad_display }}
+                                    </span>
+                                    <span class="text-secondary small">
+                                        <i class="bi bi-calendar3 me-1"></i>{{ anotacion.fecha|date:"d/m/Y" }} · {{ anotacion.hora|time:"H:i" }} hrs
+                                    </span>
+                                    {% if anotacion.estado == 'ACUSADA' %}
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                            <i class="bi bi-check2-circle me-1"></i>Usted confirmó lectura el {{ anotacion.acusada_en|date:"d/m/Y H:i" }}
                                         </span>
-                                        <strong class="small">
-                                            {{ anotacion.fecha|date:"d/m/Y" }} · {{ anotacion.hora|time:"H:i" }}
-                                        </strong>
-                                        {% if anotacion.estado == 'ACUSADA' %}
-                                            <span class="badge bg-success">Acusada el {{ anotacion.acusada_en|date:"d/m/Y H:i" }}</span>
-                                        {% else %}
-                                            <span class="badge bg-light text-dark">Pendiente de acuse</span>
-                                        {% endif %}
-                                    </div>
-                                    <p class="mb-1">{{ anotacion.descripcion|linebreaksbr }}</p>
-                                    {% if anotacion.sugerencia %}
-                                        <p class="text-muted small mb-0">
-                                            <i class="bi bi-lightbulb me-1"></i><strong>Sugerencia:</strong>
-                                            {{ anotacion.sugerencia|linebreaksbr }}
-                                        </p>
+                                    {% else %}
+                                        <span class="badge bg-light text-dark border">Pendiente de confirmar</span>
                                     {% endif %}
                                 </div>
-                                {% if anotacion.estado == 'PENDIENTE' %}
+                                <p class="mb-2" style="line-height:1.55;">{{ anotacion.descripcion|linebreaksbr }}</p>
+                                {% if anotacion.sugerencia %}
+                                    <div class="p-3 rounded-3 small" style="background:var(--bs-tertiary-bg);">
+                                        <i class="bi bi-lightbulb-fill text-warning me-1"></i><strong>Sugerencia de la educadora:</strong>
+                                        <span class="text-secondary">{{ anotacion.sugerencia|linebreaksbr }}</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            {% if anotacion.estado == 'PENDIENTE' %}
+                            <div class="flex-shrink-0">
                                 <form method="post" action="{% url 'apoderado:acusar_observacion' anotacion.pk %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="periodo" value="{{ periodo_seleccionado.pk|default:'' }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-success">
-                                        <i class="bi bi-check2-circle me-1"></i>Acusar recibo
+                                    <button type="submit" class="btn btn-success ap-btn">
+                                        <i class="bi bi-check2-circle me-1"></i>Confirmar que lo leí
                                     </button>
                                 </form>
-                                {% endif %}
                             </div>
-                        </li>
-                        {% empty %}
-                        <li class="list-group-item text-center text-muted py-4">
-                            No hay anotaciones del docente en este período.
-                        </li>
-                        {% endfor %}
-                    </ul>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="ap-empty">
+                        <i class="bi bi-journal-check"></i>
+                        <div class="fw-semibold">No hay anotaciones en este período</div>
+                        <div>Cuando la educadora escriba una anotación, la verá aquí.</div>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
         </div>
         {% endif %}
 
         <div class="col-12">
-            <div class="card shadow-sm">
-                <div class="card-header bg-body border-0 pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-person-check me-2 text-success"></i>Autorizados para retiro</h5>
+            <div class="ap-card">
+                <div class="ap-card-pad border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3" style="border-color:var(--bs-border-color)!important;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="ap-icon-bubble bg-success-subtle text-success"><i class="bi bi-person-check-fill"></i></div>
+                        <div>
+                            <h2 class="fw-bold mb-0" style="font-size:1.2rem;">Personas autorizadas para retirar</h2>
+                            <p class="text-secondary mb-0 small">Personas que pueden venir a retirar a este párvulo.</p>
+                        </div>
+                    </div>
                     {% if es_titular %}
-                        <a href="{% url 'apoderado:autorizados_parvulo' parvulo.id %}" class="btn btn-sm btn-outline-success">
-                            <i class="bi bi-gear me-1"></i>Gestionar autorizados
+                        <a href="{% url 'apoderado:autorizados_parvulo' parvulo.id %}" class="btn btn-outline-success ap-btn">
+                            <i class="bi bi-gear me-1"></i>Administrar personas autorizadas
                         </a>
                     {% endif %}
                 </div>
-                <div class="card-body p-0">
-                    <ul class="list-group list-group-flush">
-                        {% for autorizado in parvulo.terceros_autorizados.all %}
-                        <li class="list-group-item py-3">
-                            <strong>{{ autorizado.nombres }} {{ autorizado.apellidos }}</strong>
-                            <span class="text-muted small">· RUN {{ autorizado.rut }} · Puede retirar al párvulo</span>
-                        </li>
-                        {% empty %}
-                        <li class="list-group-item text-center text-muted py-4">
-                            No hay terceros autorizados registrados.
-                        </li>
-                        {% endfor %}
-                    </ul>
+                <div>
+                    {% for autorizado in parvulo.terceros_autorizados.all %}
+                    <div class="ap-list-item d-flex align-items-center gap-3">
+                        <div class="rounded-circle bg-secondary-subtle text-secondary d-flex align-items-center justify-content-center" style="width:44px;height:44px;font-size:1.3rem;">
+                            <i class="bi bi-person-fill"></i>
+                        </div>
+                        <div>
+                            <div class="fw-semibold">{{ autorizado.nombres }} {{ autorizado.apellidos }}</div>
+                            <div class="text-secondary small">RUN {{ autorizado.rut }} · Puede retirar al párvulo</div>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="ap-empty">
+                        <i class="bi bi-person-x"></i>
+                        <div class="fw-semibold">No hay otras personas autorizadas</div>
+                        <div>Solo el apoderado titular puede retirar al párvulo.</div>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
         </div>

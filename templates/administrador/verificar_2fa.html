@@ -3,36 +3,35 @@
 {% block title %}Verificación en dos pasos - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container py-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6 col-lg-5">
-            <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white py-3">
-                    <h4 class="fw-bold mb-0">
-                        <i class="bi bi-shield-lock me-2"></i>Verificación en dos pasos
-                    </h4>
+<div class="container" style="max-width: 620px;">
+    <div class="row justify-content-center py-3 py-lg-4">
+        <div class="col-12">
+            <div class="ap-card ap-card-pad">
+                <div class="text-center mb-4">
+                    <div class="ap-icon-bubble bg-primary-subtle text-primary mx-auto mb-3" style="width:68px;height:68px;font-size:1.9rem;"><i class="bi bi-shield-lock-fill"></i></div>
+                    <p class="ap-soft-label mb-1">Seguridad</p>
+                    <h1 class="fw-bold mb-2" style="font-size:1.85rem;">Verificación en dos pasos</h1>
+                    <p class="text-secondary mb-0">Ingrese el código de 6 dígitos de su aplicación de autenticación para continuar como <strong>{{ usuario.get_full_name|default:usuario.username }}</strong>.</p>
                 </div>
-                <div class="card-body p-4">
-                    <p class="text-muted">
-                        Ingresa el código de 6 dígitos de tu app de autenticación
-                        (o uno de los códigos de respaldo) para continuar como
-                        <strong>{{ usuario.get_full_name|default:usuario.username }}</strong>.
-                    </p>
-                    <form method="post">
-                        {% csrf_token %}
-                        <div class="mb-3">
-                            <label for="codigo" class="form-label fw-bold">Código</label>
-                            <input type="text" name="codigo" id="codigo"
-                                   class="form-control form-control-lg text-center"
-                                   inputmode="numeric" autocomplete="one-time-code"
-                                   maxlength="10" required autofocus>
-                        </div>
-                        <button type="submit" class="btn btn-primary w-100">
-                            <i class="bi bi-check-circle me-2"></i>Verificar e ingresar
-                        </button>
-                    </form>
-                    <hr>
-                    <a href="{% url 'administrador:login' %}" class="btn btn-outline-secondary w-100">
+
+                <form method="post" class="ap-form-wrap">
+                    {% csrf_token %}
+                    <div class="mb-4">
+                        <label for="codigo" class="form-label">Código de verificación</label>
+                        <input type="text" name="codigo" id="codigo"
+                               class="form-control form-control-lg text-center fw-semibold"
+                               inputmode="numeric" autocomplete="one-time-code"
+                               maxlength="10" required autofocus placeholder="Ej: 123456"
+                               style="letter-spacing:.25em; font-size:1.4rem;">
+                        <div class="form-text">También puede usar uno de sus códigos de respaldo.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary ap-btn btn-lg w-100">
+                        <i class="bi bi-check-circle me-2"></i>Verificar y entrar
+                    </button>
+                </form>
+
+                <div class="text-center mt-4 pt-3 border-top">
+                    <a href="{% url 'administrador:login' %}" class="btn btn-outline-secondary ap-btn">
                         <i class="bi bi-arrow-left me-2"></i>Volver al inicio de sesión
                     </a>
                 </div>

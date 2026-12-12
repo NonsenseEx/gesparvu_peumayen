@@ -91,22 +91,22 @@
                             <td class="fw-semibold">{{ periodo.retiros_count }}</td>
                             <td>{{ periodo.novedades_count }} / {{ periodo.observaciones_count }}</td>
                             <td class="text-end">
-                                <div class="btn-group btn-group-sm">
+                                <div class="ap-table-actions">
                                     <a href="{% url 'administrador:dashboard' %}?periodo={{ periodo.pk }}"
-                                       class="btn btn-outline-primary">
+                                       class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-eye me-1"></i>Consultar
                                     </a>
                                     {% if periodo.estado != 'Activo' %}
                                     <form method="post" action="{% url 'administrador:periodo_activar' periodo.pk %}">
                                         {% csrf_token %}
-                                        <button type="submit" class="btn btn-outline-success"
+                                        <button type="submit" class="btn btn-sm btn-outline-success"
                                                 onclick="return confirm('¿Activar {{ periodo.etiqueta }}? los nuevos registros irán a ese período.');">
                                             <i class="bi bi-check2-circle me-1"></i>Activar
                                         </button>
                                     </form>
                                     {% endif %}
                                     <a href="{% url 'admin:administrador_periodoescolar_change' periodo.pk %}"
-                                       class="btn btn-outline-secondary" title="Editar en el admin">
+                                       class="btn btn-sm btn-outline-secondary" title="Editar en el admin">
                                         <i class="bi bi-pencil"></i>
                                     </a>
                                 </div>

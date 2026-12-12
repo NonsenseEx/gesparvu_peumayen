@@ -1,119 +1,138 @@
 {% extends "base.html" %}
 
-{% block title %}Notificaciones - GESPARVU{% endblock %}
+{% block title %}Mis avisos - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid" style="max-width: 1100px;">
+    <div class="ap-page-header">
         <div>
-            <h2 class="fw-bold mb-1">
-                <i class="bi bi-bell text-primary me-2"></i>Mis notificaciones
-            </h2>
-            <p class="text-muted mb-0">
-                Cambios internos de tu cuenta, fichas y autorizaciones.
-                {% if sin_leer %}<span class="badge bg-danger ms-1">{{ sin_leer }} sin leer</span>{% endif %}
-            </p>
+            <h1 class="ap-page-title">
+                <i class="bi bi-bell-fill text-primary me-2"></i>Mis avisos
+                {% if sin_leer %}<span class="badge bg-danger ms-2" style="font-size:.85rem; vertical-align:middle;">{{ sin_leer }} sin leer</span>{% endif %}
+            </h1>
+            <p class="ap-page-sub">Aquí puede ver los mensajes y avisos importantes sobre su cuenta y sus párvulos.</p>
         </div>
-        {% if sin_leer %}
+        <div class="d-flex gap-2 flex-wrap">
+            {% if sin_leer %}
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="tipo" value="{{ tipo_seleccionado }}">
                 <input type="hidden" name="estado" value="{{ estado_seleccionado }}">
-                <button type="submit" name="marcar_todos" value="1" class="btn btn-outline-primary">
-                    <i class="bi bi-check2-all me-2"></i>Marcar todo como leído
+                <button type="submit" name="marcar_todos" value="1" class="btn btn-primary ap-btn">
+                    <i class="bi bi-check2-all me-1"></i>Marcar todo como leído
                 </button>
             </form>
-        {% endif %}
-    </div>
-
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <form method="get" class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label for="tipo" class="form-label fw-bold">Tipo</label>
-                    <select name="tipo" id="tipo" class="form-select">
-                        <option value="">Todos</option>
-                        {% for valor, etiqueta in tipos %}
-                            <option value="{{ valor }}" {% if tipo_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label for="estado" class="form-label fw-bold">Estado</label>
-                    <select name="estado" id="estado" class="form-select">
-                        <option value="">Todas</option>
-                        <option value="sin_leer" {% if estado_seleccionado == 'sin_leer' %}selected{% endif %}>Sin leer</option>
-                        <option value="leidas" {% if estado_seleccionado == 'leidas' %}selected{% endif %}>Leídas</option>
-                    </select>
-                </div>
-                <div class="col-md-5 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary flex-grow-1">
-                        <i class="bi bi-funnel me-1"></i>Filtrar
-                    </button>
-                    <a href="{% url 'apoderado:notificaciones' %}" class="btn btn-outline-secondary" title="Limpiar filtros">
-                        <i class="bi bi-arrow-counterclockwise"></i>
-                    </a>
-                </div>
-            </form>
+            {% endif %}
+            <a href="{% url 'apoderado:dashboard' %}" class="btn btn-outline-secondary ap-btn">
+                <i class="bi bi-arrow-left me-1"></i>Volver al inicio
+            </a>
         </div>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3">
-            <h5 class="card-title fw-bold mb-0">Historial de notificaciones</h5>
+    <div class="ap-card ap-card-pad mb-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <i class="bi bi-funnel-fill text-primary"></i>
+            <h2 class="fw-bold mb-0" style="font-size:1.1rem;">Buscar avisos</h2>
         </div>
-        <div class="list-group list-group-flush">
+        <form method="get" class="row g-3 align-items-end ap-form-wrap">
+            <div class="col-md-5">
+                <label for="tipo" class="form-label">Tipo de aviso</label>
+                <select name="tipo" id="tipo" class="form-select">
+                    <option value="">Todos los tipos</option>
+                    {% for valor, etiqueta in tipos %}
+                        <option value="{{ valor }}" {% if tipo_seleccionado == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label for="estado" class="form-label">Estado</label>
+                <select name="estado" id="estado" class="form-select">
+                    <option value="">Todos</option>
+                    <option value="sin_leer" {% if estado_seleccionado == 'sin_leer' %}selected{% endif %}>Sin leer</option>
+                    <option value="leidas" {% if estado_seleccionado == 'leidas' %}selected{% endif %}>Ya leídos</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary ap-btn flex-grow-1">
+                    <i class="bi bi-search me-1"></i>Buscar
+                </button>
+                <a href="{% url 'apoderado:notificaciones' %}" class="btn btn-outline-secondary ap-btn" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <div class="ap-card">
+        <div class="ap-card-pad border-bottom" style="border-color:var(--bs-border-color)!important;">
+            <h2 class="fw-bold mb-0" style="font-size:1.15rem;">Sus avisos</h2>
+        </div>
+        <div>
             {% for notificacion in notificaciones %}
-                <div class="list-group-item d-flex justify-content-between align-items-start gap-3 {% if not notificacion.leido %}bg-primary-subtle{% endif %}">
-                    <div>
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <i class="bi bi-{% if notificacion.tipo == 'RETIRO_REGISTRADO' %}bell{% elif notificacion.tipo == 'FOTO_PENDIENTE' %}camera{% else %}info-circle{% endif %} text-primary"></i>
-                            <strong>{{ notificacion.titulo }}</strong>
-                            <span class="badge bg-secondary">{{ notificacion.get_tipo_display }}</span>
-                            {% if not notificacion.leido %}<span class="badge bg-danger">Sin leer</span>{% endif %}
+            <div class="ap-list-item {% if not notificacion.leido %}bg-primary-subtle bg-opacity-25{% endif %}">
+                <div class="d-flex flex-column flex-md-row justify-content-between gap-3">
+                    <div class="d-flex gap-3">
+                        <div class="ap-icon-bubble {% if not notificacion.leido %}bg-primary-subtle text-primary{% else %}bg-secondary-subtle text-secondary{% endif %}" style="width:44px;height:44px;font-size:1.1rem;">
+                            <i class="bi bi-{% if notificacion.tipo == 'RETIRO_REGISTRADO' %}bell-fill{% elif notificacion.tipo == 'FOTO_PENDIENTE' %}camera-fill{% else %}info-circle-fill{% endif %}"></i>
                         </div>
-                        <p class="mb-1 mt-2">{{ notificacion.mensaje }}</p>
-                        <small class="text-muted">{{ notificacion.creado|date:"d/m/Y H:i" }}</small>
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                <span class="fw-bold" style="font-size:1.03rem;">{{ notificacion.titulo }}</span>
+                                {% if not notificacion.leido %}
+                                    <span class="badge bg-danger">Nuevo</span>
+                                {% else %}
+                                    <span class="badge bg-secondary-subtle text-secondary border">Leído</span>
+                                {% endif %}
+                            </div>
+                            <div class="text-secondary small mb-2">
+                                <span class="me-2"><i class="bi bi-tag me-1"></i>{{ notificacion.get_tipo_display }}</span>
+                                <span><i class="bi bi-calendar3 me-1"></i>{{ notificacion.creado|date:"d/m/Y" }} a las {{ notificacion.creado|date:"H:i" }} hrs</span>
+                            </div>
+                            <p class="mb-0" style="line-height:1.55;">{{ notificacion.mensaje }}</p>
+                        </div>
                     </div>
-                    <div class="d-flex flex-column align-items-end gap-2">
+                    <div class="d-flex flex-row flex-md-column align-items-start align-items-md-end gap-2 flex-shrink-0 ps-md-2">
                         {% if notificacion.url %}
-                            <a href="{{ notificacion.url }}" class="btn btn-sm btn-outline-primary">Ver detalle</a>
+                            <a href="{{ notificacion.url }}" class="btn btn-outline-primary ap-btn btn-sm">
+                                <i class="bi bi-eye me-1"></i>Ver detalle
+                            </a>
                         {% endif %}
                         {% if not notificacion.leido %}
                             <form method="post" action="{% url 'apoderado:aviso_marcar_leido' notificacion.pk %}">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-success">
-                                    <i class="bi bi-check2 me-1"></i>Marcar leída
+                                <button type="submit" class="btn btn-outline-success ap-btn btn-sm">
+                                    <i class="bi bi-check2 me-1"></i>Marcar como leído
                                 </button>
                             </form>
                         {% endif %}
                     </div>
                 </div>
+            </div>
             {% empty %}
-                <div class="list-group-item text-muted py-4 text-center">
-                    No hay notificaciones con estos filtros.
-                </div>
+            <div class="ap-empty">
+                <i class="bi bi-bell-slash"></i>
+                <div class="fw-semibold" style="font-size:1.05rem;">No hay avisos para mostrar</div>
+                <div>Cuando tenga un aviso nuevo, lo verá aquí.</div>
+            </div>
             {% endfor %}
         </div>
-        <div class="card-footer bg-body">
-            <nav aria-label="Paginación de notificaciones">
-                <ul class="pagination pagination-sm justify-content-center mb-0">
-                    {% if notificaciones.has_previous %}
-                        <li class="page-item">
-                            <a class="page-link" href="?page={{ notificaciones.previous_page_number }}&tipo={{ tipo_seleccionado }}&estado={{ estado_seleccionado }}">Anterior</a>
-                        </li>
-                    {% endif %}
-                    <li class="page-item disabled">
-                        <span class="page-link">Página {{ notificaciones.number }} de {{ notificaciones.paginator.num_pages }}</span>
-                    </li>
-                    {% if notificaciones.has_next %}
-                        <li class="page-item">
-                            <a class="page-link" href="?page={{ notificaciones.next_page_number }}&tipo={{ tipo_seleccionado }}&estado={{ estado_seleccionado }}">Siguiente</a>
-                        </li>
-                    {% endif %}
-                </ul>
-            </nav>
+        {% if notificaciones.paginator.num_pages > 1 %}
+        <div class="ap-card-pad border-top d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-color:var(--bs-border-color)!important;">
+            <span class="text-secondary small">Página {{ notificaciones.number }} de {{ notificaciones.paginator.num_pages }}</span>
+            <div class="d-flex gap-2">
+                {% if notificaciones.has_previous %}
+                    <a class="btn btn-outline-secondary ap-btn btn-sm" href="?page={{ notificaciones.previous_page_number }}&tipo={{ tipo_seleccionado }}&estado={{ estado_seleccionado }}">
+                        <i class="bi bi-arrow-left me-1"></i>Anterior
+                    </a>
+                {% endif %}
+                {% if notificaciones.has_next %}
+                    <a class="btn btn-outline-primary ap-btn btn-sm" href="?page={{ notificaciones.next_page_number }}&tipo={{ tipo_seleccionado }}&estado={{ estado_seleccionado }}">
+                        Siguiente<i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                {% endif %}
+            </div>
         </div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

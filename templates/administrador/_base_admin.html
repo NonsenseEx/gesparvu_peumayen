@@ -1,101 +1,116 @@
 {% extends "base.html" %}
 
-{# Base visual común del módulo administrador: estilo executive/analytical. #}
+{# Base visual común del módulo administrador: claro, amable y simétrico. #}
 {% block extra_css %}
 <style>
     .admin-page { padding-bottom: 2.5rem; }
     .admin-page-head {
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-end;
+        align-items: flex-start;
         justify-content: space-between;
         gap: 1rem;
-        padding-bottom: 1rem;
         margin-bottom: 1.5rem;
-        border-bottom: 1px solid var(--bs-border-color);
+        padding: 1.25rem 1.25rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: 1rem;
+        background: linear-gradient(135deg, rgba(13,110,253,.08), rgba(13,110,253,.02));
     }
     .admin-eyebrow {
-        font-size: .72rem;
+        font-size: .76rem;
         font-weight: 700;
-        letter-spacing: .14em;
+        letter-spacing: .08em;
         text-transform: uppercase;
-        color: var(--bs-secondary-color);
+        color: var(--bs-primary);
+        margin-bottom: .25rem;
     }
     .admin-title {
-        font-size: 1.8rem;
-        font-weight: 700;
-        letter-spacing: -.02em;
-        margin: .25rem 0 .15rem;
+        font-size: clamp(1.55rem, 3vw, 2.05rem);
+        font-weight: 800;
+        letter-spacing: -.01em;
+        margin: 0 0 .2rem;
+        line-height: 1.2;
     }
-    .admin-subtitle { margin: 0; color: var(--bs-secondary-color); font-size: .95rem; }
-    .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .admin-subtitle { margin: 0; color: var(--bs-secondary-color); font-size: .98rem; line-height: 1.45; }
+    .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 
     .admin-kpi {
         position: relative;
         height: 100%;
-        padding: 1rem 1.15rem;
+        padding: 1.15rem 1.15rem;
         border: 1px solid var(--bs-border-color);
-        border-top: 3px solid var(--admin-accent, var(--bs-primary));
-        border-radius: .75rem;
+        border-radius: 1rem;
         background: var(--bs-body-bg);
-        box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .03);
+        box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .04);
+    }
+    .admin-kpi::before {
+        content: "";
+        position: absolute;
+        left: 1rem; right: 1rem; top: 0;
+        height: 4px; border-radius: 0 0 4px 4px;
+        background: var(--admin-accent, var(--bs-primary));
+        opacity: .9;
     }
     .admin-kpi-icon {
-        position: absolute;
-        top: .9rem;
-        right: 1rem;
-        font-size: 1.6rem;
-        line-height: 1;
+        width: 46px; height: 46px;
+        border-radius: .85rem;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 1.25rem;
         color: var(--admin-accent, var(--bs-primary));
-        opacity: .35;
+        background: color-mix(in srgb, var(--admin-accent, var(--bs-primary)) 12%, transparent);
+        margin-bottom: .75rem;
     }
     .admin-kpi-label {
-        font-size: .72rem;
+        font-size: .8rem;
         font-weight: 700;
-        letter-spacing: .08em;
-        text-transform: uppercase;
         color: var(--bs-secondary-color);
+        margin-bottom: .2rem;
     }
     .admin-kpi-value {
         font-size: 2rem;
-        font-weight: 700;
+        font-weight: 800;
         line-height: 1.1;
-        margin: .35rem 0 .2rem;
+        margin: .1rem 0 .25rem;
         font-variant-numeric: tabular-nums;
     }
-    .admin-kpi-meta { font-size: .8rem; color: var(--bs-secondary-color); }
+    .admin-kpi-meta { font-size: .84rem; color: var(--bs-secondary-color); line-height: 1.4; }
 
     .admin-panel {
         height: 100%;
         overflow: hidden;
         border: 1px solid var(--bs-border-color);
-        border-radius: .75rem;
+        border-radius: 1rem;
         background: var(--bs-body-bg);
-        box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .03);
+        box-shadow: 0 .125rem .5rem rgba(0, 0, 0, .04);
     }
     .admin-panel-head {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: .75rem;
-        padding: .9rem 1.1rem;
+        padding: 1rem 1.15rem;
         border-bottom: 1px solid var(--bs-border-color);
+        background: var(--bs-tertiary-bg);
     }
-    .admin-panel-title { margin: 0; font-size: 1rem; font-weight: 700; }
-    .admin-panel-body { padding: 1.1rem; }
+    .admin-panel-title { margin: 0; font-size: 1.05rem; font-weight: 800; }
+    .admin-panel-body { padding: 1.5rem; }
     .admin-panel-body--flush { padding: 0; }
 
     .admin-table thead th {
-        font-size: .72rem;
+        font-size: .76rem;
         font-weight: 700;
-        letter-spacing: .06em;
+        letter-spacing: .03em;
         text-transform: uppercase;
         color: var(--bs-secondary-color);
         border-bottom: 1px solid var(--bs-border-color);
         white-space: nowrap;
+        padding: .9rem 1rem;
+        background: var(--bs-tertiary-bg);
     }
+    .admin-table tbody td { padding: .9rem 1rem; vertical-align: middle; }
     .admin-meter {
-        height: .4rem;
+        height: .45rem;
         border-radius: 1rem;
         overflow: hidden;
         background: var(--bs-tertiary-bg);
@@ -105,22 +120,28 @@
         display: inline-flex;
         align-items: center;
         gap: .35rem;
-        padding: .2rem .6rem;
+        padding: .35rem .75rem;
         border: 1px solid var(--bs-border-color);
         border-radius: 2rem;
-        font-size: .75rem;
+        font-size: .8rem;
         font-weight: 600;
+        background: var(--bs-body-bg);
     }
     .admin-mini-stat {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 1rem;
-        padding: .55rem 0;
+        padding: .65rem 0;
         border-bottom: 1px dashed var(--bs-border-color);
     }
     .admin-mini-stat:last-child { border-bottom: 0; }
     .admin-mini-stat-valor { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .admin-page .btn { border-radius: .7rem; }
+    .admin-page .form-control, .admin-page .form-select { border-radius: .7rem; padding: .65rem .85rem; }
+    .admin-page .table-responsive { border-radius: 0 0 1rem 1rem; }
+    /* El encabezado sticky debe quedar por debajo del navbar, nunca encima. */
+    .admin-page .table-responsive thead.sticky-top { z-index: 1; }
     {% block admin_extra_css %}{% endblock %}
 </style>
 {% endblock %}

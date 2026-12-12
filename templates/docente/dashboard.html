@@ -3,46 +3,45 @@
 {% block title %}Panel Docente - GESPARVU{% endblock %}
 
 {% block content %}
-<div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container-fluid px-4">
+    <div class="ap-page-header">
         <div>
-            <h2><i class="bi bi-journal-bookmark text-primary me-2"></i>Gestión de Sala</h2>
-            <p class="text-muted mb-0">
-                {{ sala_actual|default:"Nivel Asignado" }} - Educadora: {{ request.user.get_full_name|default:request.user.username }}
-            </p>
+            <h1 class="ap-page-title"><i class="bi bi-journal-bookmark"></i>Gestión de sala</h1>
+            <p class="ap-page-sub">{{ sala_actual|default:"Nivel asignado" }} · Educadora: {{ request.user.get_full_name|default:request.user.username }}</p>
         </div>
-        <div class="d-flex gap-2">
-            <a href="{% url 'docente:asistencia_sala' %}" class="btn btn-primary">
-                <i class="bi bi-calendar-check me-1"></i> Asistencia por sala
+        <div class="ap-page-actions">
+            <a href="{% url 'docente:asistencia_sala' %}" class="btn btn-primary ap-btn">
+                <i class="bi bi-calendar-check me-1"></i>Asistencia por sala
             </a>
-            <a href="{% url 'docente:registrar_actividad' %}" class="btn btn-success">
-                <i class="bi bi-plus-lg me-1"></i> Nueva Novedad
+            <a href="{% url 'docente:registrar_actividad' %}" class="btn btn-outline-primary ap-btn">
+                <i class="bi bi-plus-lg me-1"></i>Nueva novedad
             </a>
         </div>
     </div>
 
-    <!-- Mensajería aislada: se abre en su propia vista. -->
-    <div class="card shadow-sm mb-4 border-primary">
-        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div>
-                <h5 class="fw-bold mb-1"><i class="bi bi-chat-dots me-2 text-primary"></i>Chat con administración</h5>
-                <p class="text-muted mb-0 small">
-                    Tu conversación es privada, solo admite texto y se borra al terminar la jornada.
-                    Los avisos de emergencia llegan como notificación.
-                </p>
+    <div class="ap-card mb-4">
+        <div class="ap-card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-start gap-3">
+                <div class="ap-stat-icon text-primary" style="width:46px;height:46px;font-size:1.2rem;"><i class="bi bi-chat-dots"></i></div>
+                <div>
+                    <div class="fw-bold">Chat con administración</div>
+                    <div class="text-muted small">Conversación privada, solo texto. Los avisos de emergencia llegan como notificación.</div>
+                </div>
             </div>
-            <a href="{% url 'docente:chat' %}" class="btn btn-outline-primary btn-sm">
+            <a href="{% url 'docente:chat' %}" class="btn btn-outline-primary ap-btn btn-sm">
                 <i class="bi bi-box-arrow-up-right me-1"></i>Abrir chat
             </a>
         </div>
     </div>
 
-    <!-- Filtro por nivel/categoría y sala (A o B) -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
+    <div class="ap-card mb-4">
+        <div class="ap-card-header">
+            <h2 class="ap-card-title"><i class="bi bi-funnel"></i>Filtrar párvulos</h2>
+        </div>
+        <div class="ap-card-body">
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-md-4">
-                    <label for="nivel" class="form-label fw-bold">Nivel / Categoría</label>
+                    <label for="nivel" class="form-label fw-semibold">Nivel / categoría</label>
                     <select name="nivel" id="nivel" class="form-select">
                         <option value="">Todos los niveles</option>
                         {% for valor, etiqueta in niveles %}
@@ -51,7 +50,7 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label for="sala" class="form-label fw-bold">Sala</label>
+                    <label for="sala" class="form-label fw-semibold">Sala</label>
                     <select name="sala" id="sala" class="form-select">
                         <option value="">Todas las salas</option>
                         {% for valor, etiqueta in salas %}
@@ -60,10 +59,10 @@
                     </select>
                 </div>
                 <div class="col-md-5 d-flex gap-2">
-                    <button type="submit" class="btn btn-outline-primary flex-grow-1">
+                    <button type="submit" class="btn btn-primary ap-btn flex-grow-1">
                         <i class="bi bi-search me-1"></i>Filtrar
                     </button>
-                    <a href="{% url 'docente:dashboard' %}" class="btn btn-outline-secondary" title="Limpiar filtros">
+                    <a href="{% url 'docente:dashboard' %}" class="btn btn-outline-secondary ap-btn" title="Limpiar filtros">
                         <i class="bi bi-arrow-counterclockwise"></i>
                     </a>
                 </div>
@@ -71,76 +70,74 @@
         </div>
     </div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-body border-0 pt-3 d-flex justify-content-between align-items-center">
-            <h5 class="fw-bold mb-0">Control de Asistencia y Bitácora</h5>
+    <div class="ap-card">
+        <div class="ap-card-header">
+            <h2 class="ap-card-title"><i class="bi bi-people"></i>Control de asistencia y bitácora</h2>
             {% if not nivel_asignado %}
-                <span class="badge bg-warning text-dark">
+                <span class="badge text-bg-warning">
                     <i class="bi bi-exclamation-triangle me-1"></i>Sin nivel asignado
                 </span>
             {% endif %}
         </div>
-        <div class="card-body p-0">
+        <div class="ap-card-body p-0">
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
+                <table class="table ap-table align-middle mb-0">
+                    <thead>
                         <tr>
                             <th>Párvulo</th>
-                            <th>Rut</th>
-                            <th>Nivel / Sala</th>
+                            <th>RUN</th>
+                            <th>Nivel / sala</th>
                             <th>Estado</th>
-                            <th>Alergias / Cuidados</th>
-                            <th>Acciones</th>
+                            <th>Alergias / cuidados</th>
+                            <th class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <!-- Bucle para recorrer los párvulos desde la base de datos -->
                         {% for alumno in parvulos_sala %}
                         <tr>
-                            <td>
-                                <i class="bi bi-person-fill text-secondary me-2"></i>{{ alumno.nombre }} {{ alumno.apellido }}
+                            <td class="fw-semibold">
+                                <i class="bi bi-person-fill text-primary me-2"></i>{{ alumno.nombre }} {{ alumno.apellido }}
                             </td>
-                            <td>{{ alumno.rut }}</td>
+                            <td class="text-muted">{{ alumno.rut }}</td>
                             <td>
                                 <div>{{ alumno.get_sala_nivel_display }}</div>
-                                <span class="badge bg-primary-subtle text-primary">{{ alumno.get_sala_display|default:"Sin sala" }}</span>
+                                <span class="badge text-bg-light border">{{ alumno.get_sala_display|default:"Sin sala" }}</span>
                             </td>
                             <td>
-                                <span class="badge
-                                    {% if alumno.estado_actual == 'PRESENTE' %}bg-success
-                                    {% elif alumno.estado_actual == 'RETIRADO' %}bg-secondary
-                                    {% elif alumno.estado_actual == 'EN_VERIFICACION' %}bg-warning text-dark
-                                    {% else %}bg-danger{% endif %}">
+                                <span class="badge {% if alumno.estado_actual == 'PRESENTE' %}text-bg-success{% elif alumno.estado_actual == 'RETIRADO' %}text-bg-secondary{% elif alumno.estado_actual == 'EN_VERIFICACION' %}text-bg-warning{% else %}text-bg-danger{% endif %}">
                                     {{ alumno.get_estado_actual_display }}
                                 </span>
                             </td>
                             <td>
                                 {% if alumno.detalles_medicos %}
-                                    <span class="badge bg-danger-subtle text-danger">
-                                        <i class="bi bi-exclamation-triangle me-1"></i>{{ alumno.detalles_medicos|truncatechars:40 }}
-                                    </span>
+                                    <span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>{{ alumno.detalles_medicos|truncatechars:40 }}</span>
                                 {% else %}
                                     <span class="text-muted small">Sin registros</span>
                                 {% endif %}
                             </td>
-                            <td>
-                                <a href="{% url 'docente:ficha_parvulo' alumno.id %}" class="btn btn-sm btn-outline-primary me-1">
+                            <td class="text-end">
+                                <a href="{% url 'docente:ficha_parvulo' alumno.id %}" class="btn btn-sm btn-outline-primary ap-btn me-1">
                                     <i class="bi bi-eye"></i> Ver ficha
                                 </a>
-                                <a href="{% url 'docente:registrar_actividad' %}" class="btn btn-sm btn-outline-warning">
+                                <a href="{% url 'docente:registrar_actividad' %}" class="btn btn-sm btn-outline-secondary ap-btn">
                                     <i class="bi bi-bell"></i> Avisar
                                 </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-4">
-                                <i class="bi bi-inbox fs-4 d-block mb-2"></i>
-                                {% if nivel_asignado %}
-                                    No hay párvulos registrados en tu nivel actualmente.
-                                {% else %}
-                                    No tienes un nivel/sala asignado. Contacta a administración.
-                                {% endif %}
+                            <td colspan="6">
+                                <div class="ap-empty py-4">
+                                    <div class="ap-empty-icon" style="width:56px;height:56px;font-size:1.3rem;"><i class="bi bi-inbox"></i></div>
+                                    <div class="ap-empty-title" style="font-size:1rem;">No hay párvulos para mostrar</div>
+                                    <div class="ap-empty-text">
+                                        {% if nivel_asignado %}
+                                            No hay párvulos registrados en tu nivel actualmente.
+                                        {% else %}
+                                            No tienes un nivel/sala asignado. Contacta a administración.
+                                        {% endif %}
+                                    </div>
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}
