@@ -263,20 +263,27 @@ SUPABASE_S3_ENDPOINT = os.getenv('SUPABASE_S3_ENDPOINT', '').strip()
 SUPABASE_S3_REGION = os.getenv('SUPABASE_S3_REGION', '').strip()
 SUPABASE_STORAGE_BUCKET = os.getenv('SUPABASE_STORAGE_BUCKET', 'media').strip()
 
+SUPABASE_S3_OPTIONS = {
+    'access_key': SUPABASE_S3_ACCESS_KEY_ID,
+    'secret_key': SUPABASE_S3_SECRET_ACCESS_KEY,
+    'bucket_name': SUPABASE_STORAGE_BUCKET,
+    'endpoint_url': SUPABASE_S3_ENDPOINT,
+    'region_name': SUPABASE_S3_REGION or 'us-east-1',
+    # Supabase Storage exige SigV4 en las URLs prefirmadas; con el valor por
+    # defecto (SigV2) la subida funciona pero el GET de la foto devuelve 403.
+    'signature_version': 's3v4',
+    # Supabase sirve los objetos como /storage/v1/s3/<bucket>/<clave>.
+    'addressing_style': 'path',
+    # Bucket privado recomendado (fotos/firmas de menores): URLs firmadas.
+    'default_acl': None,
+    'querystring_auth': True,
+    'file_overwrite': False,
+}
+
 if SUPABASE_S3_ACCESS_KEY_ID and SUPABASE_S3_SECRET_ACCESS_KEY and SUPABASE_S3_ENDPOINT:
     STORAGES['default'] = {
         'BACKEND': 'storages.backends.s3.S3Storage',
-        'OPTIONS': {
-            'access_key': SUPABASE_S3_ACCESS_KEY_ID,
-            'secret_key': SUPABASE_S3_SECRET_ACCESS_KEY,
-            'bucket_name': SUPABASE_STORAGE_BUCKET,
-            'endpoint_url': SUPABASE_S3_ENDPOINT,
-            'region_name': SUPABASE_S3_REGION or 'us-east-1',
-            # Bucket privado recomendado (fotos/firmas de menores): URLs firmadas.
-            'default_acl': None,
-            'querystring_auth': True,
-            'file_overwrite': False,
-        },
+        'OPTIONS': SUPABASE_S3_OPTIONS,
     }
     MEDIA_URL = f'{SUPABASE_S3_ENDPOINT.rstrip("/")}/{SUPABASE_STORAGE_BUCKET}/'
 else:
