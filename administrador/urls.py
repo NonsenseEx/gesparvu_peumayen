@@ -146,6 +146,11 @@ urlpatterns = [
         views.cuenta_motivo_view,
         name='cuenta_motivo',
     ),
+    path(
+        'usuarios/<int:user_id>/eliminar/',
+        views.cuenta_eliminar_view,
+        name='cuenta_eliminar',
+    ),
     path('usuarios/plantilla/', views.plantilla_usuarios_view, name='plantilla_usuarios'),
     path('usuarios/importar/', views.importar_usuarios_view, name='importar_usuarios'),
     path(

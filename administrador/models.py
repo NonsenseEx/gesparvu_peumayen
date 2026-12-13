@@ -1,6 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.utils import timezone
 
 
@@ -96,6 +96,18 @@ NIVELES_POR_SALA = {
 }
 
 
+class UsuarioManager(UserManager):
+    """Manager de Usuario con atajos para cuentas vigentes y eliminadas."""
+
+    def visibles(self):
+        """Cuentas que aún conservan su identidad (no anonimizadas)."""
+        return self.filter(eliminada_en__isnull=True)
+
+    def eliminadas(self):
+        """Cuentas anonimizadas por eliminación definitiva."""
+        return self.filter(eliminada_en__isnull=False)
+
+
 class Usuario(AbstractUser):
     class Roles(models.TextChoices):
         ADMINISTRADOR = 'ADMIN', 'Administrador'
@@ -113,6 +125,7 @@ class Usuario(AbstractUser):
 
         SUSPENSION = 'SUSPENSION', 'Suspensión temporal'
         DESACTIVACION = 'DESACTIVACION', 'Desactivación definitiva'
+        ELIMINACION = 'ELIMINACION', 'Eliminación de cuenta'
 
     class Salas(models.TextChoices):
         """Las 10 salas ordenadas y su nivel por defecto."""
@@ -194,19 +207,54 @@ class Usuario(AbstractUser):
     reactivacion_prevista = models.DateField(
         null=True, blank=True, verbose_name="Reactivación prevista"
     )
+    # Eliminación definitiva: la fila se conserva para no romper el historial,
+    # pero la identidad se anonimiza y la cuenta no puede volver a usarse.
+    eliminada_en = models.DateTimeField(
+        null=True, blank=True, db_index=True, verbose_name="Eliminada en"
+    )
+    eliminada_por = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='eliminaciones_aplicadas',
+        verbose_name="Eliminada por",
+    )
+    motivo_eliminacion = models.TextField(
+        blank=True, verbose_name="Motivo de la eliminación"
+    )
+    # SHA-256 del RUN original: permite detectar re-registros sin conservar el dato.
+    rut_original_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        verbose_name="Hash del RUN original",
+    )
+
+    objects = UsuarioManager()
 
     def __str__(self):
+        if self.esta_eliminada:
+            return f'Cuenta eliminada #{self.pk} ({self.get_rol_display()})'
         return f"{self.get_full_name()} ({self.get_rol_display()}) - {self.rut}"
 
     @property
+    def esta_eliminada(self):
+        """La cuenta fue anonimizada por una eliminación definitiva."""
+        return self.eliminada_en is not None
+
+    @property
     def estado_cuenta(self):
-        """Estado derivado: activa, suspendida o desactivada."""
+        """Estado derivado: activa, suspendida, desactivada o eliminada."""
+        if self.esta_eliminada:
+            return self.TiposBaja.ELIMINACION
         if self.is_active:
             return 'ACTIVA'
         return self.tipo_baja or self.TiposBaja.DESACTIVACION
 
     @property
     def estado_cuenta_display(self):
+        if self.esta_eliminada:
+            return 'Eliminada'
         if self.is_active:
             return 'Activa'
         return self.get_tipo_baja_display() or 'Desactivada'
@@ -293,6 +341,7 @@ class EventoAuditoria(models.Model):
         SUSPENSION_CUENTA = 'SUSPENSION_CUENTA', 'Suspensión de cuenta'
         DESACTIVACION_CUENTA = 'DESACTIVACION_CUENTA', 'Desactivación de cuenta'
         REACTIVACION_CUENTA = 'REACTIVACION_CUENTA', 'Reactivación de cuenta'
+        CUENTA_ELIMINADA = 'CUENTA_ELIMINADA', 'Cuenta eliminada'
         EMERGENCIA_INICIO = 'EMERGENCIA_INICIO', 'Emergencia declarada'
         EMERGENCIA_FIN = 'EMERGENCIA_FIN', 'Emergencia finalizada'
         ASISTENCIA_BLOQUEO = 'ASISTENCIA_BLOQUEO', 'Asistencia bloqueada'

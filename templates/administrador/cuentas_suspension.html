@@ -2,7 +2,7 @@
 
 {% block title %}Cuentas en suspensión - GESPARVU{% endblock %}
 {% block admin_title %}Cuentas en suspensión{% endblock %}
-{% block admin_subtitle %}Suspende, desactiva o reactiva cuentas sin borrar su historial.{% endblock %}
+{% block admin_subtitle %}Suspende, desactiva, reactiva o elimina cuentas conservando el historial.{% endblock %}
 {% block admin_actions %}
     <a href="{% url 'administrador:usuarios' %}" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left me-1"></i>Volver a usuarios
@@ -202,6 +202,12 @@
                                                 <i class="bi bi-person-slash"></i>
                                             </button>
                                         </form>
+                                    {% else %}
+                                        <a href="{% url 'administrador:cuenta_eliminar' usuario.pk %}"
+                                           class="btn btn-sm btn-outline-danger"
+                                           title="Eliminar definitivamente (anonimizar cuenta)">
+                                            <i class="bi bi-trash3"></i>
+                                        </a>
                                     {% endif %}
                                 </div>
                             </td>

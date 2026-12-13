@@ -123,6 +123,7 @@ AUDITORIA_ETIQUETAS = {
     'SUSPENSION_CUENTA': 'Cuenta suspendida',
     'DESACTIVACION_CUENTA': 'Cuenta desactivada',
     'REACTIVACION_CUENTA': 'Cuenta reactivada',
+    'CUENTA_ELIMINADA': 'Cuenta eliminada',
     'EMERGENCIA_INICIO': 'Emergencia declarada',
     'EMERGENCIA_FIN': 'Emergencia finalizada',
     'ASISTENCIA_BLOQUEO': 'Asistencia bloqueada',
@@ -139,6 +140,7 @@ AUDITORIA_CAMBIO_IMPORTANTE = {
     'RESTAURAR_ANOTACION', 'SUSPENSION_CUENTA', 'DESACTIVACION_CUENTA',
     'REACTIVACION_CUENTA', 'EMERGENCIA_FIN', 'ASISTENCIA_BLOQUEO',
     'ASISTENCIA_LIBERADA', 'CONTACTO_EMERGENCIA', 'COMUNICADO_PREP',
+    'CUENTA_ELIMINADA',
 }
 AUDITORIA_DETALLE_MAX = 180
 AUDITORIA_POR_PAGINA = 50
@@ -1256,6 +1258,7 @@ def docentes_lista_view(request):
 
     docentes = Usuario.objects.filter(
         rol=Usuario.Roles.DOCENTE,
+        eliminada_en__isnull=True,
     ).order_by('sala_nivel', 'sala', 'first_name', 'last_name')
 
     if busqueda:
@@ -1372,6 +1375,11 @@ def usuarios_lista_view(request):
         rol__in=ROLES_GESTIONADOS,
     ).order_by('rol', 'first_name', 'last_name')
 
+    if estado == 'eliminados':
+        usuarios = usuarios.filter(eliminada_en__isnull=False)
+    else:
+        usuarios = usuarios.filter(eliminada_en__isnull=True)
+
     if busqueda:
         usuarios = usuarios.filter(
             Q(first_name__icontains=busqueda)
@@ -1459,7 +1467,7 @@ def cuentas_suspension_view(request):
     rol_seleccionado = request.GET.get('rol', '')
 
     cuentas = Usuario.objects.filter(
-        is_active=False, rol__in=ROLES_GESTIONADOS,
+        is_active=False, rol__in=ROLES_GESTIONADOS, eliminada_en__isnull=True,
     ).select_related('baja_por', 'perfil_apoderado').prefetch_related(
         'perfil_apoderado__hijos_a_cargo'
     )
@@ -1485,7 +1493,7 @@ def cuentas_suspension_view(request):
     cuentas = cuentas.order_by('-baja_en', 'first_name', 'last_name')
 
     totales = Usuario.objects.filter(
-        is_active=False, rol__in=ROLES_GESTIONADOS,
+        is_active=False, rol__in=ROLES_GESTIONADOS, eliminada_en__isnull=True,
     )
     suspendidas = totales.filter(tipo_baja=Usuario.TiposBaja.SUSPENSION).count()
     desactivadas = totales.exclude(tipo_baja=Usuario.TiposBaja.SUSPENSION).count()
@@ -1526,7 +1534,7 @@ def cuentas_suspension_view(request):
 def cuenta_suspender_view(request, user_id):
     """Suspende una cuenta con motivo y fecha opcional de reactivación."""
     usuario = get_object_or_404(
-        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS, eliminada_en__isnull=True,
     )
     try:
         servicio_cuentas.suspender(
@@ -1551,7 +1559,7 @@ def cuenta_suspender_view(request, user_id):
 def cuenta_desactivar_view(request, user_id):
     """Desactiva una cuenta de forma indefinida, sin borrar historial."""
     usuario = get_object_or_404(
-        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS, eliminada_en__isnull=True,
     )
     try:
         servicio_cuentas.desactivar(
@@ -1573,7 +1581,7 @@ def cuenta_desactivar_view(request, user_id):
 def cuenta_reactivar_view(request, user_id):
     """Reactiva una cuenta suspendida o desactivada."""
     usuario = get_object_or_404(
-        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS, eliminada_en__isnull=True,
     )
     try:
         servicio_cuentas.reactivar(usuario, request.user)
@@ -1592,7 +1600,7 @@ def cuenta_reactivar_view(request, user_id):
 def cuenta_motivo_view(request, user_id):
     """Actualiza la nota interna de una cuenta dada de baja."""
     usuario = get_object_or_404(
-        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS,
+        Usuario, pk=user_id, rol__in=ROLES_GESTIONADOS, eliminada_en__isnull=True,
     )
     try:
         servicio_cuentas.actualizar_motivo(usuario, request.POST.get('motivo', ''))
@@ -1601,6 +1609,65 @@ def cuenta_motivo_view(request, user_id):
     else:
         messages.success(request, 'Motivo de la baja actualizado.')
     return redirect(_destino_cuentas(request))
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def cuenta_eliminar_view(request, user_id):
+    """Confirma y ejecuta la eliminación definitiva (anonimización) de una cuenta."""
+    usuario = get_object_or_404(
+        Usuario,
+        pk=user_id,
+        rol__in=ROLES_GESTIONADOS,
+        eliminada_en__isnull=True,
+    )
+    puede_eliminar = (
+        not usuario.is_active
+        and usuario.tipo_baja == Usuario.TiposBaja.DESACTIVACION
+    )
+    es_admin = usuario.rol == Usuario.Roles.ADMINISTRADOR
+
+    if request.method == 'POST':
+        confirmacion = (request.POST.get('confirmacion') or '').strip()
+        motivo = (request.POST.get('motivo') or '').strip()
+        errores = []
+        if confirmacion != usuario.username:
+            errores.append(
+                'Escribe exactamente el nombre de usuario para confirmar.'
+            )
+        if es_admin:
+            if (request.POST.get('confirmacion_admin') or '').strip() != 'ELIMINAR ADMIN':
+                errores.append(
+                    'Para eliminar un administrador escribe «ELIMINAR ADMIN».'
+                )
+            if request.POST.get('acepto_advertencia') != 'on':
+                errores.append(
+                    'Debes aceptar la advertencia sobre cuentas administradoras.'
+                )
+        if errores:
+            for error in errores:
+                messages.error(request, error)
+        else:
+            try:
+                servicio_cuentas.eliminar(usuario, request.user, motivo=motivo)
+            except servicio_cuentas.CuentaNoGestionable as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(
+                    request,
+                    'Cuenta eliminada. El historial se conserva sin datos '
+                    'personales y el RUN quedó libre para un nuevo registro.',
+                )
+                return redirect(_destino_cuentas(request, 'DESACTIVADA'))
+
+    return render(
+        request,
+        'administrador/cuenta_eliminar_confirmar.html',
+        {
+            'objetivo': usuario,
+            'es_admin': es_admin,
+            'puede_eliminar': puede_eliminar,
+        },
+    )
 
 
 @rol_requerido(Usuario.Roles.ADMINISTRADOR)
@@ -1835,6 +1902,7 @@ def usuario_editar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
+        eliminada_en__isnull=True,
     )
 
     if request.method == 'POST':
@@ -1888,6 +1956,7 @@ def usuario_desactivar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
+        eliminada_en__isnull=True,
     )
     try:
         servicio_cuentas.desactivar(usuario, request.user)
@@ -1909,6 +1978,7 @@ def usuario_activar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
+        eliminada_en__isnull=True,
     )
     try:
         servicio_cuentas.reactivar(usuario, request.user)
@@ -1930,6 +2000,7 @@ def usuario_confirmar_view(request, user_id):
         Usuario,
         pk=user_id,
         rol__in=ROLES_GESTIONADOS,
+        eliminada_en__isnull=True,
     )
     usuario.ultima_confirmacion = _ancla_confirmacion(usuario)
     usuario.save(update_fields=['ultima_confirmacion'])
