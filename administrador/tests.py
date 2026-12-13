@@ -621,7 +621,7 @@ class EstiloDelModuloAdministradorTest(TestCase):
         self.assertIn('nav-section-label', html)
         self.assertIn('Auditoría', html)
         self.assertNotIn('Mi Panel', html)
-        sidebar = html.split('<ul class="nav nav-pills flex-column mb-auto">')[1].split('</ul>')[0]
+        sidebar = html.split('<nav id="sidebar"', 1)[1].split('</nav>', 1)[0]
         self.assertNotIn('?nivel=', sidebar)
         self.assertEqual(html.count(reverse('administrador:periodos')), 1)
 

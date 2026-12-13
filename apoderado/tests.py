@@ -1031,7 +1031,7 @@ class AnotacionesDelTitularTest(TestCase):
         ficha = self.client.get(self.ficha_url)
 
         self.assertContains(ficha, 'Anotación visible para la familia.')
-        self.assertContains(ficha, 'Acusar recibo')
+        self.assertContains(ficha, 'Confirmar que lo leí')
 
         respuesta = self.client.post(
             reverse('apoderado:acusar_observacion', args=[self.anotacion.pk]),
@@ -1050,7 +1050,7 @@ class AnotacionesDelTitularTest(TestCase):
             1,
         )
         ficha = self.client.get(self.ficha_url)
-        self.assertContains(ficha, 'Acusada el')
+        self.assertContains(ficha, 'Usted confirmó lectura')
 
     def test_un_tercero_autorizado_no_ve_ni_acusa_la_anotacion(self):
         self.client.force_login(self.autorizado_usuario)
@@ -1058,7 +1058,7 @@ class AnotacionesDelTitularTest(TestCase):
         ficha = self.client.get(self.ficha_url)
         self.assertEqual(ficha.status_code, 200)
         self.assertNotContains(ficha, 'Anotación visible para la familia.')
-        self.assertNotContains(ficha, 'Acusar recibo')
+        self.assertNotContains(ficha, 'Confirmar que lo leí')
 
         respuesta = self.client.post(
             reverse('apoderado:acusar_observacion', args=[self.anotacion.pk]), {}
@@ -1075,7 +1075,7 @@ class AnotacionesDelTitularTest(TestCase):
         ficha = self.client.get(self.ficha_url)
 
         self.assertNotContains(ficha, 'Anotación visible para la familia.')
-        self.assertContains(ficha, 'No hay anotaciones del docente')
+        self.assertContains(ficha, 'No hay anotaciones en este período')
 
     def test_un_apoderado_no_relacionado_no_puede_acusar(self):
         otro_usuario = Usuario.objects.create_user(
