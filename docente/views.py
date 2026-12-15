@@ -407,12 +407,12 @@ def mi_sala_view(request):
         lote.total_count = len(cambios)
         lote.presentes_count = len(presentes)
         lote.presentes_nombres = [
-            nombres_parvulos.get(c.get('parvulo_id'), f"P?rvulo {c.get('parvulo_id')}")
+            nombres_parvulos.get(c.get('parvulo_id'), f"Párvulo {c.get('parvulo_id')}")
             for c in presentes
         ]
         detalle = []
         for c in cambios:
-            nombre = nombres_parvulos.get(c.get('parvulo_id'), f"P?rvulo {c.get('parvulo_id')}")
+            nombre = nombres_parvulos.get(c.get('parvulo_id'), f"Párvulo {c.get('parvulo_id')}")
             detalle.append({
                 'nombre': nombre,
                 'presente': c.get('estado_nuevo') == Asistencia.EstadosAsistencia.PRESENTE,

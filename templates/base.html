@@ -207,7 +207,7 @@
     </nav>
 
     <div class="wrapper">
-        <!-- Sidebar seg?n el rol del usuario -->
+        <!-- Sidebar según el rol del usuario -->
         {% if user.is_authenticated %}
             {% avisos_sin_leer user as avisos_pendientes %}
             <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>

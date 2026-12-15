@@ -349,7 +349,7 @@ def _destino_gestion_usuarios(request):
 
 
 def redireccion_por_rol(user):
-    """Devuelve la URL del panel principal seg?n el rol del usuario."""
+    """Devuelve la URL del panel principal según el rol del usuario."""
     if user.rol == Usuario.Roles.ADMINISTRADOR:
         return reverse('administrador:dashboard')
     if user.rol == Usuario.Roles.APODERADO or hasattr(user, 'perfil_apoderado'):

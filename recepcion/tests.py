@@ -135,7 +135,7 @@ class AsistenciaYRetiroTest(TestCase):
 
         respuesta = self.client.get(reverse('recepcion:dashboard'))
 
-        # El dashboard de recepci?n muestra solo retiros; los ingresos no aparecen aqu?.
+        # El dashboard de recepción muestra solo retiros; los ingresos no aparecen aquí.
         self.assertNotIn('ultimos_movimientos', respuesta.context)
         self.assertEqual(respuesta.context['ultimos_retiros'], [])
 
@@ -440,7 +440,7 @@ class AsistenciaYRetiroTest(TestCase):
         retiro = Retiro.objects.get()
         self.assertTrue(retiro.verificar_integridad_firma())
 
-        # Simula alteraci?n: el hash guardado ya no coincide con la firma.
+        # Simula alteración: el hash guardado ya no coincide con la firma.
         retiro.hash_firma = '0' * 64
         retiro.save(update_fields=['hash_firma'])
         self.assertFalse(Retiro.objects.get(pk=retiro.pk).verificar_integridad_firma())
