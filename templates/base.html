@@ -122,6 +122,31 @@
         .ap-form-wrap .form-control, .ap-form-wrap .form-select { padding:.75rem .9rem; border-radius:.75rem; font-size:1rem; }
         .ap-form-wrap .form-text { font-size:.88rem; }
         .ap-status-pill { display:inline-flex; align-items:center; gap:.4rem; padding:.45rem .85rem; border-radius:2rem; font-weight:700; font-size:.86rem; white-space:nowrap; }
+        /* Toggle mostrar/ocultar contraseña */
+        .ap-password-wrap { position: relative; }
+        .ap-password-wrap > .form-control { padding-right: 2.8rem; }
+        .ap-password-toggle {
+            position: absolute;
+            top: 50%;
+            right: .65rem;
+            transform: translateY(-50%);
+            border: 0;
+            background: transparent;
+            color: var(--bs-secondary-color);
+            padding: .25rem;
+            line-height: 1;
+            z-index: 5;
+        }
+        .ap-password-toggle:hover, .ap-password-toggle:focus { color: var(--bs-primary); }
+        .input-group > .ap-password-wrap { position: relative; flex: 1 1 auto; width: 1%; min-width: 0; }
+        .input-group > .ap-password-wrap > .form-control {
+            width: 100%;
+            margin-left: 0;
+            border-top-left-radius: 0 !important;
+            border-bottom-left-radius: 0 !important;
+            border-top-right-radius: var(--bs-border-radius) !important;
+            border-bottom-right-radius: var(--bs-border-radius) !important;
+        }
         /* Listas de asistencia: casillas visibles y filas marcables con clic */
         .ap-attendance-table tbody tr { cursor: pointer; }
         .ap-attendance-table tbody tr:hover { background: rgba(var(--bs-primary-rgb), .05); }
@@ -399,6 +424,48 @@
 
     <!-- Bootstrap 5 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Toggle mostrar/ocultar contrase?a (ojito) para inputs password.
+        (function () {
+            function initPasswordToggles(root) {
+                const inputs = (root || document).querySelectorAll('input[type="password"]:not([data-password-toggle-ready])');
+                inputs.forEach((input) => {
+                    input.dataset.passwordToggleReady = '1';
+                    const wrap = document.createElement('div');
+                    wrap.className = 'ap-password-wrap';
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'ap-password-toggle';
+                    btn.setAttribute('aria-label', 'Mostrar contrase?a');
+                    btn.setAttribute('aria-pressed', 'false');
+                    btn.title = 'Mostrar contrase?a';
+                    btn.innerHTML = '<i class="bi bi-eye" aria-hidden="true"></i>';
+                    const parent = input.parentNode;
+                    parent.insertBefore(wrap, input);
+                    wrap.appendChild(input);
+                    wrap.appendChild(btn);
+                    btn.addEventListener('click', function () {
+                        const visible = input.type === 'text';
+                        input.type = visible ? 'password' : 'text';
+                        btn.setAttribute('aria-pressed', String(!visible));
+                        btn.setAttribute('aria-label', visible ? 'Mostrar contrase?a' : 'Ocultar contrase?a');
+                        btn.title = visible ? 'Mostrar contrase?a' : 'Ocultar contrase?a';
+                        btn.innerHTML = visible
+                            ? '<i class="bi bi-eye" aria-hidden="true"></i>'
+                            : '<i class="bi bi-eye-slash" aria-hidden="true"></i>';
+                        input.focus({ preventScroll: true });
+                        try { const end = input.value.length; input.setSelectionRange(end, end); } catch (e) {}
+                    });
+                });
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', function () { initPasswordToggles(document); });
+            } else {
+                initPasswordToggles(document);
+            }
+            window.GESPARVU_initPasswordToggles = initPasswordToggles;
+        })();
+    </script>
     <!-- Script Dark Mode Persistent -->
     <script>
         const themeToggleBtn = document.getElementById('themeToggleBtn');
