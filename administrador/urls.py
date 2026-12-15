@@ -58,6 +58,7 @@ urlpatterns = [
         name='password_reset_complete',
     ),
     path('dashboard/', views.dashboard_view, name='dashboard'),
+    path('mi-perfil/', views.mi_perfil_view, name='mi_perfil'),
     path('auditoria/', views.auditoria_view, name='auditoria'),
     path('periodos/', views.periodos_view, name='periodos'),
     path('periodos/<int:periodo_id>/activar/', views.periodo_activar_view, name='periodo_activar'),

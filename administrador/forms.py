@@ -7,7 +7,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm, PasswordResetForm, SetPasswordForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from .models import Sala, Usuario, salas_choices
+from .models import Sala, Usuario, salas_choices, PeriodoEscolar, NIVELES_POR_SALA, NACIONALIDADES, NACIONALIDAD_DEFAULT
 from .validators import validar_rut_chileno, formatear_rut, validar_imagen_perfil
 from apoderado.models import Apoderado
 from docente.models import Parvulo
@@ -176,10 +176,19 @@ class RegistroApoderadoForm(UsuarioBaseForm, UserCreationForm):
             validar_password_estricta(password)
         return password
 
+    nacionalidad = forms.ChoiceField(
+        label="Nacionalidad",
+        choices=NACIONALIDADES,
+        initial=NACIONALIDAD_DEFAULT,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
     def save(self, commit=True):
         user = super().save(commit=False)
         user.username = user.rut
         user.rol = Usuario.Roles.APODERADO
+        user.foto = self.cleaned_data.get('foto')
         if commit:
             with transaction.atomic():
                 user.save()
@@ -189,6 +198,7 @@ class RegistroApoderadoForm(UsuarioBaseForm, UserCreationForm):
                     nombres=user.first_name,
                     apellidos=user.last_name,
                     telefono_contacto=user.telefono or '',
+                    nacionalidad=self.cleaned_data.get('nacionalidad') or NACIONALIDAD_DEFAULT,
                     es_titular=True,
                     foto=self.cleaned_data.get('foto'),
                 )
@@ -205,12 +215,26 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
         Usuario.Roles.RECEPCION,
     ]
 
+    foto = forms.ImageField(
+        label="Foto de perfil",
+        required=False,
+        validators=[validar_imagen_perfil],
+        widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+        help_text="Foto opcional (si no se sube, se usa imagen por defecto según rol).",
+    )
     foto_apoderado = forms.ImageField(
         label="Foto de perfil del apoderado",
         required=False,
         validators=[validar_imagen_perfil],
         widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         help_text="Obligatoria para apoderados: se usará para validar el retiro.",
+    )
+    nacionalidad = forms.ChoiceField(
+        label="Nacionalidad (apoderado)",
+        choices=NACIONALIDADES,
+        initial=NACIONALIDAD_DEFAULT,
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
     )
     parvulos_a_cargo = forms.ModelMultipleChoiceField(
         label="Párvulos a cargo",
@@ -306,6 +330,9 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
     def save(self, commit=True):
         user = super().save(commit=False)
         user.username = user.rut
+        foto_usuario = self.cleaned_data.get('foto')
+        if foto_usuario:
+            user.foto = foto_usuario
         if commit:
             with transaction.atomic():
                 user.save()
@@ -316,6 +343,7 @@ class UsuarioAdminCreateForm(UsuarioBaseForm, UserCreationForm):
                         nombres=user.first_name,
                         apellidos=user.last_name,
                         telefono_contacto=user.telefono or '',
+                        nacionalidad=self.cleaned_data.get('nacionalidad') or NACIONALIDAD_DEFAULT,
                         foto=self.cleaned_data.get('foto_apoderado'),
                         foto_pendiente=False,
                     )
@@ -513,6 +541,9 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
             user.set_password(password)
             user.password_temporal = False
             user.activacion_solicitada = False
+        foto_usuario = self.cleaned_data.get('foto')
+        if foto_usuario:
+            user.foto = foto_usuario
         if commit:
             with transaction.atomic():
                 user.save()
@@ -524,6 +555,7 @@ class UsuarioAdminUpdateForm(UsuarioBaseForm):
                     perfil.nombres = user.first_name
                     perfil.apellidos = user.last_name
                     perfil.telefono_contacto = user.telefono or ''
+                    perfil.nacionalidad = self.cleaned_data.get('nacionalidad') or NACIONALIDAD_DEFAULT
                     nueva_foto = self.cleaned_data.get('foto_apoderado')
                     if nueva_foto:
                         perfil.foto = nueva_foto
@@ -580,6 +612,7 @@ class ParvuloAdminForm(forms.ModelForm):
             'nombre',
             'apellido',
             'fecha_nacimiento',
+            'nacionalidad',
             'sala_nivel',
             'sala',
             'estado_actual',
@@ -596,6 +629,7 @@ class ParvuloAdminForm(forms.ModelForm):
             'nombre': forms.TextInput(attrs={'class': 'form-control'}),
             'apellido': forms.TextInput(attrs={'class': 'form-control'}),
             'fecha_nacimiento': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'nacionalidad': forms.Select(attrs={'class': 'form-select'}),
             'sala_nivel': forms.Select(attrs={'class': 'form-select'}),
             'sala': forms.Select(attrs={'class': 'form-select'}),
             'estado_actual': forms.Select(attrs={'class': 'form-select'}),
@@ -612,6 +646,7 @@ class ParvuloAdminForm(forms.ModelForm):
             'nombre': 'Nombres',
             'apellido': 'Apellidos',
             'fecha_nacimiento': 'Fecha de nacimiento',
+            'nacionalidad': 'Nacionalidad',
             'sala_nivel': 'Nivel',
             'sala': 'Sala',
             'estado_actual': 'Estado actual',

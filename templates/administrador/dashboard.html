@@ -60,7 +60,7 @@
             {% else %}
                 <strong>Asistencia bloqueada hoy.</strong>
             {% endif %}
-            {% if asistencia_bloqueada_hoy %}El marcaje de asistencia est? bloqueado.{% endif %}
+            {% if asistencia_bloqueada_hoy %}El marcaje de asistencia está bloqueado.{% endif %}
         </div>
         <a href="{% url 'administrador:emergencia' %}" class="btn btn-sm {% if emergencia_activa %}btn-dark{% else %}btn-outline-dark{% endif %}">
             Ver consola de emergencia
@@ -187,6 +187,42 @@
                                 </div>
                             </div>
                         {% endfor %}
+                    </div>
+                </section>
+
+                <section class="admin-panel">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-globe2 me-2 text-primary"></i>Nacionalidad de párvulos</h2>
+                        <span class="badge text-bg-light border">{{ total_parvulos_nac }} total</span>
+                    </div>
+                    <div class="admin-panel-body" style="max-height: 220px; overflow-y: auto;">
+                        {% for fila in nacionalidades_parvulos %}
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between small">
+                                    <span class="fw-semibold">{{ fila.etiqueta }}</span>
+                                    <span class="text-muted">{{ fila.total }} ({{ fila.porcentaje }}%)</span>
+                                </div>
+                                <div class="admin-meter mt-1"><div class="admin-meter-bar" style="width: {{ fila.porcentaje }}%;"></div></div>
+                            </div>
+                        {% empty %}<div class="text-muted small">Sin datos de nacionalidad.</div>{% endfor %}
+                    </div>
+                </section>
+
+                <section class="admin-panel">
+                    <div class="admin-panel-head">
+                        <h2 class="admin-panel-title"><i class="bi bi-people me-2 text-primary"></i>Nacionalidad de apoderados</h2>
+                        <span class="badge text-bg-light border">{{ total_apoderados_nac }} total</span>
+                    </div>
+                    <div class="admin-panel-body" style="max-height: 220px; overflow-y: auto;">
+                        {% for fila in nacionalidades_apoderados %}
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between small">
+                                    <span class="fw-semibold">{{ fila.etiqueta }}</span>
+                                    <span class="text-muted">{{ fila.total }} ({{ fila.porcentaje }}%)</span>
+                                </div>
+                                <div class="admin-meter mt-1"><div class="admin-meter-bar" style="width: {{ fila.porcentaje }}%;"></div></div>
+                            </div>
+                        {% empty %}<div class="text-muted small">Sin datos de nacionalidad.</div>{% endfor %}
                     </div>
                 </section>
 

@@ -1,0 +1,449 @@
+================================================================================
+GUION DE PRESENTACION - GESPARVU
+Plataforma de gestion para el Jardin Infantil Peumayen
+================================================================================
+
+Duracion estimada : 9 minutos (8-10 min sin clip; 10-11 min con clip de cliente)
+Laminas           : 12
+Formato           : 16:9, 1920x1080 px
+Ritmo de lectura  : 130-150 palabras por minuto
+
+El texto entre comillas se lee o se memoriza tal cual. Los corchetes son
+indicaciones de escena y no se dicen en voz alta.
+
+
+================================================================================
+1. DATOS DE LA ENTREGA
+================================================================================
+
+Proyecto      : GESPARVU
+Cliente       : Jardin Infantil Peumayen
+Asignatura    : Proyecto Integrado
+Seccion       : D-IEI-N4-P2-C1
+Docente       : Felipe Gabriel Hormazabal Cortes
+Equipo        : Tomas Aranguiz, Sebastian Morales y Rafael Hernandez
+Fecha         : Diciembre 2026
+
+
+================================================================================
+2. REPARTO Y CRONOMETRO
+================================================================================
+
+  LAMINA  SECCION                                  TIEMPO       PRESENTA
+  ----------------------------------------------------------------------------
+    1     Portada                                  0:00-0:25    Tomas
+    2     Contexto previo: el desafio              0:25-1:15    Tomas
+    3     Contexto previo: la respuesta             1:15-2:00    Tomas
+    4     Funcionalidades clave 1/2                 2:00-3:10    Sebastian
+    5     Funcionalidades clave 2/2                 3:10-4:20    Sebastian
+    6     Tecnologias utilizadas                    4:20-5:20    Sebastian
+    7     Requerimientos y objetivos                5:20-6:20    Rafael
+    8     Estado actual del proyecto                6:20-7:20    Rafael
+    9     Observaciones del cliente                 7:20-7:40    Rafael / clip
+   10     Evolucion post-comentarios                7:40-8:00    Rafael
+   11     Conclusiones                              8:00-8:45    Rafael
+   12     Referencias APA                           8:45-9:00    Rafael
+
+AJUSTE SI SE INSERTA UN CLIP DE 1 MINUTO EN LA LAMINA 9
+- Recortar 30 segundos de la lamina 5 y 30 segundos de la lamina 8, o
+- extender la duracion total a 10-11 minutos.
+
+MARCA PERSONAL DE CAMBIO DE TURNO
+- Tomas entrega a Sebastian al cerrar la lamina 3.
+- Sebastian entrega a Rafael al cerrar la lamina 6.
+
+
+================================================================================
+3. GUION HABLADO, LAMINA POR LAMINA
+================================================================================
+
+
+--------------------------------------------------------------------------------
+LAMINA 1 - PORTADA
+Tiempo: 0:00-0:25 | Presenta: Tomas Aranguiz
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Titulo GESPARVU, subtitulo, integrantes, docente, seccion, fecha
+y logo INACAP. Franja roja a la izquierda.
+
+LOCUCION
+
+  "Buenos dias. Somos Tomas Aranguiz, Sebastian Morales y Rafael Hernandez.
+  Presentamos GESPARVU, la plataforma que desarrollamos para el Jardin Infantil
+  Peumayen. En los proximos minutos mostraremos el problema que abordamos, las
+  funcionalidades clave, las tecnologias, los objetivos, el estado actual y las
+  conclusiones del proyecto."
+
+TRANSICION
+
+  "Para entender la solucion, primero hay que entender el problema."
+
+CITA AL PIE: (INACAP, s.f.).
+
+
+--------------------------------------------------------------------------------
+LAMINA 2 - CONTEXTO PREVIO: EL DESAFIO
+Tiempo: 0:25-1:15 | Presenta: Tomas Aranguiz
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Cinco puntos de dolor con iconos y recuadro rojo con la frase
+"Necesidad: centralizar, proteger y trazar".
+
+LOCUCION
+
+  "El jardin gestionaba su operacion diaria con planillas y registros manuales.
+  Eso funciona, pero vuelve fragil la trazabilidad: un retiro mal validado, una
+  asistencia duplicada o un dato de salud que no esta a mano pueden
+  transformarse en un problema serio. Ademas, se trabaja con datos de menores,
+  lo que exige un cuidado especial. La necesidad era clara: una sola
+  plataforma, segura y auditable."
+
+TRANSICION
+
+  "A partir de esa necesidad definimos la respuesta."
+
+CITA AL PIE: (Biblioteca del Congreso Nacional de Chile, 1999).
+
+
+--------------------------------------------------------------------------------
+LAMINA 3 - CONTEXTO PREVIO: LA RESPUESTA
+Tiempo: 1:15-2:00 | Presenta: Tomas Aranguiz
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Cuatro tarjetas de rol y franja roja con los pilares
+"Seguridad - Trazabilidad - Continuidad".
+
+LOCUCION
+
+  "GESPARVU nace como una plataforma web con cuatro perfiles: administracion,
+  docentes, recepcion y apoderados. Cada uno ve solo lo que le corresponde. Todo
+  gira en torno a un historial unico por parvulo: su ficha, su asistencia, sus
+  retiros, sus personas autorizadas y las comunicaciones. Y se apoya en tres
+  pilares: seguridad, trazabilidad y continuidad."
+
+TRANSICION (cambio de expositor)
+
+  "Sebastian les mostrara como esto se ve en la operacion diaria."
+
+CITA AL PIE: (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 4 - FUNCIONALIDADES CLAVE 1/2: OPERACION DIARIA
+Tiempo: 2:00-3:10 | Presenta: Sebastian Morales
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Flujo horizontal Ficha -> Asistencia -> Retiro -> Comunicacion,
+con iconos de QR y firma.
+
+LOCUCION
+
+  "En el dia a dia, el sistema cubre el ciclo completo. La educadora registra
+  asistencia por sala y bloque horario; recepcion valida retiros con QR o
+  manualmente, y cada retiro queda con firma digital y un hash de integridad. El
+  apoderado administra hasta tres personas autorizadas, con vigencia y
+  revocacion. Las observaciones de la educadora llegan al apoderado, que puede
+  acusar recibo. Y las notificaciones evitan que la informacion se pierda en
+  mensajes sueltos."
+
+TRANSICION
+
+  "Pero la operacion sola no basta: el sistema tambien tiene que proteger la
+  informacion y sostener el historial en el tiempo."
+
+CITA AL PIE: (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 5 - FUNCIONALIDADES CLAVE 2/2: SEGURIDAD Y CONTINUIDAD
+Tiempo: 3:10-4:20 | Presenta: Sebastian Morales
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Dos columnas "Seguridad" y "Continuidad"; recuadro al pie sobre
+las 17 relaciones protegidas.
+
+LOCUCION
+
+  "La seguridad no es un modulo aparte: esta en el diseno. Cada usuario tiene un
+  rol y permisos acotados; el acceso se protege con segundo factor y contrasenas
+  robustas. Las acciones sensibles quedan en una bitacora: quien entro, quien
+  retiro, quien dio de baja una cuenta. Tambien incorporamos importacion desde
+  Excel para cargar usuarios, parvulos y autorizados, y un modulo de cuentas que
+  permite suspender, desactivar, reactivar y eliminar. La eliminacion es
+  especial: no borra la fila, porque el historial debe sobrevivir; anonimiza la
+  identidad, libera el RUN y conserva la trazabilidad."
+
+[SI SE REQUIERE ACORTAR: omitir la frase "Tambien incorporamos importacion desde
+Excel para cargar usuarios, parvulos y autorizados" y retomarla en la lamina 8.]
+
+TRANSICION
+
+  "Todo esto se apoya en un stack concreto."
+
+CITA AL PIE: (OWASP Foundation, 2021).
+
+
+--------------------------------------------------------------------------------
+LAMINA 6 - TECNOLOGIAS UTILIZADAS
+Tiempo: 4:20-5:20 | Presenta: Sebastian Morales
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Diagrama Navegador -> Django/Channels en Render -> PostgreSQL +
+Storage en Supabase, con chips de tecnologias.
+
+LOCUCION
+
+  "La base es Python 3.14 con Django 5.2, que nos da ORM, autenticacion y una
+  estructura madura. Para notificaciones en tiempo real usamos Channels con
+  Daphne. La base de datos es PostgreSQL en Supabase, y los archivos viven en un
+  bucket privado con URLs firmadas. El frontend es Bootstrap 5, responsive. Para
+  Excel usamos openpyxl y para QR, qrcode. Todo se despliega en Render y se
+  valida con pruebas automatizadas."
+
+TRANSICION (cambio de expositor)
+
+  "Rafael revisara ahora los objetivos y el estado del proyecto."
+
+CITA AL PIE: (Django Software Foundation, s.f.; Python Software Foundation,
+s.f.; Supabase, s.f.; PostgreSQL Global Development Group, s.f.; Bootstrap,
+s.f.; OpenPyXL, s.f.).
+
+
+--------------------------------------------------------------------------------
+LAMINA 7 - REQUERIMIENTOS Y OBJETIVOS
+Tiempo: 5:20-6:20 | Presenta: Rafael Hernandez
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Objetivo general al centro y cuatro objetivos especificos
+alrededor; abajo, columnas de requerimientos funcionales y no funcionales.
+
+LOCUCION
+
+  "El objetivo general fue centralizar la gestion del jardin con tres
+  condiciones: seguridad, trazabilidad y continuidad. Para lograrlo, definimos
+  objetivos especificos: roles y acceso seguro, operacion diaria sin papeles, un
+  historial unico y decisiones basadas en datos confiables. Los requerimientos
+  funcionales cubren usuarios, fichas, asistencia, retiros, autorizados,
+  observaciones, emergencias, periodos, importacion y cuentas. Los no
+  funcionales son igual de importantes: privacidad de menores, seguridad,
+  disponibilidad, usabilidad, mantenibilidad y escalabilidad."
+
+TRANSICION
+
+  "Veamos en que punto esta hoy el proyecto."
+
+CITA AL PIE: (Biblioteca del Congreso Nacional de Chile, 1999).
+
+
+--------------------------------------------------------------------------------
+LAMINA 8 - ESTADO ACTUAL DEL PROYECTO
+Tiempo: 6:20-7:20 | Presenta: Rafael Hernandez
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Tres tarjetas KPI (281 pruebas, 6 modulos, historial preservado) y
+linea de tiempo con el hito actual en rojo.
+
+LOCUCION
+
+  "Hoy GESPARVU no es un prototipo: esta desplegado y funcionando. Son seis
+  modulos integrados y 281 pruebas automatizadas que validan los flujos
+  criticos. El ultimo hito fue la eliminacion definitiva de cuentas con
+  anonimizacion: la cuenta desaparece de la operacion, pero el historial de
+  asistencias, retiros y auditoria se mantiene, y el RUN queda libre para un
+  nuevo registro. Lo que sigue es la validacion con el cliente, el feedback y
+  los ajustes que surjan de ese proceso."
+
+TRANSICION
+
+  "Y de eso se trata la siguiente lamina."
+
+CITA AL PIE: (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 9 - OBSERVACIONES DEL CLIENTE
+Tiempo: 7:20-7:40 | Presenta: Rafael Hernandez / clip de video
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Lamina con titulo, boton de reproduccion y espacio para el video.
+No agregar contenido que el cliente no haya dicho.
+
+LOCUCION
+
+  "En este punto incorporamos el feedback directo del cliente. La lamina queda
+  preparada para insertar el video o el audio de la entrevista; luego retomamos
+  con la evolucion y las conclusiones."
+
+[ESCENA] Reproducir el clip de 1 minuto si existe. Si no hay clip, mantener la
+lamina en pantalla 20 segundos y continuar.
+
+TRANSICION
+
+  "A partir de esos comentarios definimos los ajustes."
+
+CITA AL PIE: No aplica.
+
+
+--------------------------------------------------------------------------------
+LAMINA 10 - EVOLUCION DEL PROYECTO POST-COMENTARIOS
+Tiempo: 7:40-8:00 | Presenta: Rafael Hernandez
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Tres columnas vacias: "Comentario recibido", "Mejora
+implementada" y "Estado". Contenido pendiente.
+
+LOCUCION
+
+  "Esta seccion se completara despues del feedback: aqui mostraremos que
+  comentarios recibimos, que ajustes implementamos y en que estado quedaron. La
+  idea es evidenciar el ciclo de mejora continua, no solo el producto final."
+
+TRANSICION
+
+  "Con eso cerramos el recorrido y pasamos a las conclusiones."
+
+CITA AL PIE: No aplica.
+
+
+--------------------------------------------------------------------------------
+LAMINA 11 - CONCLUSIONES
+Tiempo: 8:00-8:45 | Presenta: Rafael Hernandez
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Tres pilares (Seguridad, Trazabilidad, Evolucion) y cierre
+"Gracias" en rojo con los nombres del equipo.
+
+LOCUCION
+
+  "Como conclusion, GESPARVU integra en una sola plataforma los procesos que
+  antes estaban dispersos. La seguridad y la trazabilidad no son anadidos: son
+  parte de la arquitectura. El sistema esta preparado para evolucionar porque
+  tiene pruebas, despliegue continuo y un historial que no se rompe. Nos llevamos
+  aprendizajes concretos: disenar seguridad desde el inicio, validar con el
+  cliente e iterar con evidencia. El siguiente paso es incorporar el feedback y
+  seguir mejorando."
+
+TRANSICION
+
+  "Estas son las fuentes que respaldan el trabajo."
+
+CITA AL PIE: (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 12 - REFERENCIAS APA 7
+Tiempo: 8:45-9:00 | Presenta: Rafael Hernandez
+--------------------------------------------------------------------------------
+
+[APOYO VISUAL] Once referencias en dos columnas, 13-14 pt, sangria francesa,
+orden alfabetico.
+
+LOCUCION
+
+  "Estas son las fuentes que respaldan el marco tecnico y normativo del
+  proyecto, presentadas en formato APA 7. Muchas gracias."
+
+[ESCENA] Mantener la lamina en pantalla mientras se responden preguntas.
+
+CIERRE TOTAL: 9:00 (hasta 9:15 con pausa de cierre).
+
+
+================================================================================
+4. REFERENCIAS APA 7 (TEXTO PARA LA LAMINA 12 Y EL INFORME)
+================================================================================
+
+American Psychological Association. (2020). Publication manual of the American
+Psychological Association (7th ed.). https://doi.org/10.1037/0000165-000
+
+Biblioteca del Congreso Nacional de Chile. (1999). Ley 19.628 sobre proteccion de
+la vida privada. https://www.bcn.cl/leychile/navegar?idNorma=141599
+
+Bootstrap. (s.f.). Bootstrap v5.3 documentation. Recuperado el 13 de diciembre de
+2026, de https://getbootstrap.com/docs/5.3/
+
+Django Software Foundation. (s.f.). Django documentation (Version 5.2).
+Recuperado el 13 de diciembre de 2026, de
+https://docs.djangoproject.com/es/5.2/
+
+INACAP. (s.f.). Manual de identidad corporativa para redes sociales. Recuperado
+el 13 de diciembre de 2026, de
+https://portales.inacap.cl/Assets/uploads/files/INACAP-MANUAL-RRSS-JV.pdf
+
+NonsenseEx. (2026). GESPARVU Peumayen (Version 1.0) [Software]. GitHub.
+https://github.com/NonsenseEx/gesparvu_peumayen
+
+OpenPyXL. (s.f.). openpyxl documentation. Recuperado el 13 de diciembre de 2026,
+de https://openpyxl.readthedocs.io/en/stable/
+
+OWASP Foundation. (2021). OWASP Top 10:2021. https://owasp.org/Top10/
+
+PostgreSQL Global Development Group. (s.f.). PostgreSQL 17 documentation.
+Recuperado el 13 de diciembre de 2026, de
+https://www.postgresql.org/docs/17/
+
+Python Software Foundation. (s.f.). Python 3 documentation. Recuperado el 13 de
+diciembre de 2026, de https://docs.python.org/3/
+
+Supabase. (s.f.). Supabase documentation. Recuperado el 13 de diciembre de 2026,
+de https://supabase.com/docs
+
+
+================================================================================
+5. PREGUNTAS PROBABLES Y RESPUESTAS BREVES
+================================================================================
+
+P. Por que no borran la cuenta definitivamente?
+R. Porque asistencias, retiros y auditoria apuntan a ella con relaciones
+   protegidas. Se anonimiza la identidad, se libera el RUN y el historial se
+   conserva.
+
+P. Como protegen los datos de los ninos y ninas?
+R. Acceso por rol, segundo factor, bucket privado con URLs firmadas, auditoria y
+   minimizacion de datos.
+
+P. Que pasa si el apoderado pierde el QR?
+R. Recepcion valida manualmente con RUN y la lista de autorizados; todo queda
+   auditado.
+
+P. Por que Django?
+R. Es un framework maduro, seguro y con ORM, autenticacion y admin; permite
+   iterar rapido sin sacrificar estructura.
+
+P. Que falta para considerarlo terminado?
+R. El feedback del cliente, ajustes de usabilidad, monitoreo, capacitacion y
+   refuerzo de politicas RLS en Supabase.
+
+P. Se puede escalar a mas periodos o sedes?
+R. La multianualidad ya separa periodos; el modelo por roles permite crecer,
+   aunque nuevas sedes requeririan una evaluacion aparte.
+
+P. Cuantas pruebas tienen y que cubren?
+R. 281 pruebas automatizadas sobre flujos criticos: autenticacion, asistencia,
+   retiros, autorizados, importacion, cuentas y auditoria.
+
+
+================================================================================
+6. PAUTA DE ENSAYO Y GRABACION
+================================================================================
+
+[ ] Grabar en 16:9 y 1080p, con microfono externo y notificaciones cerradas.
+[ ] Ensayar dos veces con cronometro a 130-150 palabras por minuto.
+[ ] Marcar el cambio de expositor en las laminas 3 y 6 con una pausa breve.
+[ ] Insertar el clip del cliente en la lamina 9 y reajustar los tiempos.
+[ ] No mostrar datos reales de parvulos, apoderados ni firmas; usar la base de
+    demostracion.
+[ ] Verificar citas al pie en 10-11 pt y referencias en 13-14 pt.
+[ ] Revisar que el logo INACAP no este deformado y que el rojo sea #E30513.
+[ ] Tener plan B si falla la demo: capturas de pantalla o video pregrabado.
+[ ] Dejar la lamina 12 en pantalla durante las preguntas.
+
+
+================================================================================
+7. PENDIENTES ANTES DE GRABAR
+================================================================================
+
+[ ] Lamina 9: insertar el video o audio del feedback del cliente.
+[ ] Lamina 10: completar comentarios, mejoras implementadas y estado.
+[ ] Portada: confirmar la fecha exacta de entrega si no es "diciembre 2026".
+[ ] Confirmar la seccion y el nombre del docente con la pauta oficial.
+[ ] Decidir si el clip del cliente alarga el video a 10-11 minutos.

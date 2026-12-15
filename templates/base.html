@@ -107,7 +107,7 @@
         .ap-icon-bubble { width:48px; height:48px; border-radius:.9rem; display:inline-flex; align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0; }
         .ap-empty { padding: 2.5rem 1rem; text-align:center; color: var(--bs-secondary-color); }
         .ap-empty .bi { font-size: 2.4rem; display:block; margin-bottom:.5rem; opacity:.7; }
-        /* M?s aire en cards (evita contenido pegado al borde) */
+        /* Más aire en cards (evita contenido pegado al borde) */
         .card { border-radius: 1rem; border: 1px solid rgba(15,23,42,.08); box-shadow: 0 .125rem .5rem rgba(0,0,0,.04); overflow: hidden; }
         .card > .card-header { padding: 1rem 1.5rem; }
         .card > .card-body { padding: 1.5rem; }
@@ -207,7 +207,7 @@
     </nav>
 
     <div class="wrapper">
-        <!-- Sidebar según el rol del usuario -->
+        <!-- Sidebar seg?n el rol del usuario -->
         {% if user.is_authenticated %}
             {% avisos_sin_leer user as avisos_pendientes %}
             <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
@@ -262,6 +262,9 @@
                         <li class="nav-item mb-1">
                             <a href="{% url 'recepcion:lista_retiros' %}" class="nav-link"><i class="bi bi-list-check me-2"></i>Lista de retiros</a>
                         </li>
+                        <li class="nav-item mb-1">
+                            <a href="{% url 'administrador:mi_perfil' %}" class="nav-link"><i class="bi bi-person-gear me-2"></i>Mi Perfil</a>
+                        </li>
                         <li><span class="nav-section-label">Configuración</span></li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'administrador:periodos' %}" class="nav-link"><i class="bi bi-calendar3-range me-2"></i>Períodos escolares</a>
@@ -314,7 +317,10 @@
                             <a href="{% url 'recepcion:dashboard' %}" class="nav-link"><i class="bi bi-qr-code-scan me-2"></i>Panel Recepción</a>
                         </li>
                         <li class="nav-item mb-1">
-                            <a href="{% url 'recepcion:registro_asistencia' %}" class="nav-link"><i class="bi bi-calendar-check me-2"></i>Marcaje Asistencia</a>
+                            <details class="mt-1">
+                                <summary class="nav-link" style="cursor:pointer; list-style:none;"><i class="bi bi-three-dots me-2"></i>Más opciones</summary>
+                                <a href="{% url 'recepcion:registro_asistencia' %}" class="nav-link ps-4"><i class="bi bi-calendar-check me-2"></i>Marcaje ingreso (opcional)</a>
+                            </details>
                         </li>
                         <li class="nav-item mb-1">
                             <a href="{% url 'recepcion:lista_retiros' %}" class="nav-link"><i class="bi bi-list-check me-2"></i>Lista de retiros</a>

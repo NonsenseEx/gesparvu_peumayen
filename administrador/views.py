@@ -10,6 +10,7 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib import messages
+from django import forms
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
@@ -35,6 +36,7 @@ from .models import (
     Sala,
     periodo_activo,
     salas_choices,
+    etiqueta_nacionalidad,
 )
 from .periodos import resolver_periodo, activar_periodo, url_con_periodo
 from .forms import (
@@ -347,7 +349,7 @@ def _destino_gestion_usuarios(request):
 
 
 def redireccion_por_rol(user):
-    """Devuelve la URL del panel principal según el rol del usuario."""
+    """Devuelve la URL del panel principal seg?n el rol del usuario."""
     if user.rol == Usuario.Roles.ADMINISTRADOR:
         return reverse('administrador:dashboard')
     if user.rol == Usuario.Roles.APODERADO or hasattr(user, 'perfil_apoderado'):
@@ -1051,6 +1053,61 @@ def _resumen_salas(periodo=None):
     return salas
 
 
+
+class AdminPerfilForm(forms.ModelForm):
+    password1 = forms.CharField(label="Nueva contraseña", required=False, widget=forms.PasswordInput(attrs={'class': 'form-control'}))
+    password2 = forms.CharField(label="Confirmar nueva contraseña", required=False, widget=forms.PasswordInput(attrs={'class': 'form-control'}))
+
+    class Meta:
+        model = Usuario
+        fields = ['first_name', 'last_name', 'email', 'telefono', 'foto']
+        labels = {'first_name': 'Nombres', 'last_name': 'Apellidos', 'email': 'Correo electrónico', 'telefono': 'Teléfono', 'foto': 'Foto de perfil'}
+        widgets = {
+            'first_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-control'}),
+            'email': forms.EmailInput(attrs={'class': 'form-control'}),
+            'telefono': forms.TextInput(attrs={'class': 'form-control'}),
+            'foto': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+        }
+
+    def clean_password1(self):
+        password = self.cleaned_data.get('password1') or ''
+        if password:
+            validar_password_estricta(password)
+        return password
+
+    def clean(self):
+        cleaned = super().clean()
+        p1 = cleaned.get('password1')
+        p2 = cleaned.get('password2')
+        if p1 and p1 != p2:
+            self.add_error('password2', 'Las contraseñas no coinciden.')
+        return cleaned
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        password = self.cleaned_data.get('password1')
+        if password:
+            user.set_password(password)
+        if commit:
+            user.save()
+        return user
+
+
+@rol_requerido(Usuario.Roles.ADMINISTRADOR)
+def mi_perfil_view(request):
+    """Perfil del administrador: permite editar sus datos y foto opcional."""
+    if request.method == 'POST':
+        form = AdminPerfilForm(request.POST, request.FILES, instance=request.user)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Tu perfil se actualizó correctamente.')
+            return redirect('administrador:mi_perfil')
+        messages.error(request, 'Revisa los datos ingresados.')
+    else:
+        form = AdminPerfilForm(instance=request.user)
+    return render(request, 'administrador/mi_perfil.html', {'form': form})
+
 @login_required
 def dashboard_view(request):
     """Panel general de administración con datos reales de la base de datos."""
@@ -1088,6 +1145,32 @@ def dashboard_view(request):
             ),
         })
 
+    nacionalidades_parvulos = []
+    total_parvulos_nac = 0
+    for fila in Parvulo.objects.filter(activo=True).values('nacionalidad').annotate(total=Count('id')).order_by('-total', 'nacionalidad'):
+        total = fila['total']
+        total_parvulos_nac += total
+        nacionalidades_parvulos.append({
+            'codigo': fila['nacionalidad'] or 'NO_INFORMADA',
+            'etiqueta': etiqueta_nacionalidad(fila['nacionalidad'] or 'NO_INFORMADA'),
+            'total': total,
+        })
+    for fila in nacionalidades_parvulos:
+        fila['porcentaje'] = round((fila['total'] / total_parvulos_nac) * 100) if total_parvulos_nac else 0
+
+    nacionalidades_apoderados = []
+    total_apoderados_nac = 0
+    for fila in Apoderado.objects.values('nacionalidad').annotate(total=Count('id')).order_by('-total', 'nacionalidad'):
+        total = fila['total']
+        total_apoderados_nac += total
+        nacionalidades_apoderados.append({
+            'codigo': fila['nacionalidad'] or 'NO_INFORMADA',
+            'etiqueta': etiqueta_nacionalidad(fila['nacionalidad'] or 'NO_INFORMADA'),
+            'total': total,
+        })
+    for fila in nacionalidades_apoderados:
+        fila['porcentaje'] = round((fila['total'] / total_apoderados_nac) * 100) if total_apoderados_nac else 0
+
     context = {
         'total_parvulos': total_parvulos,
         'asistencia_hoy': asistencia_hoy,
@@ -1098,6 +1181,10 @@ def dashboard_view(request):
         'informacion_kpi': informacion_importante_del_periodo(periodo),
         'salas': salas,
         'niveles_resumen': niveles_resumen,
+        'nacionalidades_parvulos': nacionalidades_parvulos,
+        'total_parvulos_nac': total_parvulos_nac,
+        'nacionalidades_apoderados': nacionalidades_apoderados,
+        'total_apoderados_nac': total_apoderados_nac,
         'hoy': timezone.localdate(),
         'periodo_seleccionado': periodo,
     }

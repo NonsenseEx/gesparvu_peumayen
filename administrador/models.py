@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.utils import timezone
+from administrador.validators import validar_imagen_perfil
 
 
 # -----------------------------------------------------------------------------
@@ -96,6 +97,48 @@ NIVELES_POR_SALA = {
 }
 
 
+NACIONALIDADES = [
+    ('CHILENA', 'Chilena'),
+    ('VENEZOLANA', 'Venezolana'),
+    ('HAITIANA', 'Haitiana'),
+    ('COLOMBIANA', 'Colombiana'),
+    ('PERUANA', 'Peruana'),
+    ('BOLIVIANA', 'Boliviana'),
+    ('ARGENTINA', 'Argentina'),
+    ('ECUATORIANA', 'Ecuatoriana'),
+    ('BRASILENA', 'Brasileña'),
+    ('OTRA', 'Otra'),
+    ('NO_INFORMADA', 'No informada'),
+]
+
+NACIONALIDAD_DEFAULT = 'NO_INFORMADA'
+_NACIONALIDAD_LABELS = {codigo: etiqueta for codigo, etiqueta in NACIONALIDADES}
+_NACIONALIDAD_NORMALIZADA = {
+    etiqueta.strip().lower(): codigo for codigo, etiqueta in NACIONALIDADES
+}
+_NACIONALIDAD_NORMALIZADA.update({
+    'brasilena': 'BRASILENA',
+    'no informado': 'NO_INFORMADA',
+    'no informada': 'NO_INFORMADA',
+    '': 'NO_INFORMADA',
+})
+
+
+def normalizar_nacionalidad(valor):
+    """Convierte texto/código a un código válido del catálogo."""
+    texto = str(valor or '').strip()
+    if not texto:
+        return NACIONALIDAD_DEFAULT
+    if texto in _NACIONALIDAD_LABELS:
+        return texto
+    return _NACIONALIDAD_NORMALIZADA.get(texto.lower(), 'OTRA' if texto else NACIONALIDAD_DEFAULT)
+
+
+def etiqueta_nacionalidad(valor):
+    codigo = normalizar_nacionalidad(valor) if valor not in _NACIONALIDAD_LABELS else valor
+    return _NACIONALIDAD_LABELS.get(codigo, _NACIONALIDAD_LABELS[NACIONALIDAD_DEFAULT])
+
+
 class UsuarioManager(UserManager):
     """Manager de Usuario con atajos para cuentas vigentes y eliminadas."""
 
@@ -149,6 +192,14 @@ class Usuario(AbstractUser):
     rut = models.CharField(max_length=12, unique=True, verbose_name="RUN")
     telefono = models.CharField(max_length=15, blank=True, null=True)
     rol = models.CharField(max_length=15, choices=Roles.choices, default=Roles.RECEPCION)
+    foto = models.ImageField(
+        upload_to='usuarios/%Y/%m/',
+        blank=True,
+        null=True,
+        verbose_name="Foto de perfil",
+        validators=[validar_imagen_perfil],
+        help_text="Foto de perfil para identificación interna (opcional).",
+    )
     sala_nivel = models.CharField(
         max_length=20,
         choices=NivelesSala.choices,
@@ -273,6 +324,27 @@ class Usuario(AbstractUser):
     def get_sala_display(self):
         """Compatibilidad con plantillas que antes usaban el choices de texto."""
         return str(self.sala) if self.sala_id else ''
+
+    @property
+    def foto_perfil_url(self):
+        """URL de foto real o filler estatico segun rol."""
+        foto = getattr(self, "foto", None)
+        if foto:
+            name = getattr(foto, "name", "")
+            if name:
+                try:
+                    return foto.url
+                except Exception:
+                    pass
+        from django.templatetags.static import static
+        fillers = {
+            self.Roles.ADMINISTRADOR: "pfp_filler/admin.jpg",
+            self.Roles.DOCENTE: "pfp_filler/docente.jpg",
+            self.Roles.RECEPCION: "pfp_filler/recepcion.jpg",
+            self.Roles.APODERADO: "pfp_filler/recepcion.jpg",
+        }
+        ruta = fillers.get(self.rol)
+        return static(ruta) if ruta else static("pfp_filler/admin.jpg")
 
 
 class Sala(models.Model):

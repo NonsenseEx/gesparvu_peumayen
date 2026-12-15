@@ -200,7 +200,7 @@ def dashboard_view(request):
 def perfil_view(request):
     """Permite al docente actualizar sus datos personales y contraseña."""
     if request.method == 'POST':
-        form = PerfilDocenteForm(request.POST, instance=request.user)
+        form = PerfilDocenteForm(request.POST, request.FILES, instance=request.user)
         if form.is_valid():
             form.save()
             messages.success(request, 'Tus datos personales se actualizaron correctamente.')

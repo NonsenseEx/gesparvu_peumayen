@@ -20,7 +20,7 @@ from apoderado.models import Apoderado, AutorizacionRetiro
 from apoderado.notificaciones_service import notificar_cuenta_creada
 from docente.models import Parvulo
 
-from ..models import EventoAuditoria, Sala, Usuario
+from ..models import EventoAuditoria, Sala, Usuario, NACIONALIDAD_DEFAULT, normalizar_nacionalidad
 from ..validators import formatear_rut, validar_rut_chileno
 from ..forms import validar_password_estricta
 from .passwords import password_temporal_para_run
@@ -32,7 +32,8 @@ USUARIOS_HEADERS = (
 )
 # Columnas opcionales al final de Usuarios. Los archivos antiguos de 8 columnas
 # siguen siendo válidos y se interpretan como cuentas activas.
-USUARIOS_COLUMNAS_OPCIONALES = ('Es titular', 'Estado', 'Motivo de baja', 'Clave temporal')
+USUARIOS_COLUMNAS_OPCIONALES = ('Es titular', 'Estado', 'Motivo de baja', 'Clave temporal', 'Nacionalidad')
+PARVULOS_COLUMNAS_OPCIONALES = ('Nacionalidad',)
 ESTADOS_IMPORTABLES = {
     'ACTIVA': 'ACTIVA',
     'ACTIVO': 'ACTIVA',
@@ -94,6 +95,7 @@ def generar_plantilla():
         ('10', 'Estado y Motivo de baja son opcionales. Estado: ACTIVA (por defecto), SUSPENDIDA o DESACTIVADA.'),
         ('11', 'Un administrador no puede importarse suspendido ni desactivado.'),
         ('12', 'Si el RUN ya existe como cuenta suspendida o desactivada, podrás omitirla o reutilizarla al confirmar. Reutilizar no cambia la contraseña.'),
+        ('13', 'Nacionalidad (opcional): Chilena, Venezolana, Haitiana, Colombiana, Peruana, Boliviana, Argentina, Ecuatoriana, Brasileña, Otra o No informada. Si la dejas vacía, se registra como No informada.'),
     ]
     for fila, (titulo, detalle) in enumerate(texto, start=1):
         instrucciones.cell(row=fila, column=1, value=titulo).font = Font(bold=True)
@@ -102,15 +104,15 @@ def generar_plantilla():
     instrucciones.column_dimensions['B'].width = 95
 
     usuarios = libro.create_sheet('Usuarios')
-    encabezados_usuarios = USUARIOS_HEADERS + ('Estado', 'Motivo de baja', 'Clave temporal')
+    encabezados_usuarios = USUARIOS_HEADERS + ('Estado', 'Motivo de baja', 'Clave temporal', 'Nacionalidad')
     usuarios.append(encabezados_usuarios)
     usuarios.append([
-        '95111111-1', 'María', 'González', 'maria@ejemplo.cl', '+56911111111',
-        'DOCENTE', 'NIVEL_MEDIO', '3', 'ACTIVA', '',
+        '12.345.678-5', 'María', 'González', 'maria.gonzalez@colegio.cl',
+        '+56 9 1234 5678', 'DOCENTE', 'SALA_CUNA', '1', 'ACTIVA', '', '', '',
     ])
     usuarios.append([
-        '95111112-0', 'Carlos', 'Pérez', 'carlos@ejemplo.cl', '+56922222222',
-        'APODERADO', '', '', 'ACTIVA', '',
+        '11.111.111-1', 'Ana', 'Pérez', 'ana.perez@correo.cl',
+        '+56 9 8765 4321', 'APODERADO', '', '', 'ACTIVA', '', 'Apoderado123!', 'Chilena',
     ])
     _estilo_encabezado(usuarios, len(encabezados_usuarios))
     roles = DataValidation(
@@ -129,13 +131,29 @@ def generar_plantilla():
     usuarios.add_data_validation(estados)
     estados.add(f'I2:I{MAX_FILAS + 1}')
 
+    nacionalidad_validacion = DataValidation(
+        type='list',
+        formula1='"Chilena,Venezolana,Haitiana,Colombiana,Peruana,Boliviana,Argentina,Ecuatoriana,Brasileña,Otra,No informada"',
+        allow_blank=True,
+    )
+    usuarios.add_data_validation(nacionalidad_validacion)
+    nacionalidad_validacion.add(f'L2:L{MAX_FILAS + 1}')
+
     parvulos = libro.create_sheet('Párvulos')
-    parvulos.append(PARVULOS_HEADERS)
+    encabezados_parvulos = PARVULOS_HEADERS + ('Nacionalidad',)
+    parvulos.append(encabezados_parvulos)
     parvulos.append([
-        '95222222-2', 'Luis', 'Pérez', '2020-05-01', 'NIVEL_MEDIO', '3',
-        '95111112-0', 'Sin alergias', 'Ana', '+56933333333', 'Madre',
+        '25.000.001-2', 'Benjamín', 'Soto', '2022-03-10', 'SALA_CUNA', '1',
+        '11.111.111-1', 'Alergia al maní', 'Camila Soto', '+56 9 1111 2222', 'Tía', 'Chilena',
     ])
-    _estilo_encabezado(parvulos, len(PARVULOS_HEADERS))
+    _estilo_encabezado(parvulos, len(encabezados_parvulos))
+    nacionalidad_parvulo = DataValidation(
+        type='list',
+        formula1='"Chilena,Venezolana,Haitiana,Colombiana,Peruana,Boliviana,Argentina,Ecuatoriana,Brasileña,Otra,No informada"',
+        allow_blank=True,
+    )
+    parvulos.add_data_validation(nacionalidad_parvulo)
+    nacionalidad_parvulo.add(f'L2:L{MAX_FILAS + 1}')
 
     autorizados = libro.create_sheet('Autorizados')
     autorizados.append(AUTORIZADOS_HEADERS)
@@ -245,7 +263,10 @@ def parsear_archivo(archivo):
         libro, 'Usuarios', USUARIOS_HEADERS, errores,
         columnas_extra=USUARIOS_COLUMNAS_OPCIONALES,
     )
-    parvulos = _leer_hoja(libro, 'Párvulos', PARVULOS_HEADERS, errores)
+    parvulos = _leer_hoja(
+        libro, 'Párvulos', PARVULOS_HEADERS, errores,
+        columnas_extra=PARVULOS_COLUMNAS_OPCIONALES,
+    )
     autorizados = _leer_hoja(libro, 'Autorizados', AUTORIZADOS_HEADERS, errores, False)
 
     payload = {
@@ -264,6 +285,7 @@ def parsear_archivo(archivo):
                 'estado_texto': fila.get('Estado', '').strip(),
                 'motivo_baja': fila.get('Motivo de baja', '').strip(),
                 'clave_temporal': fila.get('Clave temporal', '').strip(),
+                'nacionalidad': normalizar_nacionalidad(fila.get('Nacionalidad')),
             }
             for fila in usuarios
         ],
@@ -281,6 +303,7 @@ def parsear_archivo(archivo):
                 'contacto_nombre': fila['Contacto emergencia nombre'],
                 'contacto_telefono': fila['Contacto emergencia teléfono'],
                 'contacto_parentesco': fila['Contacto emergencia parentesco'],
+                'nacionalidad': normalizar_nacionalidad(fila.get('Nacionalidad')),
             }
             for fila in parvulos
         ],
@@ -569,6 +592,7 @@ def _actualizar_perfil_apoderado(usuario, fila):
             'nombres': fila['nombres'],
             'apellidos': fila['apellidos'],
             'telefono_contacto': fila.get('telefono', ''),
+            'nacionalidad': fila.get('nacionalidad') or NACIONALIDAD_DEFAULT,
             'foto_pendiente': True,
         },
     )
@@ -577,8 +601,9 @@ def _actualizar_perfil_apoderado(usuario, fila):
         perfil.nombres = fila['nombres']
         perfil.apellidos = fila['apellidos']
         perfil.telefono_contacto = fila.get('telefono', '')
+        perfil.nacionalidad = fila.get('nacionalidad') or perfil.nacionalidad or NACIONALIDAD_DEFAULT
         perfil.save(update_fields=[
-            'rut', 'nombres', 'apellidos', 'telefono_contacto',
+            'rut', 'nombres', 'apellidos', 'telefono_contacto', 'nacionalidad',
         ])
     return perfil, creado
 
@@ -708,6 +733,7 @@ def aplicar_importacion(registro, actor, reutilizar_filas=()):
             nombre=fila['nombres'],
             apellido=fila['apellidos'],
             fecha_nacimiento=fila['fecha_nacimiento'],
+            nacionalidad=fila.get('nacionalidad') or NACIONALIDAD_DEFAULT,
             sala_nivel=fila['sala_nivel'],
             sala_id=fila.get('sala') or None,
             apoderado_titular=titular,

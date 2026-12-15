@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.conf import settings
 from django.utils import timezone
 
-from administrador.models import get_default_periodo_id
+from administrador.models import get_default_periodo_id, NACIONALIDADES, NACIONALIDAD_DEFAULT, etiqueta_nacionalidad
 from administrador.validators import validar_imagen_perfil
 
 class Apoderado(models.Model):
@@ -19,6 +19,12 @@ class Apoderado(models.Model):
     nombres = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=100)
     telefono_contacto = models.CharField(max_length=15)
+    nacionalidad = models.CharField(
+        max_length=20,
+        choices=NACIONALIDADES,
+        default=NACIONALIDAD_DEFAULT,
+        verbose_name="Nacionalidad",
+    )
     foto = models.ImageField(
         upload_to='apoderados/%Y/%m/',
         blank=True,

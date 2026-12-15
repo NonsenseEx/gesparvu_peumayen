@@ -2,7 +2,7 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 from datetime import date
-from administrador.models import Usuario, etiqueta_sala, get_default_periodo_id
+from administrador.models import Usuario, etiqueta_sala, get_default_periodo_id, NACIONALIDADES, NACIONALIDAD_DEFAULT, etiqueta_nacionalidad
 from administrador.validators import validar_imagen_perfil
 
 class Parvulo(models.Model):
@@ -21,6 +21,12 @@ class Parvulo(models.Model):
     nombre = models.CharField(max_length=80)
     apellido = models.CharField(max_length=80)
     fecha_nacimiento = models.DateField()
+    nacionalidad = models.CharField(
+        max_length=20,
+        choices=NACIONALIDADES,
+        default=NACIONALIDAD_DEFAULT,
+        verbose_name="Nacionalidad",
+    )
     sala_nivel = models.CharField(max_length=20, choices=Niveles.choices)
     sala = models.ForeignKey(
         'administrador.Sala',

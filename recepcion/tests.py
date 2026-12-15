@@ -135,12 +135,9 @@ class AsistenciaYRetiroTest(TestCase):
 
         respuesta = self.client.get(reverse('recepcion:dashboard'))
 
-        entradas = [
-            movimiento for movimiento in respuesta.context['ultimos_movimientos']
-            if movimiento['tipo'] == 'ENTRADA'
-        ]
-        self.assertEqual(len(entradas), 1)
-        self.assertEqual(entradas[0]['hora'], time(15, 20))
+        # El dashboard de recepci?n muestra solo retiros; los ingresos no aparecen aqu?.
+        self.assertNotIn('ultimos_movimientos', respuesta.context)
+        self.assertEqual(respuesta.context['ultimos_retiros'], [])
 
     def test_validar_qr_exige_rol_de_recepcion(self):
         self.client.force_login(self.apoderado_usuario)
@@ -202,7 +199,7 @@ class AsistenciaYRetiroTest(TestCase):
 
         self.assertContains(respuesta, "window.mostrarToast(respuestaJson.mensaje, 'Retiro confirmado')")
 
-    def test_dashboard_muestra_movimientos_del_dia(self):
+    def test_dashboard_muestra_solo_retiros_del_dia(self):
         Asistencia.objects.create(
             parvulo=self.parvulo,
             fecha=timezone.localdate(),
@@ -219,11 +216,10 @@ class AsistenciaYRetiroTest(TestCase):
         respuesta = self.client.get(reverse('recepcion:dashboard'))
 
         self.assertEqual(respuesta.status_code, 200)
-        movimientos = respuesta.context['ultimos_movimientos']
-        self.assertEqual(
-            {movimiento['tipo'] for movimiento in movimientos},
-            {'ENTRADA', 'SALIDA'},
-        )
+        retiros = respuesta.context['ultimos_retiros']
+        self.assertEqual(len(retiros), 1)
+        self.assertEqual(retiros[0]['tipo'], 'SALIDA')
+        self.assertEqual(retiros[0]['parvulo'], self.parvulo)
 
     def test_el_historial_diario_muestra_quien_confirmo_la_asistencia(self):
         self.activo = periodo_activo()
@@ -541,8 +537,8 @@ class PeriodosRecepcionTest(TestCase):
             reverse('recepcion:registro_asistencia'), {'periodo': self.historico.pk}
         )
 
-        self.assertEqual(pasado.context['ultimos_movimientos'], [])
-        self.assertEqual(presente.context['ultimos_movimientos'], [])
+        self.assertEqual(pasado.context['ultimos_retiros'], [])
+        self.assertEqual(presente.context['ultimos_retiros'], [])
         self.assertEqual(len(listado_pasado.context['asistencias_hoy']), 0)
         self.assertNotIn('periodo_escolar_id', self.client.session)
 

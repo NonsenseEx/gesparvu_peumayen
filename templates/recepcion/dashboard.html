@@ -7,7 +7,7 @@
     <div class="ap-page-header">
         <div>
             <h1 class="ap-page-title"><i class="bi bi-door-open"></i>Panel de recepción</h1>
-            <p class="ap-page-sub">Valida retiros con QR y revisa los últimos movimientos del día.</p>
+            <p class="ap-page-sub">Valida retiros con QR y revisa los retiros registrados hoy.</p>
         </div>
     </div>
 
@@ -86,34 +86,25 @@
         <div class="col-12 col-lg-5">
             <div class="ap-card h-100">
                 <div class="ap-card-header">
-                    <h2 class="ap-card-title"><i class="bi bi-clock-history"></i>Últimos movimientos de hoy</h2>
+                    <h2 class="ap-card-title"><i class="bi bi-clock-history"></i>Últimos retiros de hoy</h2>
+                    <a href="{% url 'recepcion:lista_retiros' %}?periodo={{ periodo_seleccionado.pk|default:'' }}" class="btn btn-sm btn-outline-primary">Ver lista completa</a>
                 </div>
                 <div class="ap-card-body p-0">
                     <ul class="list-group list-group-flush" style="max-height: 560px; overflow-y: auto;">
-                        {% for mov in ultimos_movimientos %}
+                        {% for mov in ultimos_retiros %}
                         <li class="list-group-item d-flex justify-content-between align-items-center py-3 px-4">
                             <div>
                                 <div class="fw-semibold">{{ mov.parvulo.nombre }} <span class="text-muted fw-normal small">({{ mov.parvulo.get_sala_nivel_display }})</span></div>
-                                <div class="text-muted small">
-                                    {% if mov.tipo == 'ENTRADA' %}
-                                        Ingreso registrado por: {{ mov.adulto_responsable|default:"Recepción" }}
-                                    {% else %}
-                                        Retirado por: {{ mov.adulto_responsable|default:"Apoderado" }}
-                                    {% endif %}
-                                </div>
+                                <div class="text-muted small">Retirado por: {{ mov.adulto_responsable|default:"Apoderado" }}</div>
                             </div>
-                            {% if mov.tipo == 'ENTRADA' %}
-                                <span class="badge text-bg-success rounded-pill px-3">Ingreso {{ mov.hora|time:"H:i" }}</span>
-                            {% else %}
-                                <span class="badge text-bg-warning rounded-pill px-3">Salida {{ mov.hora|time:"H:i" }}</span>
-                            {% endif %}
+                            <span class="badge text-bg-warning rounded-pill px-3">Salida {{ mov.hora|time:"H:i" }}</span>
                         </li>
                         {% empty %}
                         <li class="list-group-item border-0">
                             <div class="ap-empty py-4">
                                 <div class="ap-empty-icon" style="width:56px;height:56px;font-size:1.3rem;"><i class="bi bi-clock-history"></i></div>
-                                <div class="ap-empty-title" style="font-size:1rem;">Sin movimientos hoy</div>
-                                <div class="ap-empty-text">Los ingresos y salidas aparecerán aquí.</div>
+                                <div class="ap-empty-title" style="font-size:1rem;">Sin retiros hoy</div>
+                                <div class="ap-empty-text">Los retiros registrados aparecerán aquí.</div>
                             </div>
                         </li>
                         {% endfor %}

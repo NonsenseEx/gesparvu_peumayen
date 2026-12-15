@@ -39,50 +39,22 @@ from .models import Retiro
 
 # -----------------------------------------------------------------------------
 # Utilidades: movimientos del día y conversión de la firma dibujada en el navegador.
-def _movimientos_de_hoy(periodo=None):
-    """Consolida ingresos y retiros de hoy, separados por período escolar."""
-    movimientos = []
-
-    consulta_ingresos = Asistencia.objects.filter(fecha=timezone.localdate())
-    consulta_retiros = Retiro.objects.filter(fecha_hora__date=timezone.localdate())
+def _retiros_de_hoy(periodo=None, limite=10):
+    """Lista solo retiros del día (historial de recepción), separados por período."""
+    consulta = Retiro.objects.filter(fecha_hora__date=timezone.localdate())
     if periodo is not None:
-        consulta_ingresos = consulta_ingresos.filter(periodo=periodo)
-        consulta_retiros = consulta_retiros.filter(periodo=periodo)
-
-    ingresos = consulta_ingresos.select_related('parvulo', 'bloque').order_by(
-        '-hora_ingreso'
-    )
-    vistos = set()
-    for asistencia in ingresos:
-        # Un párvulo puede tener varios bloques en el día: se muestra una
-        # sola entrada, la más reciente.
-        if asistencia.parvulo_id in vistos:
-            continue
-        vistos.add(asistencia.parvulo_id)
-        movimientos.append({
-            'tipo': 'ENTRADA',
-            'hora': asistencia.hora_ingreso,
-            'parvulo': asistencia.parvulo,
-            'adulto_responsable': None,
-        })
-        if len(movimientos) >= 10:
-            break
-
-    retiros = consulta_retiros.select_related('parvulo', 'retirado_por').order_by(
-        '-fecha_hora'
-    )[:10]
+        consulta = consulta.filter(periodo=periodo)
+    retiros = consulta.select_related('parvulo', 'retirado_por').order_by('-fecha_hora')[:limite]
+    movimientos = []
     for retiro in retiros:
         movimientos.append({
             'tipo': 'SALIDA',
             'hora': retiro.fecha_hora.time(),
             'parvulo': retiro.parvulo,
-            'adulto_responsable': (
-                f'{retiro.retirado_por.nombres} {retiro.retirado_por.apellidos}'
-            ),
+            'adulto_responsable': f'{retiro.retirado_por.nombres} {retiro.retirado_por.apellidos}',
+            'retiro': retiro,
         })
-
-    movimientos.sort(key=lambda mov: mov['hora'] or time.min, reverse=True)
-    return movimientos[:10]
+    return movimientos
 
 
 def _firma_desde_data_url(data_url):
@@ -137,7 +109,7 @@ def dashboard_view(request):
     """Panel general de portería y recepción filtrado por período."""
     periodo = resolver_periodo(request)
     context = {
-        'ultimos_movimientos': _movimientos_de_hoy(periodo),
+        'ultimos_retiros': _retiros_de_hoy(periodo),
         'periodo_seleccionado': periodo,
     }
     return render(request, 'recepcion/dashboard.html', context)

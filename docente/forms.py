@@ -24,7 +24,7 @@ class PerfilDocenteForm(forms.ModelForm):
 
     class Meta:
         model = Usuario
-        fields = ['first_name', 'last_name', 'email', 'telefono']
+        fields = ['first_name', 'last_name', 'email', 'telefono', 'foto']
         labels = {
             'first_name': 'Nombres',
             'last_name': 'Apellidos',
@@ -36,6 +36,7 @@ class PerfilDocenteForm(forms.ModelForm):
             'last_name': forms.TextInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
             'telefono': forms.TextInput(attrs={'class': 'form-control'}),
+            'foto': forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
         }
 
     def clean_password1(self):

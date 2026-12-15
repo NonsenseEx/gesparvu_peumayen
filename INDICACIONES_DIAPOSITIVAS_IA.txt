@@ -1,0 +1,409 @@
+================================================================================
+INDICACIONES Y CONTENIDOS DE DIAPOSITIVAS
+Entrega para generador de presentaciones con IA
+Proyecto: GESPARVU - Jardin Infantil Peumayen
+Asignatura: Proyecto Integrado - INACAP
+================================================================================
+
+COMO USAR ESTE ARCHIVO
+--------------------------------------------------------------------------------
+1. Copia todo el contenido desde "PROMPT PARA LA IA" hasta el final y pegalo en
+   la herramienta generadora (Gamma, ChatGPT, Copilot, Canva IA, etc.).
+2. Si la herramienta pide un prompt corto, usa solo el bloque "PROMPT PARA LA
+   IA" y adjunta el resto como documento de apoyo.
+3. Todo lo que aparece bajo "TEXTO EXACTO EN PANTALLA" se copia literal: no se
+   reescribe, no se resume y no se le agregan viñetas nuevas.
+4. Al terminar, revisa el resultado con la "LISTA DE VERIFICACION" del final.
+
+
+================================================================================
+PROMPT PARA LA IA
+================================================================================
+
+Genera una presentacion de 12 diapositivas en formato 16:9 (1920x1080 px) para
+la asignatura Proyecto Integrado de INACAP. La presentacion describe GESPARVU,
+una plataforma web desarrollada en Django para la gestion del Jardin Infantil
+Peumayen.
+
+Reglas obligatorias:
+
+- Idioma: espanol de Chile, registro academico formal, sin emojis.
+- Una idea por diapositiva. Maximo 6 vinetas por lamina. Maximo 12 palabras por
+  vineta. Sin parrafos largos en pantalla.
+- No inventes funcionalidades, cifras, fechas, clientes ni testimonios. Usa solo
+  la informacion de este documento.
+- No uses fotografias de ninos, ninas ni familias. Usa iconos lineales,
+  diagramas simples y capturas de demostracion sin datos reales.
+- Respeta la paleta y la tipografia indicadas. No agregues colores nuevos.
+- Manten el orden, la numeracion y los titulos exactos de las 12 laminas.
+- Cada lamina que cite una fuente externa lleva la cita al pie, en 10-11 pt, con
+  el texto exacto indicado en este documento.
+- Cierra con la lamina de referencias en formato APA 7.
+
+
+--------------------------------------------------------------------------------
+IDENTIDAD VISUAL (aplicar en todas las laminas)
+--------------------------------------------------------------------------------
+
+Formato        : 16:9, 1920x1080 px, margen de seguridad de 60 px.
+Tipografia     : Myriad Pro (oficial INACAP). Alternativa: Segoe UI o Arial.
+Color principal: Rojo INACAP #E30513 (titulos, acentos, iconos, lineas).
+Color secundario: Blanco #FFFFFF (fondos limpios).
+Texto          : Negro #000000 para titulos; gris oscuro #333333 para cuerpo.
+Fondo de apoyo : Gris claro #F2F2F2 para paneles y tablas.
+Logo           : INACAP arriba a la derecha. Version blanca sobre fondo rojo,
+                 version a color sobre fondo blanco. No deformar ni rotar.
+Iconografia    : Lineal, trazo 2 px, un solo color (rojo o negro).
+Jerarquia      : Titulo 40-44 pt; subtitulo 24-28 pt; cuerpo 18-22 pt;
+                 cita al pie 10-11 pt; numero de lamina 12 pt.
+Pie de lamina  : numero de lamina a la derecha y cita APA a la izquierda.
+Estilo general : limpio, sobrio, con mucho aire; sin degradados ni sombras
+                 fuertes; sin clipart ni imagenes de stock genericas.
+
+
+--------------------------------------------------------------------------------
+LAMINA 1 - PORTADA
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo        : GESPARVU
+  Subtitulo     : Gestion segura y trazable para el Jardin Infantil Peumayen
+  Linea 1       : Proyecto Integrado
+  Linea 2       : Tomas Aranguiz - Sebastian Morales - Rafael Hernandez
+  Linea 3       : Docente: Felipe Gabriel Hormazabal Cortes
+  Linea 4       : Seccion: D-IEI-N4-P2-C1
+  Linea 5       : Diciembre 2026
+  Logo          : INACAP
+
+COMPOSICION
+- Fondo blanco con franja roja vertical de 90 px en el borde izquierdo.
+- Titulo en negro, subtitulo en gris oscuro, datos en negro 18 pt.
+- Logo INACAP arriba a la derecha.
+- Sin imagenes; solo un icono lineal pequeno de escudo junto al titulo.
+
+CITA AL PIE
+  Identidad visual: (INACAP, s.f.).
+
+
+--------------------------------------------------------------------------------
+LAMINA 2 - CONTEXTO PREVIO: EL DESAFIO
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Contexto previo: el desafio
+
+  1. Alta carga operativa y normativa en el jardin.
+  2. Registros dispersos: planillas, mensajes y papeles.
+  3. Riesgo de retiros no autorizados y errores de registro.
+  4. Historial dificil de consultar y auditar.
+  5. Datos sensibles de ninos, ninas y familias.
+
+COMPOSICION
+- Dos columnas: a la izquierda, los cinco puntos con iconos lineales de planilla,
+  reloj y alerta; a la derecha, un recuadro rojo con la frase:
+  "Necesidad: centralizar, proteger y trazar".
+- Paneles de fondo en gris claro #F2F2F2.
+
+CITA AL PIE
+  Marco de privacidad: (Biblioteca del Congreso Nacional de Chile, 1999).
+
+
+--------------------------------------------------------------------------------
+LAMINA 3 - CONTEXTO PREVIO: LA RESPUESTA
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Contexto previo: la respuesta
+
+  1. Plataforma web multirrol: administracion, docentes, recepcion y apoderados.
+  2. Un historial unico por parvulo.
+  3. Seguridad desde el diseno: 2FA, permisos por rol y auditoria.
+  4. Multianualidad: periodos semestrales separados.
+  5. Operacion en la nube, accesible desde cualquier dispositivo.
+
+  Franja inferior: Seguridad - Trazabilidad - Continuidad
+
+COMPOSICION
+- Cuatro tarjetas de rol en fila (Administracion, Docente, Recepcion, Apoderado),
+  cada una con un icono lineal.
+- Franja inferior roja con los tres pilares en texto blanco.
+
+CITA AL PIE
+  (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 4 - FUNCIONALIDADES CLAVE 1/2: OPERACION DIARIA
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Funcionalidades clave: operacion diaria
+
+  1. Ficha del parvulo: salud, contacto de emergencia y sala.
+  2. Asistencia por sala y bloque horario, con historial por periodo.
+  3. Retiros con QR o validacion manual, firma digital y hash de integridad.
+  4. Hasta 3 personas autorizadas por parvulo, con vigencia y revocacion.
+  5. Observaciones de la educadora con acuse de recibo.
+  6. Notificaciones y comunicacion dentro de la plataforma.
+
+COMPOSICION
+- Flujo horizontal de cuatro pasos con iconos:
+  Ficha -> Asistencia -> Retiro -> Comunicacion.
+- Icono de QR y de firma destacados en el paso de retiro.
+- Sin datos reales de personas en capturas o ejemplos.
+
+CITA AL PIE
+  (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 5 - FUNCIONALIDADES CLAVE 2/2: SEGURIDAD Y CONTINUIDAD
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Funcionalidades clave: seguridad y continuidad
+
+  Columna Seguridad
+  1. Roles ADMIN, DOCENTE, RECEPCION y APODERADO.
+  2. Segundo factor TOTP y politica estricta de contrasenas.
+  3. Auditoria de acciones sensibles: acceso, retiros, altas y bajas.
+  4. Archivos privados con URLs firmadas y caducidad.
+
+  Columna Continuidad
+  5. Importacion masiva desde Excel con vista previa y reporte.
+  6. Gestion de cuentas: suspender, desactivar, reactivar y eliminar.
+  7. Eliminacion con anonimizacion: libera el RUN y conserva el historial.
+
+COMPOSICION
+- Dos columnas tituladas "Seguridad" y "Continuidad", separadas por una linea
+  roja vertical.
+- Recuadro pequeno al pie: "El historial se apoya en 17 relaciones protegidas;
+  por eso se anonimiza, no se borra".
+
+CITA AL PIE
+  Buenas practicas de seguridad: (OWASP Foundation, 2021).
+
+
+--------------------------------------------------------------------------------
+LAMINA 6 - TECNOLOGIAS UTILIZADAS
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Tecnologias utilizadas
+
+  1. Backend: Python 3.14 + Django 5.2.
+  2. Tiempo real: Django Channels + Daphne (WebSockets).
+  3. Base de datos: PostgreSQL en Supabase.
+  4. Frontend: Bootstrap 5.3, HTML, CSS y JavaScript responsive.
+  5. Archivos: Supabase Storage privado con URLs firmadas.
+  6. Excel: openpyxl. QR: qrcode. Pruebas: Django TestCase.
+  7. Despliegue: Render + Gunicorn y Daphne.
+
+COMPOSICION
+- Diagrama de tres bloques: Navegador -> Django/Channels en Render ->
+  PostgreSQL + Storage en Supabase.
+- Bajo el diagrama, chips de texto con los nombres de las tecnologias.
+- Maximo 8 elementos visuales en total; no saturar.
+
+CITA AL PIE
+  (Django Software Foundation, s.f.; Python Software Foundation, s.f.;
+  Supabase, s.f.; PostgreSQL Global Development Group, s.f.; Bootstrap, s.f.;
+  OpenPyXL, s.f.).
+
+
+--------------------------------------------------------------------------------
+LAMINA 7 - REQUERIMIENTOS Y OBJETIVOS
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Requerimientos y objetivos
+
+  Objetivo general
+  Centralizar la gestion del jardin con seguridad, trazabilidad y continuidad.
+
+  Objetivos especificos
+  1. Roles y acceso seguro.
+  2. Operacion diaria sin papeles.
+  3. Historial unico y consultable.
+  4. Decisiones con datos confiables.
+
+  Requerimientos funcionales
+  Usuarios, fichas, asistencia, retiros, autorizados, observaciones, emergencias,
+  periodos, importacion y cuentas.
+
+  Requerimientos no funcionales
+  Privacidad de menores, seguridad, disponibilidad, usabilidad, mantenibilidad
+  y escalabilidad.
+
+COMPOSICION
+- Matriz 2x2: objetivos especificos alrededor y objetivo general al centro en
+  un circulo rojo con texto blanco.
+- Dos columnas al pie: "Funcionales" y "No funcionales".
+
+CITA AL PIE
+  (Biblioteca del Congreso Nacional de Chile, 1999).
+
+
+--------------------------------------------------------------------------------
+LAMINA 8 - ESTADO ACTUAL DEL PROYECTO
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Estado actual del proyecto
+
+  1. MVP funcional en produccion: Render + Supabase.
+  2. Seis modulos integrados: administracion, apoderados, docentes, recepcion,
+     notificaciones y reportes.
+  3. 281 pruebas automatizadas en verde.
+  4. Ultimo hito: eliminacion definitiva con anonimizacion (migracion 0018).
+  5. Historial y auditoria preservados; RUN liberado para un nuevo registro.
+  6. Pendiente: validacion con el cliente y ajustes post-feedback.
+
+  Linea de tiempo: MVP -> Seguridad -> Importacion -> Cuentas -> Feedback
+
+COMPOSICION
+- Tres tarjetas KPI arriba: "281 pruebas", "6 modulos", "Historial preservado".
+- Linea de tiempo horizontal al pie; el hito "Cuentas" destacado en rojo.
+
+CITA AL PIE
+  (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 9 - OBSERVACIONES DEL CLIENTE
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Observaciones
+  Subtitulo: Feedback del cliente
+  Cuerpo: [Espacio reservado para el video de feedback]
+
+COMPOSICION
+- Lamina casi vacia: fondo blanco, titulo en rojo, boton de reproduccion con
+  contorno rojo de 80 px y texto gris "Se completa con la grabacion del cliente".
+- No agregar contenido que el cliente no haya dicho.
+
+CITA AL PIE
+  No aplica.
+
+
+--------------------------------------------------------------------------------
+LAMINA 10 - EVOLUCION DEL PROYECTO POST-COMENTARIOS
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Evolucion del proyecto post-comentarios
+  Subtitulo: Del feedback a la mejora
+  Cuerpo: [Pendiente de completar]
+
+COMPOSICION
+- Tres columnas vacias rotuladas: "Comentario recibido", "Mejora implementada"
+  y "Estado", unidas por una flecha roja de izquierda a derecha.
+- Fondo gris claro. Contenido en blanco: se completa tras la entrevista.
+
+CITA AL PIE
+  No aplica.
+
+
+--------------------------------------------------------------------------------
+LAMINA 11 - CONCLUSIONES
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Conclusiones
+
+  1. Integracion: una sola plataforma para roles y procesos.
+  2. Seguridad: 2FA, permisos, auditoria y archivos privados.
+  3. Trazabilidad: historial completo y multianual.
+  4. Evolucion: pruebas automatizadas y despliegue en la nube.
+  5. Aprendizajes: seguridad desde el diseno, trabajo con el cliente e
+     iteracion.
+  6. Proximo paso: incorporar el feedback y continuar la mejora continua.
+
+  Cierre: Gracias
+
+COMPOSICION
+- Tres pilares con iconos: "Seguridad", "Trazabilidad" y "Evolucion".
+- "Gracias" en rojo, 48 pt, con los tres nombres del equipo en gris bajo el
+  cierre.
+
+CITA AL PIE
+  (NonsenseEx, 2026).
+
+
+--------------------------------------------------------------------------------
+LAMINA 12 - REFERENCIAS APA 7
+--------------------------------------------------------------------------------
+
+TEXTO EXACTO EN PANTALLA
+
+  Titulo: Referencias
+
+  American Psychological Association. (2020). Publication manual of the American
+  Psychological Association (7th ed.). https://doi.org/10.1037/0000165-000
+
+  Biblioteca del Congreso Nacional de Chile. (1999). Ley 19.628 sobre proteccion
+  de la vida privada. https://www.bcn.cl/leychile/navegar?idNorma=141599
+
+  Bootstrap. (s.f.). Bootstrap v5.3 documentation. Recuperado el 13 de
+  diciembre de 2026, de https://getbootstrap.com/docs/5.3/
+
+  Django Software Foundation. (s.f.). Django documentation (Version 5.2).
+  Recuperado el 13 de diciembre de 2026, de
+  https://docs.djangoproject.com/es/5.2/
+
+  INACAP. (s.f.). Manual de identidad corporativa para redes sociales.
+  Recuperado el 13 de diciembre de 2026, de
+  https://portales.inacap.cl/Assets/uploads/files/INACAP-MANUAL-RRSS-JV.pdf
+
+  NonsenseEx. (2026). GESPARVU Peumayen (Version 1.0) [Software]. GitHub.
+  https://github.com/NonsenseEx/gesparvu_peumayen
+
+  OpenPyXL. (s.f.). openpyxl documentation. Recuperado el 13 de diciembre de
+  2026, de https://openpyxl.readthedocs.io/en/stable/
+
+  OWASP Foundation. (2021). OWASP Top 10:2021. https://owasp.org/Top10/
+
+  PostgreSQL Global Development Group. (s.f.). PostgreSQL 17 documentation.
+  Recuperado el 13 de diciembre de 2026, de
+  https://www.postgresql.org/docs/17/
+
+  Python Software Foundation. (s.f.). Python 3 documentation. Recuperado el 13
+  de diciembre de 2026, de https://docs.python.org/3/
+
+  Supabase. (s.f.). Supabase documentation. Recuperado el 13 de diciembre de
+  2026, de https://supabase.com/docs
+
+COMPOSICION
+- Dos columnas, texto negro 13-14 pt, sangria francesa de 0,5 pulgadas.
+- Titulo en rojo. Orden alfabetico. No numerar las entradas.
+- Si una entrada no cabe, baja a 12 pt antes de recortar texto.
+
+
+================================================================================
+LISTA DE VERIFICACION DEL RESULTADO
+================================================================================
+
+[ ] Son exactamente 12 laminas, en 16:9, con los titulos en el orden indicado.
+[ ] Ninguna lamina tiene mas de 6 vinetas ni vinetas de mas de 12 palabras.
+[ ] Se uso rojo #E30513, blanco, negro y gris; no hay colores fuera de paleta.
+[ ] El logo INACAP aparece sin deformar en todas las laminas.
+[ ] No hay fotografias ni datos reales de ninos, ninas, apoderados o firmas.
+[ ] Cada cita al pie aparece en la lamina que corresponde, en 10-11 pt.
+[ ] La lamina 9 y la lamina 10 quedaron sin contenido inventado.
+[ ] Las 11 referencias estan completas, en orden alfabetico y con sangria
+    francesa.
+[ ] No se agregaron funcionalidades, cifras ni fechas que no esten en este
+    documento.
+[ ] La tipografia es Myriad Pro, Segoe UI o Arial; no se usaron decorativas.

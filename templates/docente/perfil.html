@@ -17,8 +17,12 @@
             </div>
 
             <div class="ap-card ap-form-wrap">
+                <div class="ap-card-body text-center border-bottom pb-3 mb-2">
+                    <img src="{{ request.user.foto_perfil_url }}" alt="Foto de perfil" class="rounded-circle" style="width:110px;height:110px;object-fit:cover;border:4px solid #f2f2f2;">
+                    <div class="small text-muted mt-2">Si no subes una foto, se usará una imagen por defecto.</div>
+                </div>
                 <div class="ap-card-body">
-                    <form method="post" novalidate>
+                    <form method="post" enctype="multipart/form-data" novalidate>
                         {% csrf_token %}
                         <div class="row g-3">
                             {% for field in form %}

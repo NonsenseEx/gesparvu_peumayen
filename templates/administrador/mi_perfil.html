@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Mi perfil - GESPARVU{% endblock %}
+{% block content %}
+<div class="container-fluid px-4">
+    <div class="ap-page-header">
+        <div>
+            <h1 class="ap-page-title"><i class="bi bi-person-gear"></i>Mi perfil</h1>
+            <p class="ap-page-sub">Actualiza tus datos personales. La foto es opcional.</p>
+        </div>
+        <a href="{% url 'administrador:dashboard' %}" class="btn btn-outline-secondary ap-btn"><i class="bi bi-arrow-left"></i>Volver</a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-4">
+            <div class="ap-card h-100">
+                <div class="ap-card-body text-center">
+                    <img src="{{ request.user.foto_perfil_url }}" alt="Foto de perfil" class="rounded-circle mb-3" style="width:140px;height:140px;object-fit:cover;border:4px solid #f2f2f2;">
+                    <div class="fw-bold">{{ request.user.get_full_name|default:request.user.username }}</div>
+                    <div class="text-muted small">{{ request.user.get_rol_display }}</div>
+                    <div class="text-muted small mt-2">RUN: {{ request.user.rut }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-8">
+            <div class="ap-card ap-form-wrap">
+                <div class="ap-card-body">
+                    <form method="post" enctype="multipart/form-data" novalidate>
+                        {% csrf_token %}
+                        <div class="row g-3">
+                            {% for field in form %}
+                            <div class="col-12 {% if field.name != 'foto' %}col-md-6{% endif %}">
+                                <label for="{{ field.id_for_label }}" class="form-label fw-semibold">{{ field.label }}</label>
+                                {{ field }}
+                                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="ap-form-actions mt-3">
+                            <button type="submit" class="btn btn-primary ap-btn"><i class="bi bi-check-lg me-1"></i>Guardar cambios</button>
+                            <a href="{% url 'administrador:dashboard' %}" class="btn btn-outline-secondary ap-btn">Cancelar</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
